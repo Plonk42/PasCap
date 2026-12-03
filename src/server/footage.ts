@@ -43,7 +43,7 @@ function directoryError(error: unknown): unknown {
 }
 
 function compareEntries(a: BrowserEntry, b: BrowserEntry): number {
-  if (a.kind !== b.kind) return a.kind === 'directory' ? -1 : 1;
+  if ((a.kind === 'directory') !== (b.kind === 'directory')) return a.kind === 'directory' ? -1 : 1;
   return naturalNames.compare(a.name, b.name) || a.name.localeCompare(b.name);
 }
 
