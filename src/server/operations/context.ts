@@ -4,6 +4,7 @@ import type { AssistantConnection } from '../assistant-connection.js';
 import type { AudioLibrary } from '../audio.js';
 import type { AutoEditResults } from '../auto-edit-results.js';
 import type { AssistantImageBudget } from '../config.js';
+import type { FootageBrowser } from '../footage.js';
 import type { ImageLibrary } from '../images.js';
 import type { JobQueue } from '../jobs.js';
 import type { MediaLibrary } from '../library.js';
@@ -18,7 +19,7 @@ export type Caller = 'editor' | 'assistant';
 /** What operations may use of the service. */
 export interface ServiceContext {
   caller: Caller;
-  projects: Pick<ProjectStore, 'list' | 'load' | 'save'>;
+  projects: Pick<ProjectStore, 'list' | 'load' | 'save' | 'create' | 'rename' | 'delete' | 'decodeFile'>;
   sessions: Pick<
     AssistantSessions,
     | 'current'
@@ -32,10 +33,22 @@ export interface ServiceContext {
     | 'recordEdit'
     | 'touch'
   >;
-  library: Pick<MediaLibrary, 'get' | 'motion' | 'motionJob'>;
-  audio: Pick<AudioLibrary, 'get' | 'analysis' | 'analysisJob' | 'detailWaveform'>;
-  imageLibrary: Pick<ImageLibrary, 'get' | 'analysisFrame'>;
-  jobs: Pick<JobQueue, 'list' | 'submit' | 'setOutput'>;
+  /** Whole libraries: exports, reference renders and folder relinks read every registered source. */
+  library: MediaLibrary;
+  audio: AudioLibrary;
+  imageLibrary: Pick<ImageLibrary, 'get' | 'analysisFrame' | 'list' | 'missing' | 'register'>;
+  footage: Pick<
+    FootageBrowser,
+    | 'roots'
+    | 'browse'
+    | 'browseAudio'
+    | 'browseReferences'
+    | 'validatePaths'
+    | 'validateAudioPath'
+    | 'validateImagePath'
+    | 'validateManualPath'
+  >;
+  jobs: Pick<JobQueue, 'list' | 'get' | 'cancel' | 'submit' | 'setOutput'>;
   stills: Pick<
     StillRenderer,
     | 'still'
@@ -49,7 +62,7 @@ export interface ServiceContext {
   >;
   assistant: Pick<AssistantConnection, 'url' | 'tokenFile' | 'lastClient' | 'seen'>;
   images: AssistantImageBudget;
-  styles: Pick<StyleLibrary, 'list' | 'get'>;
+  styles: Pick<StyleLibrary, 'list' | 'get' | 'create' | 'remove'>;
   autoEdits: Pick<AutoEditResults, 'save' | 'get'>;
 }
 

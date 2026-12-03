@@ -1,8 +1,8 @@
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-import { audioAssetSchema, type AudioAsset } from '../../src/shared/audio.js';
+import { expect, test, type APIRequestContext, type Page, type Route } from '@playwright/test';
+import type { AudioAsset } from '../../src/shared/audio.js';
 import { createColorSettings } from '../../src/shared/color.js';
 import { applyCommand } from '../../src/shared/commands.js';
-import { mediaAssetSchema, type MediaAsset } from '../../src/shared/media.js';
+import type { MediaAsset } from '../../src/shared/media.js';
 import {
   FLIGHT_SPEED_RANGE,
   MAX_JOLTS,
@@ -35,8 +35,11 @@ import {
   expandedInspectorPreferences,
   gradePoint,
   inspectorTab,
+  isRead,
   isWrite,
   openOptions,
+  operationPath,
+  serviceOperation,
   transformPoint,
 } from './editor-helpers.js';
 import { memoryProjects, type MemoryProjects } from './memory-projects.js';
@@ -54,11 +57,9 @@ test.beforeEach(async ({ page, request }) => {
   audioAssets = [];
   await installVideoFrameGate(page);
   // Read already prepared fixtures only. Missing fixtures fail; never prepare or register here.
-  const response = await request.get('/api/media');
-  expect(response.ok()).toBe(true);
-  const library = (await response.json()) as { assets: unknown[] };
+  const library = await serviceOperation(request, 'list_recordings', {});
   assets = ['pattern-a.mp4', 'pattern-b.mp4'].map((name) => {
-    const asset = library.assets.map((item) => mediaAssetSchema.parse(item)).find((item) => item.name === name);
+    const asset = library.assets.find((item) => item.name === name);
     if (
       !asset ||
       asset.status !== 'ready' ||
@@ -84,27 +85,38 @@ test.beforeEach(async ({ page, request }) => {
       workerConcurrency: 1,
       toolchain: null,
     },
-    '/api/media': { assets, missing: [] },
-    '/api/jobs': { jobs: [] },
+    [operationPath('list_recordings')]: { assets, missing: [] },
+    [operationPath('list_jobs')]: { jobs: [] },
   };
   await page.route('**/api/**', async (route) => {
-    const pathname = new URL(route.request().url()).pathname;
-    const method = route.request().method();
-    if (method === 'GET' && pathname === '/api/audio') {
+    const sent = route.request();
+    const pathname = new URL(sent.url()).pathname;
+    const method = sent.method();
+    if (isRead(sent) && pathname === operationPath('list_music')) {
       await route.fulfill({ json: { assets: audioAssets, missing: [] } });
       return;
     }
-    if (method === 'GET' && reads[pathname] !== undefined) {
+    if (isRead(sent) && reads[pathname] !== undefined) {
       await route.fulfill({ json: reads[pathname] });
       return;
     }
-    const media = /^\/api\/media\/([^/]+)\/(?:proxy|thumbnail\/\d+|motion)$/.exec(pathname);
+    const media = /^\/api\/media\/([^/]+)\/(?:proxy|thumbnail\/\d+)$/.exec(pathname);
     if (method === 'GET' && media && assets.some((asset) => asset.id === media[1])) {
       await route.continue();
       return;
     }
-    const audio = /^\/api\/audio\/([^/]+)\/(?:playback|analysis)$/.exec(pathname);
+    const audio = /^\/api\/audio\/([^/]+)\/playback$/.exec(pathname);
     if ((method === 'GET' || method === 'HEAD') && audio && audioAssets.some((asset) => asset.id === audio[1])) {
+      await route.continue();
+      return;
+    }
+    const statusOf = (
+      operation: 'motion_analysis_status' | 'music_analysis_status',
+      owned: readonly { id: string }[],
+    ): boolean =>
+      pathname === operationPath(operation) &&
+      owned.some((asset) => asset.id === (sent.postDataJSON() as { mediaId: string }).mediaId);
+    if (statusOf('motion_analysis_status', assets) || statusOf('music_analysis_status', audioAssets)) {
       await route.continue();
       return;
     }
@@ -217,12 +229,8 @@ async function fixture(page: Page, document: ProjectDocument): Promise<void> {
 }
 
 async function fixtureMusic(request: APIRequestContext): Promise<AudioAsset> {
-  const response = await request.get('/api/audio');
-  expect(response.ok()).toBe(true);
-  const library = (await response.json()) as { assets: unknown[] };
-  const asset = library.assets
-    .map((item) => audioAssetSchema.parse(item))
-    .find((item) => item.name === 'test-music.wav');
+  const library = await serviceOperation(request, 'list_music', {});
+  const asset = library.assets.find((item) => item.name === 'test-music.wav');
   if (!asset || asset.status !== 'ready' || !asset.sourcePath.endsWith('/synthetic-sources/test-music.wav')) {
     throw new Error(
       'Music invariance requires the existing ready synthetic test-music.wav fixture; no audio preparation is attempted.',
@@ -2096,7 +2104,7 @@ test('missing source snapshots degrade explicitly without changing the track or 
   await page.getByRole('slider', { name: 'Trim source start', exact: true }).press('Shift+ArrowRight');
   await expect(strip).toHaveAttribute('data-source-in', '10');
   await expectOnlyRangesSaved(page);
-  expect(requests).toEqual(['PUT /api/projects/browser-rush-editing']);
+  expect(requests).toEqual([`POST ${operationPath('save_project')}`]);
 });
 
 /** Where the chart draws a tolerance: its plot spans the lower 70 % of the 0–100 viewBox, up to 8. */
@@ -2131,6 +2139,23 @@ function jerkyThenSteady(asset: MediaAsset): MotionAnalysis {
   };
 }
 
+type MotionOperation = 'motion_analysis_status' | 'analyze_motion';
+
+/** Answers one recording's camera motion reads and analysis requests; other recordings fall back to the guard. */
+async function routeMotion(
+  page: Page,
+  mediaId: string,
+  answer: (route: Route, operation: MotionOperation) => Promise<void>,
+): Promise<void> {
+  await page.route(/\/api\/ops\/(motion_analysis_status|analyze_motion)$/, async (route) => {
+    if ((route.request().postDataJSON() as { mediaId: string }).mediaId !== mediaId) {
+      await route.fallback();
+      return;
+    }
+    await answer(route, new URL(route.request().url()).pathname.slice('/api/ops/'.length) as MotionOperation);
+  });
+}
+
 test('the motion timeline shows jolts, their maximum and the best steady range; Use applies it as IN/OUT', async ({
   page,
 }) => {
@@ -2147,8 +2172,8 @@ test('the motion timeline shows jolts, their maximum and the best steady range; 
   expect(steady.sourceIn).toBeGreaterThan(20);
   expect(tolerant.sourceIn).toBeLessThan(steady.sourceIn);
   const requests: string[] = [];
-  await page.route(`**/api/media/${asset.id}/motion`, async (route) => {
-    requests.push(route.request().method());
+  await routeMotion(page, asset.id, async (route, operation) => {
+    requests.push(operation);
     await route.fulfill({ json: { analysis, job: null } });
   });
   const before = await current(page);
@@ -2260,7 +2285,7 @@ test('the motion timeline shows jolts, their maximum and the best steady range; 
   await page.getByRole('button', { name: 'Close source review', exact: true }).click();
   await page.getByRole('button', { name: 'Review pattern-a.mp4', exact: true }).click();
   await expect(row).toHaveAttribute('data-smooth-in', String(tolerant.sourceIn));
-  expect(requests).toEqual(['GET']);
+  expect(requests).toEqual(['motion_analysis_status']);
 
   // The dashed line itself is a handle: dragging it to the bottom asks for the steadiest footage only.
   await expect(page.locator('.source-preview')).toHaveAttribute('data-source-frame', /^\d+$/);
@@ -2294,7 +2319,7 @@ test('the Movement and Flight speed ranges narrow the steady ranges, kept as pre
   // The steady pan moves the picture about 14 % of its width per second.
   expect(best({ ...fastLimits, movement: [1, MOVEMENT_RANGE.max] })).toEqual(fast);
   expect(best({ ...fastLimits, movement: [1, 9] })).toBeUndefined();
-  await page.route(`**/api/media/${asset.id}/motion`, (route) => route.fulfill({ json: { analysis, job: null } }));
+  await routeMotion(page, asset.id, (route) => route.fulfill({ json: { analysis, job: null } }));
   await page.getByRole('button', { name: 'Review pattern-a.mp4', exact: true }).click();
   const row = page.locator('.smooth-panel');
   await expect(row).toHaveAttribute('data-smooth-in', String(initial.sourceIn));
@@ -2353,7 +2378,7 @@ test('Use all keeps every steady range as a kept range in one Undo step, adding 
   const fps = 30000 / 1001;
   const analysis = jerkyThenSteady(asset);
   const steady = smoothRanges(motionProfile(analysis, fps), steadyLimits(), fps);
-  await page.route(`**/api/media/${asset.id}/motion`, (route) => route.fulfill({ json: { analysis, job: null } }));
+  await routeMotion(page, asset.id, (route) => route.fulfill({ json: { analysis, job: null } }));
   const before = await current(page);
   await page.getByRole('button', { name: 'Review pattern-a.mp4', exact: true }).click();
   const useAll = page.getByRole('button', { name: /^Use all \d+ steady ranges as kept ranges$/ });
@@ -2383,10 +2408,8 @@ test('Use best in Media keeps the best steady range of each selected recording, 
     return { sourceIn: best.sourceIn, sourceOut: best.sourceOut };
   };
   let analyzeB = false;
-  await page.route(`**/api/media/${a.id}/motion`, (route) =>
-    route.fulfill({ json: { analysis: jerkyThenSteady(a), job: null } }),
-  );
-  await page.route(`**/api/media/${b.id}/motion`, (route) =>
+  await routeMotion(page, a.id, (route) => route.fulfill({ json: { analysis: jerkyThenSteady(a), job: null } }));
+  await routeMotion(page, b.id, (route) =>
     route.fulfill({ json: { analysis: analyzeB ? jerkyThenSteady(b) : null, job: null } }),
   );
   const use = page.getByRole('button', { name: 'Use best steady ranges', exact: true });
@@ -2471,17 +2494,17 @@ test('a proxy prepared before the analysis offers Analyze camera motion, which r
     outputUrl: null,
     receiptUrl: null,
   };
-  const posts: string[] = [];
+  const posts: unknown[] = [];
   let polls = 0;
-  await page.route(`**/api/media/${asset.id}/motion`, async (route) => {
-    if (route.request().method() === 'POST') {
-      posts.push(route.request().postData() ?? '');
-      await route.fulfill({ status: 202, json: { job } });
+  await routeMotion(page, asset.id, async (route, operation) => {
+    if (operation === 'analyze_motion') {
+      posts.push(route.request().postDataJSON());
+      await route.fulfill({ json: { job } });
       return;
     }
     await route.fulfill({ json: { analysis: polls >= 2 ? analysis : null, job: null } });
   });
-  await page.route('**/api/jobs', async (route) => {
+  await page.route('**/api/ops/list_jobs', async (route) => {
     if (!posts.length) {
       await route.fulfill({ json: { jobs: [] } });
       return;
@@ -2498,7 +2521,7 @@ test('a proxy prepared before the analysis offers Analyze camera motion, which r
   await expect(page.locator('.smooth-panel')).toContainText('Measuring camera motion… 50 %');
   await expect(page.locator('.smooth-panel')).toHaveAttribute('data-smooth-in', /^\d+$/);
   await expect(page.locator('.source-motion')).toHaveCount(1);
-  expect(posts).toEqual(['{}']);
+  expect(posts).toEqual([{ mediaId: asset.id }]);
   await flush(page);
   expect(memory.saves).toBe(0);
 });
@@ -2520,14 +2543,14 @@ test('a ready recording follows the camera motion analysis queued after preparat
     outputUrl: null,
     receiptUrl: null,
   };
-  const methods: string[] = [];
+  const requested: MotionOperation[] = [];
   let state: Record<string, unknown> = {};
-  await page.route(`**/api/media/${asset.id}/motion`, async (route) => {
-    methods.push(route.request().method());
+  await routeMotion(page, asset.id, async (route, operation) => {
+    requested.push(operation);
     const done = state.state === 'completed';
     await route.fulfill({ json: done ? { analysis, job: null } : { analysis: null, job: { ...job, ...state } } });
   });
-  await page.route('**/api/jobs', (route) => route.fulfill({ json: { jobs: [{ ...job, ...state }] } }));
+  await page.route('**/api/ops/list_jobs', (route) => route.fulfill({ json: { jobs: [{ ...job, ...state }] } }));
   await page.getByRole('button', { name: 'Review pattern-a.mp4', exact: true }).click();
   const panel = page.locator('.smooth-panel');
   await expect(panel).toContainText('Camera motion queued');
@@ -2537,7 +2560,7 @@ test('a ready recording follows the camera motion analysis queued after preparat
   state = { state: 'completed', progress: 1, finishedAt: job.createdAt };
   await expect(panel).toHaveAttribute('data-smooth-in', /^\d+$/);
   await expect(page.locator('.source-motion')).toHaveCount(1);
-  expect(methods.every((method) => method === 'GET')).toBe(true);
+  expect(requested.every((operation) => operation === 'motion_analysis_status')).toBe(true);
   await flush(page);
   expect(memory.saves).toBe(0);
 });

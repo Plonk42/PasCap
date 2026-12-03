@@ -32,19 +32,18 @@ at most **32 unique absolute paths**. The default is only the service user's
 is rejected, but missing/unreadable roots remain visible as unavailable rather
 than failing startup. JSON paths must be absolute; a literal `~` is not expanded.
 
-| Request                                                                    | Behavior                                                                                                                                                                               |
-| -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/footage/roots`                                                   | Root IDs, paths and availability/error information                                                                                                                                     |
-| `GET /api/footage?rootId=root-0&directory=%2Fmedia%2Ffootage%2FFlight`     | Metadata for one folder inside the selected root; `directory` is an encoded absolute path, or omitted for the root itself                                                              |
-| `GET /api/footage/preview?path=%2Fmedia%2Ffootage%2FFlight%2FDJI_0001.MP4` | A JPEG (at most 320 × 180) of the keyframe nearest the middle of one video inside approved roots, with an identity `ETag`; read-only, bounded and cached in the data directory         |
-| `POST /api/media/register-paths`                                           | JSON `{"paths":["/media/footage/Flight/DJI_0001.MP4"]}` with 1–5,000 selected absolute video paths inside approved roots                                                               |
-| `GET /api/audio/roots`                                                     | The same approved-root IDs, paths and availability/error information for music                                                                                                         |
-| `GET /api/audio/browse?rootId=root-0&directory=%2Fmedia%2Ffootage%2FMusic` | Metadata-only one-folder audio candidates and subfolders, with the same containment, symlink, cache-exclusion and truncation guards                                                    |
-| `POST /api/audio/register-selected`                                        | JSON `{"path":"/media/footage/Music/track.wav"}` for one explicitly confirmed audio candidate inside approved roots; existing standalone-audio probe/preparation remains authoritative |
-| `POST /api/audio/register`                                                 | Deliberate typed audio-path import; browser roots do not restrict this action or expand automatically                                                                                  |
-| `POST /api/media/register` / `POST /api/media/import`                      | Deliberate typed video-file path / recursive folder import, also outside browser roots                                                                                                 |
-| `POST /api/media/:id/relink` / `POST /api/audio/:id/relink`                | JSON `{"path":"/media/footage/Moved/DJI_0001.MP4"}` for a recording that `GET /api/media` / `GET /api/audio` list in `missing`; returns 202 `{ job }` for a verified relink job        |
-| `POST /api/relink-folder`                                                  | JSON `{"directory":"/media/footage/Moved"}`; returns 202 `{ job }` that relinks every missing recording whose exact bytes are found in that folder or its subfolders                   |
+| Request                                                                          | Behavior                                                                                                                                                                             |
+| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `browse_roots` (`POST /api/ops/browse_roots`, `{}`)                              | Root IDs, paths and availability/error information, shared by footage and music                                                                                                      |
+| `browse_footage` `{ rootId, directory? }`                                        | Metadata for one folder inside the selected root, such as `{"rootId":"root-0","directory":"/media/footage/Flight"}`; `directory` is an absolute path, or omitted for the root itself |
+| `GET /api/footage/preview?path=%2Fmedia%2Ffootage%2FFlight%2FDJI_0001.MP4`       | A JPEG (at most 320 × 180) of the keyframe nearest the middle of one video inside approved roots, with an identity `ETag`; read-only, bounded and cached in the data directory       |
+| `register_recordings` `{ paths }`                                                | `{"paths":["/media/footage/Flight/DJI_0001.MP4"]}` with 1–5,000 selected absolute video paths inside approved roots                                                                  |
+| `browse_music` `{ rootId, directory? }`                                          | Metadata-only one-folder audio candidates and subfolders, with the same containment, symlink, cache-exclusion and truncation guards                                                  |
+| `register_music` `{ path }`                                                      | `{"path":"/media/footage/Music/track.wav"}` for one explicitly confirmed audio candidate inside approved roots; existing standalone-audio probe/preparation remains authoritative    |
+| `register_music_path` `{ path }`                                                 | Deliberate typed audio-path import; browser roots do not restrict this action or expand automatically                                                                                |
+| `register_recording_path` `{ path }` / `import_recording_folder` `{ directory }` | Deliberate typed video-file path / recursive folder import, also outside browser roots                                                                                               |
+| `relink_recording` / `relink_music` `{ mediaId, path }`                          | A `path` such as `/media/footage/Moved/DJI_0001.MP4` for a recording that `list_recordings` / `list_music` report in `missing`; returns `{ job }` for a verified relink job          |
+| `relink_folder` `{ directory }`                                                  | `{"directory":"/media/footage/Moved"}`; returns `{ job }` that relinks every missing recording whose exact bytes are found in that folder or its subfolders                          |
 
 Use the root IDs returned by the service. Listings use directory/file metadata
 only: no media-byte reads, probing, recursive discovery, registration, cache writes
@@ -59,14 +58,14 @@ containment is enforced and symlinks are rejected. Registration retains the
 existing read-only fingerprint/probe checks, partial errors and one-heavy-worker
 preparation queue; ready/in-flight preparation is reused.
 
-The dialog lists one folder from both metadata listings (`/api/footage` and
-`/api/audio/browse`) together. Its **Other location** field deliberately imports a
+The dialog lists one folder from both metadata listings (`browse_footage` and
+`browse_music`) together. Its **Other location** field deliberately imports a
 typed path, including outside browser roots: a music recording, a video recording, or a
 folder through the existing recursive folder import, which can register/autoqueue
 the whole folder and therefore start substantial work; submit it only explicitly.
 It does **not** silently add a root. Approved roots constrain browsing and the
-selected-path routes, not every deliberate typed import. Browsing/selection/Cancel
-never POST; only explicit confirmation registers/prepares and adds the importing
+selected-path operations, not every deliberate typed import. Browsing/selection/Cancel
+only call read operations; only explicit confirmation registers/prepares and adds the importing
 project's membership. Failed/uncertain writes retain the selection and error
 without automatic retry.
 WAV/MP3/M4A/AAC/FLAC/OGG/OPUS/AIFF/AIF/WMA extensions are discovery candidates;

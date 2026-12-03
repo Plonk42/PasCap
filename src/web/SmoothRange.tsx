@@ -30,10 +30,11 @@ import {
 } from '../shared/motion-analysis.js';
 import { rankedSmoothRanges, shotKind, type ShotKind } from '../shared/recording-shots.js';
 import { formatTimecode, type FrameRate } from '../shared/timing.js';
-import { api, ApiError } from './api.js';
+import { ApiError } from './api.js';
 import { DamageMarks } from './DamageMarks.js';
 import { mediaReady, sourceSeconds } from './display.js';
 import { HelpPopover } from './HelpPopover.js';
+import { callOperation } from './operations.js';
 import { Icon } from './icons.js';
 import {
   areaUnder,
@@ -244,14 +245,16 @@ export function useSmoothRange(asset: MediaAsset): SmoothRangeState {
         if (current.state !== 'queued' && current.state !== 'running') return current;
         setPhase({ kind: 'running', queued: current.state === 'queued', progress: current.progress });
         await wait(POLL_MS, signal);
-        const next = (await api.jobs({ signal })).jobs.find((candidate) => candidate.id === current.id);
+        const next = (await callOperation('list_jobs', {}, { signal })).jobs.find(
+          (candidate) => candidate.id === current.id,
+        );
         if (!next) throw new Error('The analysis job is no longer listed. Try again.');
         return poll(next);
       };
       const done = await poll(job);
       if (done.state === 'canceled') return setPhase({ kind: 'idle' });
       if (done.state === 'failed') throw new Error(done.message);
-      const { analysis } = await api.motion(asset.id, { signal });
+      const { analysis } = await callOperation('motion_analysis_status', { mediaId: asset.id }, { signal });
       if (!analysis) throw new Error('The analysis finished but its result is missing. Try again.');
       finish(analysis);
     },
@@ -266,8 +269,7 @@ export function useSmoothRange(asset: MediaAsset): SmoothRangeState {
     }
     const signal = start();
     setPhase({ kind: 'checking' });
-    api
-      .motion(asset.id, { signal })
+    callOperation('motion_analysis_status', { mediaId: asset.id }, { signal })
       .then(({ analysis, job }) => {
         if (analysis) return finish(analysis);
         // Preparation queues the analysis after the batch's proxies.
@@ -283,8 +285,7 @@ export function useSmoothRange(asset: MediaAsset): SmoothRangeState {
   // Recordings prepared before the analysis existed can still be measured on request.
   const find = useCallback(() => {
     const signal = start();
-    api
-      .analyzeMotion(asset.id)
+    callOperation('analyze_motion', { mediaId: asset.id })
       .then(({ job }) => (signal.aborted ? undefined : follow(job, signal)))
       .catch((cause: unknown) => {
         if (!signal.aborted) setPhase(failure(cause));

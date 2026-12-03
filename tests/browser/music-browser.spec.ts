@@ -5,7 +5,7 @@ import type { AudioAsset } from '../../src/shared/audio.js';
 import type { FootageRoot } from '../../src/shared/footage.js';
 import type { MediaJob } from '../../src/shared/media.js';
 import { createProject } from '../../src/shared/model.js';
-import { expandPanel, inspectorTab, isWritePost } from './editor-helpers.js';
+import { expandPanel, inspectorTab, isWritePost, operationPath, serviceOperation } from './editor-helpers.js';
 import { memoryProjects, type MemoryProjects } from './memory-projects.js';
 
 let memory: MemoryProjects;
@@ -21,9 +21,7 @@ const otherName = 'Music 10.wav';
 const nestedName = 'Nested music.wav';
 
 test.beforeAll(async ({ request }) => {
-  const response = await request.get('/api/audio');
-  expect(response.ok()).toBe(true);
-  const audio = (await response.json()) as { assets: AudioAsset[] };
+  const audio = await serviceOperation(request, 'list_music', {});
   const prepared = audio.assets.find((asset) => asset.name === 'test-music.wav' && asset.status === 'ready');
   if (!prepared || prepared.sourcePath !== path.resolve('.pascap/browser-tests/synthetic-sources/test-music.wav')) {
     throw new Error(
@@ -31,9 +29,7 @@ test.beforeAll(async ({ request }) => {
     );
   }
   music = prepared;
-  const rootsResponse = await request.get('/api/footage/roots');
-  expect(rootsResponse.ok()).toBe(true);
-  const { roots } = (await rootsResponse.json()) as { roots: FootageRoot[] };
+  const { roots } = await serviceOperation(request, 'browse_roots', {});
   expect(roots).toHaveLength(1);
   const root = roots.find(
     (item) => item.available && item.path === path.resolve('.pascap/browser-footage/synthetic-sources'),
@@ -91,7 +87,10 @@ async function openBrowser(page: Page, enterFixture = true): Promise<Locator> {
 function posts(page: Page): { pathname: string; body: unknown }[] {
   const writes: { pathname: string; body: unknown }[] = [];
   page.on('request', (request) => {
-    if (isWritePost(request)) writes.push({ pathname: new URL(request.url()).pathname, body: request.postDataJSON() });
+    const pathname = new URL(request.url()).pathname;
+    // Project saves are counted by memory.saves.
+    if (isWritePost(request) && pathname !== operationPath('save_project'))
+      writes.push({ pathname, body: request.postDataJSON() });
   });
   return writes;
 }
@@ -199,11 +198,11 @@ test('real explicit import persists only importing-project audio membership, sur
   expect(writes).toEqual([]);
   const confirmed = page.waitForResponse(
     (response) =>
-      new URL(response.url()).pathname === '/api/audio/register-selected' && response.request().method() === 'POST',
+      new URL(response.url()).pathname === operationPath('register_music') && response.request().method() === 'POST',
   );
   await modal.getByRole('button', { name: 'Import selected recordings', exact: true }).click();
   const response = await confirmed;
-  expect(response.status()).toBe(202);
+  expect(response.status()).toBe(200);
   const result = (await response.json()) as { asset: AudioAsset; job: MediaJob };
   // Current identity includes inode/device/mtime; equal copied bytes do not
   // impersonate a separately registered source. Reimport that same path below.
@@ -219,12 +218,12 @@ test('real explicit import persists only importing-project audio membership, sur
   expect(memory.snapshot().clips).toEqual([]);
   expect({ ...memory.snapshot(), revision: beforeProject.revision, media: beforeProject.media }).toEqual(beforeProject);
   expect(memory.snapshot(otherProject.id)).toEqual(otherProject);
-  expect(writes).toEqual([{ pathname: '/api/audio/register-selected', body: { path: firstPath } }]);
+  expect(writes).toEqual([{ pathname: operationPath('register_music'), body: { path: firstPath } }]);
   await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeEnabled();
   await expect(page.locator(`[data-music-media-id="${importedId}"]`)).toHaveAttribute('data-status', 'ready', {
     timeout: 20_000,
   });
-  const registered = ((await (await request.get('/api/audio')).json()) as { assets: AudioAsset[] }).assets.find(
+  const registered = (await serviceOperation(request, 'list_music', {})).assets.find(
     (asset) => asset.id === importedId,
   )!;
   const playback = path.resolve(
@@ -235,17 +234,10 @@ test('real explicit import persists only importing-project audio membership, sur
   );
   const cachedBytes = await readFile(playback);
   const cachedStat = await stat(playback);
-  const reused = await request.post('/api/audio/register-selected', {
-    headers: { 'x-pascap-client': 'preview-lab' },
-    data: { path: firstPath },
-  });
-  expect(reused.status()).toBe(202);
-  const repeated = (await reused.json()) as { asset: AudioAsset; job: MediaJob };
+  const repeated = await serviceOperation(request, 'register_music', { path: firstPath });
   expect(repeated.asset.id).toBe(importedId);
   await expect
-    .poll(
-      async () => ((await (await request.get(`/api/jobs/${repeated.job.id}`)).json()) as { job: MediaJob }).job.state,
-    )
+    .poll(async () => (await serviceOperation(request, 'get_job', { jobId: repeated.job.id })).job.state)
     .toBe('completed');
   const reusedStat = await stat(playback);
   expect([reusedStat.ino, reusedStat.mtimeMs, reusedStat.size]).toEqual([
@@ -274,16 +266,9 @@ test('importing moved music creates a new bin entry without relinking the old so
   const movedPath = path.join(testDirectory, 'After move.wav');
   await copyFile(music.sourcePath, oldPath);
   const sourceBytes = await readFile(oldPath);
-  const registered = await request.post('/api/audio/register-selected', {
-    headers: { 'x-pascap-client': 'preview-lab' },
-    data: { path: oldPath },
-  });
-  expect(registered.status()).toBe(202);
-  const previous = (await registered.json()) as { asset: AudioAsset; job: MediaJob };
+  const previous = await serviceOperation(request, 'register_music', { path: oldPath });
   await expect
-    .poll(
-      async () => ((await (await request.get(`/api/jobs/${previous.job.id}`)).json()) as { job: MediaJob }).job.state,
-    )
+    .poll(async () => (await serviceOperation(request, 'get_job', { jobId: previous.job.id })).job.state)
     .toBe('completed');
   const before = { ...memory.snapshot(), media: { videoIds: [], audioIds: [previous.asset.id], imageIds: [] } };
   memory.seed(before);
@@ -294,11 +279,11 @@ test('importing moved music creates a new bin entry without relinking the old so
   await modal.getByRole('checkbox', { name: 'Select After move.wav', exact: true }).check();
   const confirmed = page.waitForResponse(
     (response) =>
-      new URL(response.url()).pathname === '/api/audio/register-selected' && response.request().method() === 'POST',
+      new URL(response.url()).pathname === operationPath('register_music') && response.request().method() === 'POST',
   );
   await modal.getByRole('button', { name: 'Import selected recordings', exact: true }).click();
   const response = await confirmed;
-  expect(response.status()).toBe(202);
+  expect(response.status()).toBe(200);
   const imported = (await response.json()) as { asset: AudioAsset; job: MediaJob };
   expect(imported.asset.id).not.toBe(previous.asset.id);
   expect(imported.asset.sourcePath).toBe(movedPath);
@@ -315,13 +300,13 @@ test('importing moved music creates a new bin entry without relinking the old so
   await expect(page.locator(`[data-music-media-id="${imported.asset.id}"]`)).toHaveAttribute('data-status', 'ready', {
     timeout: 20_000,
   });
-  const listed = ((await (await request.get('/api/audio')).json()) as { assets: AudioAsset[] }).assets;
+  const listed = (await serviceOperation(request, 'list_music', {})).assets;
   const old = listed.find((asset) => asset.id === previous.asset.id)!;
   expect(old.sourcePath).toBe(oldPath);
   expect(old.fingerprint).toEqual(previous.asset.fingerprint);
   expect(old.status).toBe('error');
   expect(old.error).toContain('original recording is missing');
-  expect(writes).toEqual([{ pathname: '/api/audio/register-selected', body: { path: movedPath } }]);
+  expect(writes).toEqual([{ pathname: operationPath('register_music'), body: { path: movedPath } }]);
   expect(await readFile(movedPath)).toEqual(sourceBytes);
 });
 
@@ -339,7 +324,7 @@ for (const failure of [
 ]) {
   test(`${failure.name} retains actual error and selection without false success or retry`, async ({ page }) => {
     const writes = posts(page);
-    await page.route('**/api/audio/register-selected', (route) =>
+    await page.route('**/api/ops/register_music', (route) =>
       route.fulfill({ status: failure.status, json: { error: failure.message } }),
     );
     const modal = await openBrowser(page);
@@ -353,7 +338,7 @@ for (const failure of [
     await expect(page.locator('[data-music-media-id]')).toHaveCount(0);
     await modal.getByRole('button', { name: 'Refresh folder', exact: true }).click();
     await expect(selected).toBeChecked();
-    expect(writes).toEqual([{ pathname: '/api/audio/register-selected', body: { path: firstPath } }]);
+    expect(writes).toEqual([{ pathname: operationPath('register_music'), body: { path: firstPath } }]);
     expect(memory.saves).toBe(0);
     expect(memory.snapshot().media.audioIds).toEqual([]);
     await modal.getByRole('button', { name: 'Close', exact: true }).click();
@@ -365,7 +350,7 @@ test('an uncertain write retains selection, shows the actual transport uncertain
   page,
 }) => {
   const writes = posts(page);
-  await page.route('**/api/audio/register-selected', (route) => route.abort('connectionreset'));
+  await page.route('**/api/ops/register_music', (route) => route.abort('connectionreset'));
   const modal = await openBrowser(page);
   const selected = modal.getByRole('checkbox', { name: `Select ${sourceName}`, exact: true });
   await selected.check();
@@ -376,7 +361,7 @@ test('an uncertain write retains selection, shows the actual transport uncertain
   await modal.getByRole('button', { name: 'Refresh folder', exact: true }).click();
   await expect(selected).toBeChecked();
   await expect(modal).toBeVisible();
-  expect(writes).toEqual([{ pathname: '/api/audio/register-selected', body: { path: firstPath } }]);
+  expect(writes).toEqual([{ pathname: operationPath('register_music'), body: { path: firstPath } }]);
   expect(memory.saves).toBe(0);
   expect(memory.snapshot().media.audioIds).toEqual([]);
   expect(memory.snapshot().music).toEqual([]);
@@ -395,13 +380,13 @@ test('pending registration blocks Escape, Cancel and duplicate submit; accepted 
   const registering = new Promise<void>((resolve) => {
     started = resolve;
   });
-  await page.route('**/api/audio/register-selected', async (route) => {
+  await page.route('**/api/ops/register_music', async (route) => {
     started();
     await delayed;
     accepted = true;
-    await route.fulfill({ status: 202, json: { asset: music, job: acceptedJob() } });
+    await route.fulfill({ json: { asset: music, job: acceptedJob() } });
   });
-  await page.route('**/api/audio', (route) =>
+  await page.route('**/api/ops/list_music', (route) =>
     accepted
       ? route.fulfill({ status: 503, json: { error: 'Synthetic accepted-import status read failed.' } })
       : route.fulfill({ json: { assets: [music], missing: [] } }),
@@ -436,7 +421,7 @@ test('pending registration blocks Escape, Cancel and duplicate submit; accepted 
     const activity = page.getByRole('region', { name: 'Activity', exact: true });
     await expect(activity).toContainText('Confirmed synthetic music');
     await expect(activity).toContainText('Synthetic accepted-import status read failed');
-    expect(writes).toEqual([{ pathname: '/api/audio/register-selected', body: { path: firstPath } }]);
+    expect(writes).toEqual([{ pathname: operationPath('register_music'), body: { path: firstPath } }]);
   } finally {
     release();
   }

@@ -15,6 +15,7 @@ const enabled = process.env['PASCAP_MEDIA_TESTS'] === '1';
 const roots: string[] = [];
 const services: Awaited<ReturnType<typeof createApp>>[] = [];
 const headers = { host: '127.0.0.1:4318', 'x-pascap-client': 'preview-lab' };
+const op = (name: string, payload: object) => ({ method: 'POST' as const, url: `/api/ops/${name}`, headers, payload });
 
 async function fixture() {
   const root = await mkdtemp(path.join(os.tmpdir(), 'pascap-motion-native-'));
@@ -109,14 +110,14 @@ describe.skipIf(!enabled)('smooth-part motion analysis · disposable native fixt
 
     const early = await library.addForEditing(filename);
     const id = early.asset.id;
-    const unprepared = await app.inject({ method: 'POST', url: `/api/media/${id}/motion`, headers, payload: {} });
+    const unprepared = await app.inject(op('analyze_motion', { mediaId: id }));
     expect(unprepared.statusCode).toBe(409);
     const prepared = await jobs.wait(early.job!.id);
     expect(prepared.state).toBe('completed');
     expect(prepared.message).toBe('Complete');
 
     // The recording is ready first; its analysis follows as a background job.
-    const pending = (await app.inject({ method: 'GET', url: `/api/media/${id}/motion`, headers })).json<{
+    const pending = (await app.inject(op('motion_analysis_status', { mediaId: id }))).json<{
       analysis: MotionAnalysis | null;
       job: MediaJob;
     }>();
@@ -126,7 +127,7 @@ describe.skipIf(!enabled)('smooth-part motion analysis · disposable native fixt
     const measured = await jobs.wait(pending.job.id);
     expect(measured.state, measured.message).toBe('completed');
 
-    const response = await app.inject({ method: 'GET', url: `/api/media/${id}/motion`, headers });
+    const response = await app.inject(op('motion_analysis_status', { mediaId: id }));
     const { analysis, job: settled } = response.json<{ analysis: MotionAnalysis; job: MediaJob | null }>();
     expect(settled).toBeNull();
     expect(analysis.frameCount).toBe(210);
@@ -149,15 +150,15 @@ describe.skipIf(!enabled)('smooth-part motion analysis · disposable native fixt
 
     // A proxy prepared before the analysis existed is measured on request, once at a time.
     await rm(cache);
-    expect((await app.inject({ method: 'GET', url: `/api/media/${id}/motion`, headers })).json()).toEqual({
+    expect((await app.inject(op('motion_analysis_status', { mediaId: id }))).json()).toEqual({
       analysis: null,
       job: null,
     });
-    const started = await app.inject({ method: 'POST', url: `/api/media/${id}/motion`, headers, payload: {} });
-    expect(started.statusCode).toBe(202);
+    const started = await app.inject(op('analyze_motion', { mediaId: id }));
+    expect(started.statusCode).toBe(200);
     const job = started.json<{ job: MediaJob }>().job;
     expect(job.kind).toBe('motion');
-    const again = await app.inject({ method: 'POST', url: `/api/media/${id}/motion`, headers, payload: {} });
+    const again = await app.inject(op('analyze_motion', { mediaId: id }));
     expect(again.json<{ job: MediaJob }>().job.id).toBe(job.id);
     const finished = await jobs.wait(job.id);
     expect(finished.state, finished.message).toBe('completed');

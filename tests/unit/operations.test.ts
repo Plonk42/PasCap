@@ -39,7 +39,7 @@ async function service() {
   services.push(created);
   const response = await created.app.inject({
     method: 'POST',
-    url: '/api/projects',
+    url: '/api/ops/create_project',
     headers,
     payload: { title: 'Flight' },
   });
@@ -459,16 +459,11 @@ describe('operation routes', () => {
     expect(Object.keys(parts.json())).toEqual(['id', 'title', 'revision', 'duration', 'bookmarks']);
 
     // The user turns the adjustment off: every read says so, the values it would apply stay readable.
-    const current = await app.inject({ method: 'GET', url: `/api/projects/${project.id}`, headers });
+    const current = await call(app, 'load_project', { projectId: project.id });
     const document = projectSchema.parse(current.json<{ document: unknown }>().document);
     const off = applyCommand(document, { type: 'adjustment-enable', adjustmentIds: ['look'], enabled: false });
-    const put = await app.inject({
-      method: 'PUT',
-      url: `/api/projects/${project.id}`,
-      headers,
-      payload: { document: off, expectedRevision: document.revision },
-    });
-    expect(put.statusCode).toBe(200);
+    const turnedOff = await call(app, 'save_project', { document: off, expectedRevision: document.revision });
+    expect(turnedOff.statusCode).toBe(200);
     const listed = (await call(app, 'describe_project', { projectId: project.id, include: ['adjustments'] })).json<{
       revision: number;
       adjustments: unknown[];

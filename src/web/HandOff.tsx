@@ -18,7 +18,6 @@ import {
 } from '../shared/motion-analysis.js';
 import type { OperationOutput } from '../shared/operations/index.js';
 import { forEachSerial } from '../shared/serial.js';
-import { api } from './api.js';
 import { GRADE_LABELS, ORDER_LABELS, PACE_LABELS, TRANSITION_LABELS } from './auto-edit.js';
 import { Icon } from './icons.js';
 import { Modal } from './Modal.js';
@@ -152,7 +151,12 @@ function recordingLines({ recordings }: Readiness): ReadinessLine[] {
         unprepared.length > 0 && `the ${unprepared.length} others are left out`,
         preparing > 0 && `${preparing} preparing`,
       ],
-      unprepared.length ? { label: `Prepare ${unprepared.length}`, run: queue(unprepared, api.prepare) } : null,
+      unprepared.length
+        ? {
+            label: `Prepare ${unprepared.length}`,
+            run: queue(unprepared, (mediaId) => callOperation('prepare_recording', { mediaId })),
+          }
+        : null,
     ),
   ];
   if (ready)
@@ -164,7 +168,12 @@ function recordingLines({ recordings }: Readiness): ReadinessLine[] {
           motion.length > 0 && `Camera motion not analyzed for ${count(motion.length, 'recording')}`,
           analyzing > 0 && `${analyzing} analyzing`,
         ],
-        motion.length ? { label: `Analyze ${motion.length}`, run: queue(motion, api.analyzeMotion) } : null,
+        motion.length
+          ? {
+              label: `Analyze ${motion.length}`,
+              run: queue(motion, (mediaId) => callOperation('analyze_motion', { mediaId })),
+            }
+          : null,
       ),
     );
   return lines;
@@ -182,8 +191,16 @@ function musicLine({ music }: Readiness): ReadinessLine {
   const beats = music.filter((item) => item.preparation === 'ready' && item.beats === 'missing').map((item) => item.id);
   const pending = music.filter((item) => item.preparation === 'preparing' || item.beats === 'analyzing').length;
   let action: ReadinessLine['action'] = null;
-  if (unprepared.length) action = { label: `Prepare ${unprepared.length}`, run: queue(unprepared, api.prepareAudio) };
-  else if (beats.length) action = { label: `Analyze ${beats.length}`, run: queue(beats, api.analyzeMusic) };
+  if (unprepared.length)
+    action = {
+      label: `Prepare ${unprepared.length}`,
+      run: queue(unprepared, (mediaId) => callOperation('prepare_music', { mediaId })),
+    };
+  else if (beats.length)
+    action = {
+      label: `Analyze ${beats.length}`,
+      run: queue(beats, (mediaId) => callOperation('analyze_music', { mediaId })),
+    };
   return line(
     'music',
     `Music prepared and its beats analyzed (${count(music.length, 'recording')})`,

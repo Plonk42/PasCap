@@ -456,7 +456,10 @@ definitions ([operation registry](design/ASSISTANT_MCP.md#the-operation-registry
 4. The editor calls it with `callOperation(name, input)` from [the client](../src/web/operations.ts),
    which validates the response.
 
-Existing REST routes move to operations when touched or when an operation needs them. A new
+Every JSON call of the editor is an operation; a plain route in `src/server/app.ts` is only for
+reads that need HTTP semantics (byte ranges, `ETag` revalidation, the startup health probe).
+Browser specs mock operations by path (`/api/ops/<name>`), and `serviceOperation` in
+`tests/browser/editor-helpers.ts` calls one on the test service. A new
 edit command belongs in [`editCommandSchema`](../src/shared/command-schema.ts), with
 descriptions; the `edit` operation then accepts it.
 

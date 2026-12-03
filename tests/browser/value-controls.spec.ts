@@ -13,6 +13,9 @@ import {
   expandedInspectorPreferences,
   gradePoint,
   inspectorTab,
+  isRead,
+  operationPath,
+  serviceOperation,
   transformPoint,
 } from './editor-helpers.js';
 import { memoryProjects, type MemoryProjects } from './memory-projects.js';
@@ -26,11 +29,7 @@ type ValueEdit = (document: ProjectDocument, value: number) => EditCommand;
 
 test.beforeEach(async ({ page, request }) => {
   unexpected = [];
-  const videos = await request.get('/api/media');
-  const audio = await request.get('/api/audio');
-  expect(videos.ok()).toBe(true);
-  expect(audio.ok()).toBe(true);
-  const library = (await videos.json()) as { assets: MediaAsset[] };
+  const library = await serviceOperation(request, 'list_recordings', {});
   assets = ['pattern-a.mp4', 'pattern-b.mp4'].map((name) => {
     const asset = library.assets.find(
       (item) => item.name === name && item.status === 'ready' && item.prepared !== null,
@@ -39,7 +38,7 @@ test.beforeEach(async ({ page, request }) => {
       throw new Error('Value controls require existing prepared synthetic videos; no real-media work is allowed.');
     return asset;
   });
-  const prepared = ((await audio.json()) as { assets: AudioAsset[] }).assets.find(
+  const prepared = (await serviceOperation(request, 'list_music', {})).assets.find(
     (asset) => asset.name === 'test-music.wav' && asset.status === 'ready',
   );
   if (!prepared || prepared.sourcePath !== path.resolve('.pascap/browser-tests/synthetic-sources/test-music.wav'))
@@ -54,23 +53,25 @@ test.beforeEach(async ({ page, request }) => {
       workerConcurrency: 1,
       toolchain: null,
     },
-    '/api/media': { assets, missing: [] },
-    '/api/audio': { assets: [music], missing: [] },
-    '/api/jobs': { jobs: [] },
+    [operationPath('list_recordings')]: { assets, missing: [] },
+    [operationPath('list_music')]: { assets: [music], missing: [] },
+    [operationPath('list_jobs')]: { jobs: [] },
   };
   // Project routes registered below take precedence. No other writes reach the service.
   await page.route('**/api/**', async (route) => {
     const pathname = new URL(route.request().url()).pathname;
     const method = route.request().method();
-    if (method === 'GET' && reads[pathname] !== undefined) {
+    if (isRead(route.request()) && reads[pathname] !== undefined) {
       await route.fulfill({ json: reads[pathname] });
       return;
     }
     const proxy = /^\/api\/media\/([^/]+)\/(proxy|thumbnail\/\d+)$/.exec(pathname);
-    const pcm = /^\/api\/audio\/([^/]+)\/(?:playback|analysis)$/.exec(pathname);
+    const pcm = /^\/api\/audio\/([^/]+)\/playback$/.exec(pathname);
     if (
       (method === 'GET' && proxy && assets.some((asset) => asset.id === proxy[1])) ||
-      ((method === 'HEAD' || method === 'GET') && pcm && pcm[1] === music.id)
+      ((method === 'HEAD' || method === 'GET') && pcm && pcm[1] === music.id) ||
+      (pathname === operationPath('music_analysis_status') &&
+        (route.request().postDataJSON() as { mediaId: string }).mediaId === music.id)
     ) {
       await route.continue();
       return;

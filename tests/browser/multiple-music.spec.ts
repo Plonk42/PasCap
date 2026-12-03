@@ -14,7 +14,14 @@ import {
 import { musicTracks } from '../../src/shared/music-lanes.js';
 import { calculateLayout } from '../../src/shared/timeline.js';
 import { singleClipLane, singleClipLanes } from '../music-lanes.js';
-import { addMusicTrack, expectDecoders, inspectorTab } from './editor-helpers.js';
+import {
+  addMusicTrack,
+  expectDecoders,
+  inspectorTab,
+  isRead,
+  operationPath,
+  serviceOperation,
+} from './editor-helpers.js';
 import { memoryProjects, type MemoryProjects } from './memory-projects.js';
 import { installMusicEvidence, observeMusicPlayback, observeRealtimeHeadroom } from './music-evidence.js';
 
@@ -30,8 +37,8 @@ let unexpected: string[];
 
 test.beforeEach(async ({ page, request }) => {
   unexpected = [];
-  const videos = ((await (await request.get('/api/media')).json()) as { assets: MediaAsset[] }).assets;
-  const audio = ((await (await request.get('/api/audio')).json()) as { assets: AudioAsset[] }).assets;
+  const videos = (await serviceOperation(request, 'list_recordings', {})).assets;
+  const audio = (await serviceOperation(request, 'list_music', {})).assets;
   const preparedVideo = videos.find((asset) => asset.name === 'pattern-a.mp4' && asset.status === 'ready');
   const preparedSong = audio.find((asset) => asset.name === 'test-music.wav' && asset.status === 'ready');
   if (
@@ -53,21 +60,25 @@ test.beforeEach(async ({ page, request }) => {
       workerConcurrency: 1,
       toolchain: null,
     },
-    '/api/media': { assets: [video], missing: [] },
-    '/api/audio': { assets: [song], missing: [] },
-    '/api/jobs': { jobs: [] },
-    '/api/footage/roots': { roots: [] },
+    [operationPath('list_recordings')]: { assets: [video], missing: [] },
+    [operationPath('list_music')]: { assets: [song], missing: [] },
+    [operationPath('list_jobs')]: { jobs: [] },
+    [operationPath('browse_roots')]: { roots: [] },
   };
   await page.route('**/api/**', async (route) => {
     const pathname = new URL(route.request().url()).pathname;
     const method = route.request().method();
-    if (method === 'GET' && reads[pathname] !== undefined) {
+    if (isRead(route.request()) && reads[pathname] !== undefined) {
       await route.fulfill({ json: reads[pathname] });
       return;
     }
+    const statusOf = (operation: 'motion_analysis_status' | 'music_analysis_status', mediaId: string): boolean =>
+      pathname === operationPath(operation) &&
+      (route.request().postDataJSON() as { mediaId?: unknown }).mediaId === mediaId;
     if (
       (method === 'GET' && pathname.startsWith(`/api/media/${video.id}/`)) ||
-      (method === 'GET' && pathname === `/api/audio/${song.id}/analysis`) ||
+      statusOf('motion_analysis_status', video.id) ||
+      statusOf('music_analysis_status', song.id) ||
       (method === 'POST' && pathname === '/api/ops/music_waveform') ||
       ((method === 'GET' || method === 'HEAD') && pathname === `/api/audio/${song.id}/playback`)
     ) {
@@ -165,11 +176,10 @@ test('import is bin-only; add, duplicate recording, select, edit and trash retai
 }) => {
   const initial = await current(page);
   let imports = 0;
-  await page.route('**/api/audio/register', async (route) => {
+  await page.route('**/api/ops/register_music_path', async (route) => {
     imports++;
     expect(route.request().postDataJSON()).toEqual({ path: '/disposable/synthetic-music.wav' });
     await route.fulfill({
-      status: 202,
       json: {
         asset: song,
         job: {

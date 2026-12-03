@@ -7,10 +7,15 @@ import { createConfig } from '../../src/server/config.js';
 import { readImageInfo } from '../../src/server/image-header.js';
 import { ImageLibrary } from '../../src/server/images.js';
 import { imageFileUrl } from '../../src/shared/images.js';
+import type { OperationName } from '../../src/shared/operations/index.js';
 
 const roots: string[] = [];
 const services: Awaited<ReturnType<typeof createApp>>[] = [];
 const headers = { host: '127.0.0.1:4318', 'x-pascap-client': 'preview-lab' };
+
+function op(name: OperationName, payload: object) {
+  return { method: 'POST' as const, url: `/api/ops/${name}`, headers, payload };
+}
 
 /** The first bytes of a baseline JPEG: an EXIF-sized APP1 segment, then its frame header. */
 function jpeg(width: number, height: number, app1 = 40_000): Buffer {
@@ -111,7 +116,7 @@ describe('image library', () => {
   });
 });
 
-describe('image routes', () => {
+describe('image operations and file route', () => {
   it('lists images with videos, registers root-scoped images and serves only registered originals', async () => {
     const { sources, config } = await fixture();
     const service = await createApp(config);
@@ -122,37 +127,24 @@ describe('image routes', () => {
     await writeFile(photo, bytes);
     await writeFile(path.join(sources, 'clip.mp4'), 'video bytes');
 
-    const listing = await app.inject({ method: 'GET', url: '/api/footage?rootId=root-0', headers });
+    const listing = await app.inject(op('browse_footage', { rootId: 'root-0' }));
     expect(listing.json().entries.map((entry: { name: string; kind: string }) => [entry.name, entry.kind])).toEqual([
       ['clip.mp4', 'video'],
       ['look.jpg', 'image'],
     ]);
 
-    const outside = await app.inject({
-      method: 'POST',
-      url: '/api/images/register-paths',
-      headers,
-      payload: { paths: [path.join(path.dirname(sources), 'elsewhere.jpg')] },
-    });
+    const outside = await app.inject(
+      op('register_images', { paths: [path.join(path.dirname(sources), 'elsewhere.jpg')] }),
+    );
     expect(outside.statusCode).toBe(403);
-    const video = await app.inject({
-      method: 'POST',
-      url: '/api/images/register-paths',
-      headers,
-      payload: { paths: [path.join(sources, 'clip.mp4')] },
-    });
+    const video = await app.inject(op('register_images', { paths: [path.join(sources, 'clip.mp4')] }));
     expect(video.statusCode).toBe(400);
 
-    const registered = await app.inject({
-      method: 'POST',
-      url: '/api/images/register-paths',
-      headers,
-      payload: { paths: [photo] },
-    });
+    const registered = await app.inject(op('register_images', { paths: [photo] }));
     expect(registered.statusCode).toBe(200);
     const [image] = registered.json().images;
     expect(image).toMatchObject({ name: 'look.jpg', format: 'jpeg', sourcePath: photo });
-    expect(await app.inject({ method: 'GET', url: '/api/images', headers }).then((reply) => reply.json())).toEqual({
+    expect(await app.inject(op('list_images', {})).then((reply) => reply.json())).toEqual({
       images: [image],
       missing: [],
     });
@@ -168,9 +160,7 @@ describe('image routes', () => {
     await symlink(path.join(sources, 'clip.mp4'), photo);
     const replaced = await app.inject({ method: 'GET', url: imageFileUrl(image), headers });
     expect(replaced.statusCode).toBe(422);
-    expect(
-      await app.inject({ method: 'GET', url: '/api/images', headers }).then((reply) => reply.json().missing),
-    ).toEqual([image.id]);
+    expect(await app.inject(op('list_images', {})).then((reply) => reply.json().missing)).toEqual([image.id]);
   });
 
   it('refuses to save a project whose library holds an image that is not registered', async () => {
@@ -178,14 +168,14 @@ describe('image routes', () => {
     const service = await createApp(config);
     services.push(service);
     const { app } = service;
-    const created = await app.inject({ method: 'POST', url: '/api/projects', headers, payload: { title: 'Images' } });
+    const created = await app.inject(op('create_project', { title: 'Images' }));
     const { document } = created.json();
-    const saved = await app.inject({
-      method: 'PUT',
-      url: `/api/projects/${document.id}`,
-      headers,
-      payload: { document: { ...document, media: { ...document.media, imageIds: ['unknown'] } }, expectedRevision: 0 },
-    });
+    const saved = await app.inject(
+      op('save_project', {
+        document: { ...document, media: { ...document.media, imageIds: ['unknown'] } },
+        expectedRevision: 0,
+      }),
+    );
     expect(saved.statusCode).toBe(404);
     expect(saved.json().error).toBe('No image unknown is registered.');
   });

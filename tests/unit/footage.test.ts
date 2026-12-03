@@ -23,9 +23,11 @@ import {
   type FootageRoot,
 } from '../../src/shared/footage.js';
 import { mediaAssetSchema, registrySchema, type MediaAsset, type VideoMetadata } from '../../src/shared/media.js';
+import type { OperationName, OperationOutput } from '../../src/shared/operations/index.js';
 import { forEachSerial } from '../../src/shared/serial.js';
 import { framesToSeconds, PROJECT_FPS } from '../../src/shared/timing.js';
-import { api, ApiError } from '../../src/web/api.js';
+import { ApiError, IMPORT_TIMEOUT_MS } from '../../src/web/api.js';
+import { callOperation } from '../../src/web/operations.js';
 
 // Service filesystem/security/HTTP/queue operations are real and disposable.
 // No unit test can launch FFmpeg/FFprobe or access a user's recordings/cache.
@@ -156,21 +158,14 @@ async function fakeProcess(
   await fs.writeFile(output, args.includes('-progress') ? 'mock verified proxy' : 'mock thumbnail');
   return Buffer.alloc(0);
 }
-function browseUrl(rootId: string, directory?: string): string {
-  const query = new URLSearchParams({ rootId });
-  if (directory !== undefined) query.set('directory', directory);
-  return `/api/footage?${query}`;
-}
-function audioBrowseUrl(rootId: string, directory?: string): string {
-  const query = new URLSearchParams({ rootId });
-  if (directory !== undefined) query.set('directory', directory);
-  return `/api/audio/browse?${query}`;
+function op(name: OperationName, payload: object) {
+  return { method: 'POST' as const, url: `/api/ops/${name}`, headers, payload };
 }
 async function postPaths(app: Awaited<ReturnType<typeof createApp>>['app'], paths: readonly string[]) {
-  return app.inject({ method: 'POST', url: '/api/media/register-paths', headers, payload: { paths } });
+  return app.inject(op('register_recordings', { paths }));
 }
 async function postAudio(app: Awaited<ReturnType<typeof createApp>>['app'], filename: string) {
-  return app.inject({ method: 'POST', url: '/api/audio/register-selected', headers, payload: { path: filename } });
+  return app.inject(op('register_music', { path: filename }));
 }
 
 beforeEach(() => {
@@ -421,7 +416,7 @@ describe('metadata-only single-directory footage browsing', () => {
     const file = await source(sources);
     const service = await createApp(createConfig({ ...config, mediaRoots: [sources, missing, file] }));
     services.push(service);
-    const response = await service.app.inject({ url: '/api/footage/roots', headers });
+    const response = await service.app.inject(op('browse_roots', {}));
     expect(response.statusCode).toBe(200);
     const roots = response.json<{ roots: FootageRoot[] }>().roots.map((entry) => footageRootSchema.parse(entry));
     expect(roots).toEqual([
@@ -435,8 +430,8 @@ describe('metadata-only single-directory footage browsing', () => {
       },
       { id: 'root-2', name: 'Clip 1.mp4', path: file, available: false, error: expect.stringContaining('directory') },
     ]);
-    expect((await service.app.inject({ url: browseUrl('root-1'), headers })).statusCode).toBe(404);
-    expect((await service.app.inject({ url: browseUrl('root-2'), headers })).statusCode).toBe(422);
+    expect((await service.app.inject(op('browse_footage', { rootId: 'root-1' }))).statusCode).toBe(404);
+    expect((await service.app.inject(op('browse_footage', { rootId: 'root-2' }))).statusCode).toBe(422);
     expect(service.jobs.list()).toEqual([]);
     expect(probeVideo).not.toHaveBeenCalled();
   });
@@ -537,11 +532,10 @@ describe('metadata-only approved-root audio browsing and explicit registration',
     const mkdir = vi.spyOn(fs, 'mkdir');
     const remove = vi.spyOn(fs, 'rm');
     const fingerprint = vi.spyOn(files, 'fingerprintFile');
-    const audioRoots = await app.inject({ url: '/api/audio/roots', headers });
-    const videoRoots = await app.inject({ url: '/api/footage/roots', headers });
-    expect(audioRoots.statusCode).toBe(200);
-    expect(audioRoots.json()).toEqual(videoRoots.json());
-    const response = await app.inject({ url: audioBrowseUrl('root-0'), headers });
+    const roots = await app.inject(op('browse_roots', {}));
+    expect(roots.statusCode).toBe(200);
+    expect(roots.json<{ roots: FootageRoot[] }>().roots.map((entry) => entry.path)).toEqual([sources]);
+    const response = await app.inject(op('browse_music', { rootId: 'root-0' }));
     expect(response.statusCode).toBe(200);
     const result = audioDirectorySchema.parse(response.json());
     expect(result).toMatchObject({ directory: sources, parent: null, ignored: 6, truncated: false, warnings: [] });
@@ -559,7 +553,7 @@ describe('metadata-only approved-root audio browsing and explicit registration',
         .every((entry) => entry.size === Buffer.byteLength(`disposable original bytes: ${entry.name}`)),
     ).toBe(true);
     expect(result.entries.every((entry) => entry.path === path.join(sources, entry.name))).toBe(true);
-    const video = footageDirectorySchema.parse((await app.inject({ url: browseUrl('root-0'), headers })).json());
+    const video = footageDirectorySchema.parse((await app.inject(op('browse_footage', { rootId: 'root-0' }))).json());
     expect(video.entries.map((entry) => [entry.name, entry.kind])).toEqual([
       ['Album 2', 'directory'],
       ['Album 10', 'directory'],
@@ -583,7 +577,7 @@ describe('metadata-only approved-root audio browsing and explicit registration',
     expect(await fs.readFile(path.join(config.dataDir, 'music.json'))).toEqual(savedRegistry);
   });
 
-  it('keeps nested-root parents and validates strict queries, path boundaries, symlink directories and missing roots', async () => {
+  it('keeps nested-root parents and validates strict inputs, path boundaries, symlink directories and missing roots', async () => {
     const { sources, outside, config } = await setup();
     const nested = path.join(sources, 'Album 2');
     await fs.mkdir(nested);
@@ -593,42 +587,36 @@ describe('metadata-only approved-root audio browsing and explicit registration',
     const file = await source(sources, 'Music.wav');
     const service = await createApp(createConfig({ ...config, mediaRoots: [sources, nested, missing, file] }));
     services.push(service);
-    expect((await service.app.inject({ url: audioBrowseUrl('root-0', `${sources}/`), headers })).json()).toMatchObject({
+    const music = async (payload: object) => (await service.app.inject(op('browse_music', payload))).json();
+    expect(await music({ rootId: 'root-0', directory: `${sources}/` })).toMatchObject({
       directory: sources,
       parent: null,
     });
-    expect((await service.app.inject({ url: audioBrowseUrl('root-0', nested), headers })).json()).toMatchObject({
-      directory: nested,
-      parent: sources,
-    });
-    expect((await service.app.inject({ url: audioBrowseUrl('root-1'), headers })).json()).toMatchObject({
-      directory: nested,
-      parent: null,
-    });
-    const cases: [string, number][] = [
-      ['/api/audio/browse', 400],
-      ['/api/audio/browse?rootId=root-0&unexpected=yes', 400],
-      ['/api/audio/browse?rootId=root-0&rootId=root-1', 400],
-      [audioBrowseUrl('root-9'), 404],
-      [audioBrowseUrl('root-1', sources), 403],
-      [audioBrowseUrl('root-0', outside), 403],
-      [audioBrowseUrl('root-0', path.dirname(sources)), 403],
-      [audioBrowseUrl('root-0', 'relative'), 400],
-      [audioBrowseUrl('root-0', `${sources}/nul\0`), 400],
-      [audioBrowseUrl('root-0', `${sources}/nested/../`), 400],
-      [audioBrowseUrl('root-0', `/${'x'.repeat(4096)}`), 400],
-      [audioBrowseUrl('root-0', linked), 422],
-      [audioBrowseUrl('root-0', path.join(linked, 'nested')), 422],
-      [audioBrowseUrl('root-2'), 404],
-      [audioBrowseUrl('root-3'), 422],
+    expect(await music({ rootId: 'root-0', directory: nested })).toMatchObject({ directory: nested, parent: sources });
+    expect(await music({ rootId: 'root-1' })).toMatchObject({ directory: nested, parent: null });
+    const cases: [object, number][] = [
+      [{}, 400],
+      [{ rootId: 'root-0', unexpected: 'yes' }, 400],
+      [{ rootId: ['root-0', 'root-1'] }, 400],
+      [{ rootId: 'root-9' }, 404],
+      [{ rootId: 'root-1', directory: sources }, 403],
+      [{ rootId: 'root-0', directory: outside }, 403],
+      [{ rootId: 'root-0', directory: path.dirname(sources) }, 403],
+      [{ rootId: 'root-0', directory: 'relative' }, 400],
+      [{ rootId: 'root-0', directory: `${sources}/nul\0` }, 400],
+      [{ rootId: 'root-0', directory: `${sources}/nested/../` }, 400],
+      [{ rootId: 'root-0', directory: `/${'x'.repeat(4096)}` }, 400],
+      [{ rootId: 'root-0', directory: linked }, 422],
+      [{ rootId: 'root-0', directory: path.join(linked, 'nested') }, 422],
+      [{ rootId: 'root-2' }, 404],
+      [{ rootId: 'root-3' }, 422],
     ];
-    await forEachSerial(cases, async ([url, statusCode]) => {
-      const response = await service.app.inject({ url, headers });
+    await forEachSerial(cases, async ([payload, statusCode]) => {
+      const response = await service.app.inject(op('browse_music', payload));
       expect(response.statusCode).toBe(statusCode);
       expect(response.json()).toEqual({ error: expect.any(String) });
     });
-    const roots = (await service.app.inject({ url: '/api/audio/roots', headers })).json<{ roots: FootageRoot[] }>()
-      .roots;
+    const roots = (await service.app.inject(op('browse_roots', {}))).json<{ roots: FootageRoot[] }>().roots;
     expect(roots.map((root) => footageRootSchema.parse(root).available)).toEqual([true, true, false, false]);
     expect(service.audio.list()).toEqual([]);
     expect(service.jobs.list()).toEqual([]);
@@ -645,16 +633,17 @@ describe('metadata-only approved-root audio browsing and explicit registration',
     const register = vi.spyOn(service.audio, 'register');
     const fingerprint = vi.spyOn(files, 'fingerprintFile');
     const result = audioDirectorySchema.parse(
-      (await service.app.inject({ url: audioBrowseUrl('root-0'), headers })).json(),
+      (await service.app.inject(op('browse_music', { rootId: 'root-0' }))).json(),
     );
     expect(result.entries.map((entry) => entry.path)).toContain(sources);
     expect(result.entries.some((entry) => entry.path === config.dataDir)).toBe(false);
     expect(result.ignored).toBe(1);
-    expect((await service.app.inject({ url: audioBrowseUrl('root-0', config.dataDir), headers })).statusCode).toBe(403);
-    expect((await service.app.inject({ url: audioBrowseUrl('root-0', child), headers })).statusCode).toBe(403);
+    expect(
+      (await service.app.inject(op('browse_music', { rootId: 'root-0', directory: config.dataDir }))).statusCode,
+    ).toBe(403);
+    expect((await service.app.inject(op('browse_music', { rootId: 'root-0', directory: child }))).statusCode).toBe(403);
     expect((await postAudio(service.app, cached)).statusCode).toBe(403);
-    const roots = (await service.app.inject({ url: '/api/audio/roots', headers })).json<{ roots: FootageRoot[] }>()
-      .roots;
+    const roots = (await service.app.inject(op('browse_roots', {}))).json<{ roots: FootageRoot[] }>().roots;
     expect(roots.map((entry) => entry.available)).toEqual([true, false, false]);
     expect(register).not.toHaveBeenCalled();
     expect(fingerprint).not.toHaveBeenCalled();
@@ -688,14 +677,12 @@ describe('metadata-only approved-root audio browsing and explicit registration',
     await forEachSerial(
       [{}, { path: null }, { path: 1 }, { path: [filename] }, { path: filename, copy: true }, { paths: [filename] }],
       async (payload) => {
-        expect(
-          (await app.inject({ method: 'POST', url: '/api/audio/register-selected', headers, payload })).statusCode,
-        ).toBe(400);
+        expect((await app.inject(op('register_music', payload))).statusCode).toBe(400);
       },
     );
     const malformed = await app.inject({
       method: 'POST',
-      url: '/api/audio/register-selected',
+      url: '/api/ops/register_music',
       headers: { ...headers, 'content-type': 'application/json' },
       payload: '{"path":',
     });
@@ -818,8 +805,8 @@ describe('metadata-only approved-root audio browsing and explicit registration',
       );
     });
     const response = await postAudio(app, filename);
-    expect(response.statusCode).toBe(202);
-    const result = response.json<Awaited<ReturnType<typeof api.importSelectedAudio>>>();
+    expect(response.statusCode).toBe(200);
+    const result = response.json<OperationOutput<'register_music'>>();
     expect(result.asset).toMatchObject({ name: 'Synthetic music.WAV', sourcePath: filename, fingerprint: identity });
     expect(result.job).toMatchObject({ state: 'queued' });
     expect(audio.list().map((asset) => asset.id)).toEqual([result.asset.id]);
@@ -830,12 +817,13 @@ describe('metadata-only approved-root audio browsing and explicit registration',
     expect(await files.fingerprintFile(filename)).toEqual(identity);
     expect(await fs.readdir(sources)).toEqual(['Synthetic music.WAV']);
 
-    const fetch = vi.fn(async () => new Response(JSON.stringify(result), { status: 202 }));
+    const fetch = vi.fn(async () => new Response(JSON.stringify(result)));
     vi.stubGlobal('fetch', fetch);
     const timeout = vi.spyOn(globalThis, 'setTimeout');
-    expect(await api.importSelectedAudio(filename)).toEqual(result);
+    const imports = { timeoutMs: IMPORT_TIMEOUT_MS };
+    expect(await callOperation('register_music', { path: filename }, imports)).toEqual(result);
     expect(fetch).toHaveBeenCalledWith(
-      '/api/audio/register-selected',
+      '/api/ops/register_music',
       expect.objectContaining({
         method: 'POST',
         body: JSON.stringify({ path: filename }),
@@ -843,50 +831,39 @@ describe('metadata-only approved-root audio browsing and explicit registration',
       }),
     );
     expect(timeout).toHaveBeenLastCalledWith(expect.any(Function), 600_000);
-    await api.importSelectedAudio(filename, {});
-    expect(timeout).toHaveBeenLastCalledWith(expect.any(Function), 600_000);
-    await api.importSelectedAudio(filename, { timeoutMs: 1234 });
+    await callOperation('register_music', { path: filename }, {});
+    expect(timeout).toHaveBeenLastCalledWith(expect.any(Function), 120_000);
+    await callOperation('register_music', { path: filename }, { timeoutMs: 1234 });
     expect(timeout).toHaveBeenLastCalledWith(expect.any(Function), 1234);
-    fetch.mockResolvedValue(new Response(JSON.stringify({ ...result, copy: true }), { status: 202 }));
-    await expect(api.importSelectedAudio(filename)).rejects.toMatchObject({ kind: 'response' });
+    fetch.mockResolvedValue(new Response(JSON.stringify({ ...result, copy: true })));
+    await expect(callOperation('register_music', { path: filename }, imports)).rejects.toMatchObject({
+      kind: 'response',
+    });
   });
 
-  it('keeps trusted Host/Origin/fetch-site/client guards on all audio browser routes', async () => {
+  it('keeps trusted Host/Origin/fetch-site/client guards on all audio browser operations', async () => {
     const { sources, app, audio, jobs } = await serviceFixture();
     const filename = path.join(sources, 'Music.wav');
     const register = vi.spyOn(audio, 'register');
+    const requests = [
+      op('browse_roots', {}),
+      op('browse_music', { rootId: 'root-0' }),
+      op('register_music', { path: filename }),
+    ];
     await forEachSerial(
       [
-        { host: 'evil.example' },
-        { host: headers.host, origin: 'https://evil.example' },
-        { host: headers.host, 'sec-fetch-site': 'cross-site' },
+        { ...headers, host: 'evil.example' },
+        { ...headers, origin: 'https://evil.example' },
+        { ...headers, 'sec-fetch-site': 'cross-site' },
+        { host: headers.host },
       ],
       async (hostile) => {
-        expect((await app.inject({ url: '/api/audio/roots', headers: hostile })).statusCode).toBe(403);
-        expect((await app.inject({ url: audioBrowseUrl('root-0'), headers: hostile })).statusCode).toBe(403);
-        expect(
-          (
-            await app.inject({
-              method: 'POST',
-              url: '/api/audio/register-selected',
-              headers: { ...headers, ...hostile },
-              payload: { path: filename },
-            })
-          ).statusCode,
-        ).toBe(403);
+        await forEachSerial(requests, async (request) => {
+          expect((await app.inject({ ...request, headers: hostile })).statusCode).toBe(403);
+        });
       },
     );
-    expect(
-      (
-        await app.inject({
-          method: 'POST',
-          url: '/api/audio/register-selected',
-          headers: { host: headers.host },
-          payload: { path: filename },
-        })
-      ).statusCode,
-    ).toBe(403);
-    const response = await app.inject({ url: audioBrowseUrl('root-0'), headers });
+    const response = await app.inject(op('browse_music', { rootId: 'root-0' }));
     expect(response.statusCode).toBe(200);
     expect(response.headers['x-content-type-options']).toBe('nosniff');
     expect(register).not.toHaveBeenCalled();
@@ -895,8 +872,8 @@ describe('metadata-only approved-root audio browsing and explicit registration',
   });
 });
 
-describe('audio browser request helpers', () => {
-  it('encodes directory queries, validates strict audio-only responses and honors read request options', async () => {
+describe('audio browser operation calls', () => {
+  it('sends directory inputs as JSON bodies, validates strict audio-only responses and honors read request options', async () => {
     const root: FootageRoot = {
       id: 'root-0',
       name: 'Music',
@@ -919,33 +896,33 @@ describe('audio browser request helpers', () => {
       .mockResolvedValueOnce(new Response(JSON.stringify(directory)));
     vi.stubGlobal('fetch', fetch);
     const timeout = vi.spyOn(globalThis, 'setTimeout');
-    expect(await api.audioRoots({ timeoutMs: 1234 })).toEqual({ roots: [root] });
+    expect(await callOperation('browse_roots', {}, { timeoutMs: 1234 })).toEqual({ roots: [root] });
     expect(fetch).toHaveBeenNthCalledWith(
       1,
-      '/api/audio/roots',
-      expect.objectContaining({ method: 'GET', signal: expect.any(AbortSignal) }),
+      '/api/ops/browse_roots',
+      expect.objectContaining({ method: 'POST', body: '{}', signal: expect.any(AbortSignal) }),
     );
     expect(timeout).toHaveBeenLastCalledWith(expect.any(Function), 1234);
-    expect(await api.browseAudio(root.id, root.path)).toEqual(directory);
+    expect(await callOperation('browse_music', { rootId: root.id, directory: root.path })).toEqual(directory);
     expect(fetch).toHaveBeenNthCalledWith(
       2,
-      audioBrowseUrl(root.id, root.path),
-      expect.objectContaining({ method: 'GET' }),
+      '/api/ops/browse_music',
+      expect.objectContaining({ method: 'POST', body: JSON.stringify({ rootId: root.id, directory: root.path }) }),
     );
     expect(timeout).toHaveBeenLastCalledWith(expect.any(Function), 15_000);
     fetch.mockResolvedValueOnce(new Response(JSON.stringify(directory)));
-    await api.browseAudio(root.id, undefined, { timeoutMs: 2345 });
+    await callOperation('browse_music', { rootId: root.id }, { timeoutMs: 2345 });
     expect(fetch).toHaveBeenLastCalledWith(
-      '/api/audio/browse?rootId=root-0',
-      expect.objectContaining({ method: 'GET' }),
+      '/api/ops/browse_music',
+      expect.objectContaining({ method: 'POST', body: JSON.stringify({ rootId: 'root-0' }) }),
     );
     expect(timeout).toHaveBeenLastCalledWith(expect.any(Function), 2345);
     fetch.mockResolvedValueOnce(
       new Response(JSON.stringify({ ...directory, entries: [{ ...directory.entries[0], kind: 'video' }] })),
     );
-    await expect(api.browseAudio(root.id)).rejects.toBeInstanceOf(ApiError);
+    await expect(callOperation('browse_music', { rootId: root.id })).rejects.toBeInstanceOf(ApiError);
     fetch.mockResolvedValueOnce(new Response(JSON.stringify({ roots: [root], extra: true })));
-    await expect(api.audioRoots()).rejects.toMatchObject({ kind: 'response' });
+    await expect(callOperation('browse_roots', {})).rejects.toMatchObject({ kind: 'response' });
   });
 
   it('honors caller cancellation on reads and selected registration without fetching or retrying', async () => {
@@ -954,9 +931,13 @@ describe('audio browser request helpers', () => {
     const controller = new AbortController();
     controller.abort();
     const options = { signal: controller.signal };
-    await expect(api.audioRoots(options)).rejects.toMatchObject({ kind: 'aborted' });
-    await expect(api.browseAudio('root-0', undefined, options)).rejects.toMatchObject({ kind: 'aborted' });
-    await expect(api.importSelectedAudio('/approved/Music.wav', options)).rejects.toMatchObject({ kind: 'aborted' });
+    await expect(callOperation('browse_roots', {}, options)).rejects.toMatchObject({ kind: 'aborted' });
+    await expect(callOperation('browse_music', { rootId: 'root-0' }, options)).rejects.toMatchObject({
+      kind: 'aborted',
+    });
+    await expect(callOperation('register_music', { path: '/approved/Music.wav' }, options)).rejects.toMatchObject({
+      kind: 'aborted',
+    });
     expect(fetch).not.toHaveBeenCalled();
   });
 });
@@ -1007,9 +988,7 @@ describe('batch path prevalidation and serial no-copy registration', () => {
       { paths: Array(MAX_FOOTAGE_FILES + 1).fill(filename) },
     ];
     await forEachSerial(bodies, async (payload) => {
-      expect(
-        (await app.inject({ method: 'POST', url: '/api/media/register-paths', headers, payload })).statusCode,
-      ).toBe(400);
+      expect((await app.inject(op('register_recordings', payload))).statusCode).toBe(400);
     });
     expect(library.list()).toEqual([]);
     expect(jobs.list()).toEqual([]);
@@ -1030,7 +1009,7 @@ describe('batch path prevalidation and serial no-copy registration', () => {
       source(sources, 'Camera 1.M4V'),
     ]);
     const response = await postPaths(service.app, paths);
-    expect(response.statusCode).toBe(202);
+    expect(response.statusCode).toBe(200);
     expect(response.json<ImportForEditingResult>()).toMatchObject({
       added: 3,
       existing: 0,
@@ -1040,7 +1019,9 @@ describe('batch path prevalidation and serial no-copy registration', () => {
     });
     expect(service.library.list().map((asset) => asset.sourcePath)).toEqual(paths);
     expect(service.jobs.list().filter((job) => job.kind === 'prepare')).toHaveLength(3);
-    expect((await service.app.inject({ url: browseUrl('root-0', outside), headers })).statusCode).toBe(403);
+    expect((await service.app.inject(op('browse_footage', { rootId: 'root-0', directory: outside }))).statusCode).toBe(
+      403,
+    );
   });
 
   it('serially reports missing/nonregular/symlink/probe failures without losing valid selections', async () => {
@@ -1074,7 +1055,7 @@ describe('batch path prevalidation and serial no-copy registration', () => {
       }
     });
     const response = await postPaths(app, [first, missing, directory, leaf, parent, rejected, last]);
-    expect(response.statusCode).toBe(202);
+    expect(response.statusCode).toBe(200);
     const imported = response.json<ImportForEditingResult>();
     expect(Object.keys(imported).sort()).toEqual([
       'added',
@@ -1112,7 +1093,7 @@ describe('batch path prevalidation and serial no-copy registration', () => {
     await fs.symlink(valid, replaced);
     const response = await postPaths(app, [removed, replaced, valid]);
     const result = response.json<ImportForEditingResult>();
-    expect(response.statusCode).toBe(202);
+    expect(response.statusCode).toBe(200);
     expect(result).toMatchObject({ added: 1, existing: 0, ignored: 0, queueErrors: [] });
     expect(result.errors.map((error) => error.path)).toEqual([removed, replaced]);
     expect(library.list().map((asset) => asset.sourcePath)).toEqual([valid]);
@@ -1127,7 +1108,7 @@ describe('batch path prevalidation and serial no-copy registration', () => {
       throw new ServiceError('Worker unavailable.', 503);
     });
     const response = await postPaths(app, [first, second]);
-    expect(response.statusCode).toBe(202);
+    expect(response.statusCode).toBe(200);
     const result = response.json<ImportForEditingResult>();
     expect(result).toMatchObject({ added: 2, existing: 0, errors: [], ignored: 0 });
     expect(result.queueErrors).toEqual([
@@ -1201,12 +1182,12 @@ describe('batch path prevalidation and serial no-copy registration', () => {
     const service = await createApp(createConfig({ ...config, mediaRoots: [root] }));
     services.push(service);
     const filename = await source(root, 'Alongside cache.mp4');
-    const listing = (await service.app.inject({ url: browseUrl('root-0'), headers })).json<FootageDirectory>();
+    const listing = (await service.app.inject(op('browse_footage', { rootId: 'root-0' }))).json<FootageDirectory>();
     expect(listing.entries.map((entry) => entry.path)).toContain(filename);
     expect(listing.entries.map((entry) => entry.path)).not.toContain(config.dataDir);
     const response = await postPaths(service.app, [filename]);
     const result = response.json<ImportForEditingResult>();
-    expect(response.statusCode).toBe(202);
+    expect(response.statusCode).toBe(200);
     expect(result).toMatchObject({ added: 1, errors: [], queueErrors: [] });
     expect((await service.jobs.wait(result.jobs[0]!.id)).state).toBe('completed');
     await expect(service.library.importForEditing(root)).rejects.toThrow('cache must be outside');
@@ -1221,7 +1202,7 @@ describe('batch path prevalidation and serial no-copy registration', () => {
     const bytes = await fs.readFile(filename);
     const identity = await files.fingerprintFile(filename);
     const response = await postPaths(app, [filename]);
-    expect(response.statusCode).toBe(202);
+    expect(response.statusCode).toBe(200);
     const result = response.json<ImportForEditingResult>();
     expect(result.assets[0]).toMatchObject({ sourcePath: filename, fingerprint: identity, name: 'Clip 1.mp4' });
     expect((await jobs.wait(result.jobs[0]!.id)).state).toBe('completed');
@@ -1242,31 +1223,19 @@ describe('batch path prevalidation and serial no-copy registration', () => {
     services.push(service);
     blockWorker(service.jobs);
     const filename = await source(outside);
-    expect((await service.app.inject({ url: '/api/footage/roots', headers })).json()).toEqual({ roots: [] });
-    expect((await service.app.inject({ url: '/api/audio/roots', headers })).json()).toEqual({ roots: [] });
+    expect((await service.app.inject(op('browse_roots', {}))).json()).toEqual({ roots: [] });
     expect((await postPaths(service.app, [filename])).statusCode).toBe(403);
-    const manual = await service.app.inject({
-      method: 'POST',
-      url: '/api/media/import',
-      headers,
-      payload: { directory: outside },
-    });
-    expect(manual.statusCode).toBe(202);
+    const manual = await service.app.inject(op('import_recording_folder', { directory: outside }));
+    expect(manual.statusCode).toBe(200);
     expect(manual.json<ImportForEditingResult>().added).toBe(1);
-    expect(
-      (await service.app.inject({ method: 'POST', url: '/api/media/register', headers, payload: { path: filename } }))
-        .statusCode,
-    ).toBe(202);
+    expect((await service.app.inject(op('register_recording_path', { path: filename }))).statusCode).toBe(200);
     const audio = vi
       .spyOn(service.audio, 'register')
       .mockRejectedValue(new ServiceError('Explicit audio path reached the audio library.', 422));
     const audioPath = path.join(outside, 'music.wav');
     expect((await postAudio(service.app, audioPath)).statusCode).toBe(403);
     expect(audio).not.toHaveBeenCalled();
-    expect(
-      (await service.app.inject({ method: 'POST', url: '/api/audio/register', headers, payload: { path: audioPath } }))
-        .statusCode,
-    ).toBe(422);
+    expect((await service.app.inject(op('register_music_path', { path: audioPath }))).statusCode).toBe(422);
     expect(audio).toHaveBeenCalledWith(audioPath);
   });
 });
@@ -1278,55 +1247,44 @@ describe('trusted JSON-only HTTP boundary and retained native registry entries',
     await fs.mkdir(generated);
     const filename = await source(generated, 'proxy.mp4');
     const bytes = await fs.readFile(filename);
-    expect(
-      (await app.inject({ method: 'POST', url: '/api/media/import', headers, payload: { directory: generated } }))
-        .statusCode,
-    ).toBe(403);
-    expect(
-      (await app.inject({ method: 'POST', url: '/api/media/register', headers, payload: { path: filename } }))
-        .statusCode,
-    ).toBe(403);
+    expect((await app.inject(op('import_recording_folder', { directory: generated }))).statusCode).toBe(403);
+    expect((await app.inject(op('register_recording_path', { path: filename }))).statusCode).toBe(403);
     expect(library.list()).toEqual([]);
     expect(jobs.list()).toEqual([]);
     expect(probeVideo).not.toHaveBeenCalled();
     expect(await fs.readFile(filename)).toEqual(bytes);
   });
 
-  it('keeps Host/Origin/fetch-site/client guards on the new routes', async () => {
+  it('keeps Host/Origin/fetch-site/client guards on the new operations', async () => {
     const { sources, app } = await serviceFixture();
     await forEachSerial(
       [
-        { host: 'evil.example' },
-        { host: headers.host, origin: 'https://evil.example' },
-        { host: headers.host, 'sec-fetch-site': 'cross-site' },
+        { ...headers, host: 'evil.example' },
+        { ...headers, origin: 'https://evil.example' },
+        { ...headers, 'sec-fetch-site': 'cross-site' },
+        { host: headers.host },
       ],
       async (hostile) => {
-        expect((await app.inject({ url: '/api/footage/roots', headers: hostile })).statusCode).toBe(403);
-        expect((await app.inject({ url: browseUrl('root-0'), headers: hostile })).statusCode).toBe(403);
+        expect((await app.inject({ ...op('browse_roots', {}), headers: hostile })).statusCode).toBe(403);
+        expect((await app.inject({ ...op('browse_footage', { rootId: 'root-0' }), headers: hostile })).statusCode).toBe(
+          403,
+        );
       },
     );
     const filename = await source(sources);
     expect(
-      (
-        await app.inject({
-          method: 'POST',
-          url: '/api/media/register-paths',
-          headers: { host: headers.host },
-          payload: { paths: [filename] },
-        })
-      ).statusCode,
+      (await app.inject({ ...op('register_recordings', { paths: [filename] }), headers: { host: headers.host } }))
+        .statusCode,
     ).toBe(403);
     expect(
       (
         await app.inject({
-          method: 'POST',
-          url: '/api/media/register-paths',
+          ...op('register_recordings', { paths: [filename] }),
           headers: { ...headers, origin: 'https://evil.example' },
-          payload: { paths: [filename] },
         })
       ).statusCode,
     ).toBe(403);
-    const response = await app.inject({ url: browseUrl('root-0'), headers });
+    const response = await app.inject(op('browse_footage', { rootId: 'root-0' }));
     expect(response.statusCode).toBe(200);
     expect(response.headers['x-content-type-options']).toBe('nosniff');
     expect(footageDirectorySchema.parse(response.json())).toMatchObject({
@@ -1336,21 +1294,21 @@ describe('trusted JSON-only HTTP boundary and retained native registry entries',
     });
   });
 
-  it('validates browse queries, escaped paths, symlinks and nonexistent directories over HTTP', async () => {
+  it('validates browse inputs, escaped paths, symlinks and nonexistent directories over HTTP', async () => {
     const { sources, outside, app } = await serviceFixture();
     const linked = path.join(sources, 'linked');
     await fs.symlink(outside, linked);
-    const cases: [string, number][] = [
-      ['/api/footage', 400],
-      ['/api/footage?rootId=root-0&unexpected=yes', 400],
-      [browseUrl('root-9'), 404],
-      [browseUrl('root-0', outside), 403],
-      [browseUrl('root-0', `${sources}/../recordings-elsewhere`), 400],
-      [browseUrl('root-0', linked), 422],
-      [browseUrl('root-0', path.join(sources, 'missing')), 404],
+    const cases: [object, number][] = [
+      [{}, 400],
+      [{ rootId: 'root-0', unexpected: 'yes' }, 400],
+      [{ rootId: 'root-9' }, 404],
+      [{ rootId: 'root-0', directory: outside }, 403],
+      [{ rootId: 'root-0', directory: `${sources}/../recordings-elsewhere` }, 400],
+      [{ rootId: 'root-0', directory: linked }, 422],
+      [{ rootId: 'root-0', directory: path.join(sources, 'missing') }, 404],
     ];
-    await forEachSerial(cases, async ([url, statusCode]) => {
-      const response = await app.inject({ url, headers });
+    await forEachSerial(cases, async ([payload, statusCode]) => {
+      const response = await app.inject(op('browse_footage', payload));
       expect(response.statusCode).toBe(statusCode);
       expect(response.json()).toEqual({ error: expect.any(String) });
     });
@@ -1362,21 +1320,21 @@ describe('trusted JSON-only HTTP boundary and retained native registry entries',
     expect(app.hasContentTypeParser('multipart/form-data')).toBe(false);
     const invalid = await app.inject({
       method: 'POST',
-      url: '/api/media/register-paths',
+      url: '/api/ops/register_recordings',
       headers: { ...headers, 'content-type': 'application/json' },
       payload: '{"paths":',
     });
     expect(invalid.statusCode).toBe(400);
     const tooLarge = await app.inject({
       method: 'POST',
-      url: '/api/media/register-paths',
+      url: '/api/ops/register_recordings',
       headers: { ...headers, 'content-type': 'application/json' },
       payload: JSON.stringify({ paths: ['x'.repeat(1_048_576)] }),
     });
     expect(tooLarge.statusCode).toBe(413);
     const multipart = await app.inject({
       method: 'POST',
-      url: '/api/media/register-paths',
+      url: '/api/ops/register_recordings',
       headers: { ...headers, 'content-type': 'multipart/form-data; boundary=removed' },
       payload: '--removed--\r\n',
     });

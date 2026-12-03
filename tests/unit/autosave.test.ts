@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createProject, type ProjectDocument } from '../../src/shared/model.js';
-import { api, ApiError } from '../../src/web/api.js';
+import { ApiError } from '../../src/web/api.js';
+import { callOperation } from '../../src/web/operations.js';
 import { Autosave, type SaveState } from '../../src/web/autosave.js';
 
 type Save = (document: ProjectDocument, revision: number) => Promise<ProjectDocument>;
@@ -312,7 +313,11 @@ describe('explicit autosave recovery', () => {
         ),
       );
     vi.stubGlobal('fetch', fetchMock);
-    const { autosave, states } = setup(api.save, project);
+    const { autosave, states } = setup(
+      async (document, expectedRevision) =>
+        (await callOperation('save_project', { document, expectedRevision })).document,
+      project,
+    );
     autosave.update({ ...project, title: 'Lost acknowledgment' });
     await autosave.flush();
     expect(states.at(-1)?.recovery).toBe('retry');

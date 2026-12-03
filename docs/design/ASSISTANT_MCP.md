@@ -37,22 +37,22 @@ jobs stay with the user.
 
 The pieces of current code the assistant reuses.
 
-| Area                         | Today                                                                                                                                                                                                                                                                                         | Use by the assistant                                                                                                                                                    |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Project document             | Strict Zod schema ([model](../../src/shared/model.ts)); one JSON per project; `PUT /api/projects/:id` with `expectedRevision`, 409 on a stale revision ([storage](../../src/server/storage.ts)); `assertProjectSources` checks registered recordings and ranges                               | The assistant writes through the same validated save; a concurrent editor tab must stop saving while it works                                                           |
-| Edits                        | One pure reducer, `applyCommand(document, command)` over the `EditCommand` union ([commands](../../src/shared/commands.ts)): insert/delete/trim/split/place/transition/fades/color/speed/reverse/transform/detail/music/opacity/keyframes/tracks/bookmarks                                    | Every assistant edit is an existing command; no second edit vocabulary                                                                                                  |
-| Layout                       | `calculateLayout()` and `sampleTimeline(project, frame)` ([timeline](../../src/shared/timeline.ts)) give placed clips, transitions and the per-frame `PreviewLayer` list                                                                                                                      | Text summaries and stills come from the authoritative layout                                                                                                            |
-| Native compositor            | `composeLayerFrame()` ([layered-frame](../../src/server/layered-frame.ts)) composes one project frame from per-source RGB8 content into premultiplied RGBA16, CPU pool of ≤ 8 workers; it is the export parity reference                                                                      | Stills reuse it unchanged                                                                                                                                               |
-| Recordings                   | Registry v2 ([media](../../src/shared/media.ts)): metadata, verified 720p proxy (`h264-720p-bt709-gop15-v1`, closed GOP 15), five thumbnails, `damage` ranges; project bin `media.videoIds`/`audioIds`                                                                                        | The assistant works only on prepared recordings in the bin                                                                                                              |
-| Camera motion                | Background job `motion` writes `motion-v3.json` (per-frame `tx/ty/zoom/rotation`, DJI telemetry); `motionProfile()` and `smoothRanges()` ([motion-analysis](../../src/shared/motion-analysis.ts)); `GET /api/media/:id/motion`                                                                | Shot descriptors and steady ranges derive from it, no new decode                                                                                                        |
-| Music                        | `AudioLibrary` ([audio](../../src/server/audio.ts)) prepares a PCM16 48 kHz stereo cache (`pcm16-48k-stereo-mono-unity-v3`) and a ≤ 2,048-peak waveform; a music analysis job adds tempo, beats, hits and structure (`music-v4.json`)                                                         | **Music analysis job** reading that cache; `music_analysis` serves it                                                                                                   |
-| Auto adjust / AWB            | Pure estimators on RGBA bytes: `analyzeAutoAdjust(frames)` ([auto-adjust](../../src/shared/auto-adjust.ts)), `frameIlluminant`/`poolWhiteBalance` ([white-balance](../../src/shared/white-balance.ts)); the editor samples frames with WebCodecs in the browser                               | The service can run the same estimators on FFmpeg-decoded proxy frames                                                                                                  |
-| Detail                       | Static clip `detail`; `estimate` with kind `detail` measures noise and softness ([detail filters](DETAIL_FILTERS.md#detail-estimate))                                                                                                                                                         | The measurement helper is `estimate`                                                                                                                                    |
-| First-pass selection         | Whole recordings leave the project with **Remove from project**; the kept ranges are the project's `selects` (several per recording), edited in Source preview and copied into new clips                                                                                                      | The service reads the kept ranges from the project document and binds assistant sessions to them                                                                        |
-| Jobs                         | `JobQueue` runs one heavy task at a time, `motion` in the background after other jobs ([jobs](../../src/server/jobs.ts), [media](../../src/shared/media.ts))                                                                                                                                  | Music analysis is a background kind of its own; stills are not jobs                                                                                                     |
-| Service guards               | Loopback Fastify; every request needs an allowed Host/Origin and non-GET requests the `x-pascap-client` header ([app](../../src/server/app.ts)); 1 MiB body limit                                                                                                                             | The MCP endpoint `/mcp` sits behind the same loopback checks, with its own token                                                                                        |
-| Request and response schemas | Every request body/params is a Zod schema in [app.ts](../../src/server/app.ts); the web client validates every response with Zod ([api.ts](../../src/web/api.ts)); `EditCommand` is `z.infer` of `editCommandSchema`; the editor's older routes and client wrappers are still written by hand | The operation registry generates the HTTP route, the MCP tool and the typed client from one definition; the edit vocabulary is a schema, so it is exposed automatically |
-| Dependencies                 | `fastify`, `@fastify/static`, `react`, `react-dom`, `zod` 4.6 ([package.json](../../package.json)), which has `.meta()` and `z.toJSONSchema()`; locked production-license inventory                                                                                                           | The MCP SDK v2 (`@modelcontextprotocol/server`, `@modelcontextprotocol/node`) was added with a license inventory update                                                 |
+| Area                         | Today                                                                                                                                                                                                                                                                             | Use by the assistant                                                                                                                                                    |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Project document             | Strict Zod schema ([model](../../src/shared/model.ts)); one JSON per project; `save_project` with `expectedRevision`, 409 on a stale revision ([storage](../../src/server/storage.ts)); `assertProjectSources` checks registered recordings and ranges                            | The assistant writes through the same validated save; a concurrent editor tab must stop saving while it works                                                           |
+| Edits                        | One pure reducer, `applyCommand(document, command)` over the `EditCommand` union ([commands](../../src/shared/commands.ts)): insert/delete/trim/split/place/transition/fades/color/speed/reverse/transform/detail/music/opacity/keyframes/tracks/bookmarks                        | Every assistant edit is an existing command; no second edit vocabulary                                                                                                  |
+| Layout                       | `calculateLayout()` and `sampleTimeline(project, frame)` ([timeline](../../src/shared/timeline.ts)) give placed clips, transitions and the per-frame `PreviewLayer` list                                                                                                          | Text summaries and stills come from the authoritative layout                                                                                                            |
+| Native compositor            | `composeLayerFrame()` ([layered-frame](../../src/server/layered-frame.ts)) composes one project frame from per-source RGB8 content into premultiplied RGBA16, CPU pool of ≤ 8 workers; it is the export parity reference                                                          | Stills reuse it unchanged                                                                                                                                               |
+| Recordings                   | Registry v2 ([media](../../src/shared/media.ts)): metadata, verified 720p proxy (`h264-720p-bt709-gop15-v1`, closed GOP 15), five thumbnails, `damage` ranges; project bin `media.videoIds`/`audioIds`                                                                            | The assistant works only on prepared recordings in the bin                                                                                                              |
+| Camera motion                | Background job `motion` writes `motion-v3.json` (per-frame `tx/ty/zoom/rotation`, DJI telemetry); `motionProfile()` and `smoothRanges()` ([motion-analysis](../../src/shared/motion-analysis.ts)); `motion_analysis_status`                                                       | Shot descriptors and steady ranges derive from it, no new decode                                                                                                        |
+| Music                        | `AudioLibrary` ([audio](../../src/server/audio.ts)) prepares a PCM16 48 kHz stereo cache (`pcm16-48k-stereo-mono-unity-v3`) and a ≤ 2,048-peak waveform; a music analysis job adds tempo, beats, hits and structure (`music-v4.json`)                                             | **Music analysis job** reading that cache; `music_analysis` serves it                                                                                                   |
+| Auto adjust / AWB            | Pure estimators on RGBA bytes: `analyzeAutoAdjust(frames)` ([auto-adjust](../../src/shared/auto-adjust.ts)), `frameIlluminant`/`poolWhiteBalance` ([white-balance](../../src/shared/white-balance.ts)); the editor samples frames with WebCodecs in the browser                   | The service can run the same estimators on FFmpeg-decoded proxy frames                                                                                                  |
+| Detail                       | Static clip `detail`; `estimate` with kind `detail` measures noise and softness ([detail filters](DETAIL_FILTERS.md#detail-estimate))                                                                                                                                             | The measurement helper is `estimate`                                                                                                                                    |
+| First-pass selection         | Whole recordings leave the project with **Remove from project**; the kept ranges are the project's `selects` (several per recording), edited in Source preview and copied into new clips                                                                                          | The service reads the kept ranges from the project document and binds assistant sessions to them                                                                        |
+| Jobs                         | `JobQueue` runs one heavy task at a time, `motion` in the background after other jobs ([jobs](../../src/server/jobs.ts), [media](../../src/shared/media.ts))                                                                                                                      | Music analysis is a background kind of its own; stills are not jobs                                                                                                     |
+| Service guards               | Loopback Fastify; every request needs an allowed Host/Origin and non-GET requests the `x-pascap-client` header ([app](../../src/server/app.ts)); 1 MiB body limit                                                                                                                 | The MCP endpoint `/mcp` sits behind the same loopback checks, with its own token                                                                                        |
+| Request and response schemas | Every JSON call is an operation with Zod input and output schemas ([operations](../../src/shared/operations/index.ts)), validated on both sides; `EditCommand` is `z.infer` of `editCommandSchema`; binary and range reads stay plain routes in [app.ts](../../src/server/app.ts) | The operation registry generates the HTTP route, the MCP tool and the typed client from one definition; the edit vocabulary is a schema, so it is exposed automatically |
+| Dependencies                 | `fastify`, `@fastify/static`, `react`, `react-dom`, `zod` 4.6 ([package.json](../../package.json)), which has `.meta()` and `z.toJSONSchema()`; locked production-license inventory                                                                                               | The MCP SDK v2 (`@modelcontextprotocol/server`, `@modelcontextprotocol/node`) was added with a license inventory update                                                 |
 
 ## Decisions to confirm
 
@@ -222,9 +222,14 @@ in the array does not exist, and an operation without a runner fails type checki
 From that array:
 
 - **HTTP**: one loop registers `POST /api/ops/<name>` per operation (parse `input`, call
-  `run`, check and send `output`) behind the existing loopback and client guards; the
-  existing REST routes stay as they are and migrate one at a time when touched or when
-  an operation needs them.
+  `run`, check and send `output`) behind the existing loopback and client guards. Every
+  JSON call of the editor is an operation. Only reads that need HTTP semantics stay plain
+  routes ([app](../../src/server/app.ts)): byte-range reads of proxies, originals, music
+  playback caches, registered images and export outputs (`/api/media/:id/proxy` and
+  `/source`, `/api/audio/:id/playback`, `/api/images/:id/file`,
+  `/api/jobs/:id/export`, `/receipt` and `/reference`), JPEGs revalidated by `ETag`
+  (`/api/media/:id/thumbnail/:frame`, `/api/footage/preview`), and `GET /api/health`, the
+  startup probe that answers before the registry loads.
 - **MCP**: one loop registers one tool per operation whose `audience` includes
   `assistant`, with `z.toJSONSchema(op.input)` and `op.description`; image outputs
   become MCP image content plus the legend as text.
@@ -597,6 +602,318 @@ Read; for editor. The result of a finished auto edit job: the project holding th
 | ---------- | ------ | --------------------- |
 | `resultId` | string | The auto edit job ID. |
 
+#### `project_summaries`
+
+Read; for editor. Every saved project for the Projects dialog, most recently saved first, with its revision, clip count and duration in frames; one this build cannot open carries the reason.
+
+| Input | Type | Description |
+| ----- | ---- | ----------- |
+
+#### `load_project`
+
+Read; for editor. The whole saved project document, upgraded to the current schema in memory when it is older.
+
+| Input       | Type   | Description              |
+| ----------- | ------ | ------------------------ |
+| `projectId` | string | ID of the saved project. |
+
+#### `create_project`
+
+Write; for editor. Saves a new empty project with a title and returns it.
+
+| Input   | Type   | Description           |
+| ------- | ------ | --------------------- |
+| `title` | string | Title of the project. |
+
+#### `save_project`
+
+Write; for editor. Replaces a saved project with the document of the editor when its saved revision is still the expected one, and returns it with the next revision.
+
+| Input              | Type    | Description                                        |
+| ------------------ | ------- | -------------------------------------------------- |
+| `document`         | object  | The whole project; its ID names the saved project. |
+| `expectedRevision` | integer | The saved revision this document was edited from.  |
+
+#### `rename_project`
+
+Write; for editor. Changes the title of a saved project when its saved revision is still the expected one.
+
+| Input              | Type    | Description                          |
+| ------------------ | ------- | ------------------------------------ |
+| `projectId`        | string  | ID of the saved project.             |
+| `title`            | string  | Title of the project.                |
+| `expectedRevision` | integer | The saved revision the user renamed. |
+
+#### `delete_project`
+
+Write; for editor. Deletes a saved project when its saved revision is still the expected one; recordings and caches stay registered.
+
+| Input              | Type            | Description                                                                             |
+| ------------------ | --------------- | --------------------------------------------------------------------------------------- |
+| `projectId`        | string          | ID of the saved project.                                                                |
+| `expectedRevision` | integer or null | The saved revision the user chose to delete; null for a project this build cannot open. |
+
+#### `import_project`
+
+Write; for editor. Saves an opened project file as a new project with a new ID, upgraded to the current schema; it must use only imported recordings, music and images.
+
+| Input      | Type   | Description                             |
+| ---------- | ------ | --------------------------------------- |
+| `document` | object | The parsed content of the project file. |
+
+#### `browse_roots`
+
+Read; for editor. The approved folders the import and style dialogs may browse, with whether each is available on this machine.
+
+| Input | Type | Description |
+| ----- | ---- | ----------- |
+
+#### `browse_footage`
+
+Read; for editor. One folder of an approved root: its subfolders, video recordings and images, read in place.
+
+| Input       | Type   | Description                                           |
+| ----------- | ------ | ----------------------------------------------------- |
+| `rootId`    | string | ID of an approved footage root.                       |
+| `directory` | string | Folder inside that root; omitted for the root itself. |
+
+#### `browse_music`
+
+Read; for editor. One folder of an approved root: its subfolders and audio files, read in place.
+
+| Input       | Type   | Description                                           |
+| ----------- | ------ | ----------------------------------------------------- |
+| `rootId`    | string | ID of an approved footage root.                       |
+| `directory` | string | Folder inside that root; omitted for the root itself. |
+
+#### `browse_style_references`
+
+Read; for editor. One folder of an approved root: its subfolders, videos and stills that could become references of a new style.
+
+| Input       | Type   | Description                                           |
+| ----------- | ------ | ----------------------------------------------------- |
+| `rootId`    | string | ID of an approved footage root.                       |
+| `directory` | string | Folder inside that root; omitted for the root itself. |
+
+#### `list_recordings`
+
+Read; for editor. Every registered video recording with its metadata and preparation, and the IDs of those whose original is missing.
+
+| Input | Type | Description |
+| ----- | ---- | ----------- |
+
+#### `register_recordings`
+
+Write; for editor. Registers video recordings chosen in an approved root, read in place, and queues the preparation of the new ones.
+
+| Input   | Type            | Description                                 |
+| ------- | --------------- | ------------------------------------------- |
+| `paths` | array of string | Recordings inside an approved footage root. |
+
+#### `register_recording_path`
+
+Write; for editor. Registers one typed video recording, read in place, and queues its preparation unless it was already registered.
+
+| Input  | Type   | Description                              |
+| ------ | ------ | ---------------------------------------- |
+| `path` | string | Absolute recording path on this machine. |
+
+#### `import_recording_folder`
+
+Write; for editor. Registers every video recording found below a typed folder, read in place, and queues the preparation of the new ones.
+
+| Input       | Type   | Description                      |
+| ----------- | ------ | -------------------------------- |
+| `directory` | string | Absolute folder on this machine. |
+
+#### `prepare_recording`
+
+Write; for editor. Queues the editing proxy, thumbnails and checks of a registered video recording.
+
+| Input            | Type    | Description                                                           |
+| ---------------- | ------- | --------------------------------------------------------------------- |
+| `mediaId`        | string  | ID of a registered video recording.                                   |
+| `blackOutDamage` | boolean | Prepare a recording with undecodable stretches by showing them black. |
+
+#### `relink_recording`
+
+Write; for editor. Queues a full-content check of a moved copy of a video recording; the recording points to it once the job confirms the same bytes.
+
+| Input     | Type   | Description                         |
+| --------- | ------ | ----------------------------------- |
+| `mediaId` | string | ID of a registered video recording. |
+| `path`    | string | Absolute path of the moved copy.    |
+
+#### `relink_folder`
+
+Write; for editor. Queues one search below a folder for every video and music recording whose original is missing, relinking the exact copies it finds.
+
+| Input       | Type   | Description                |
+| ----------- | ------ | -------------------------- |
+| `directory` | string | Absolute folder to search. |
+
+#### `motion_analysis_status`
+
+Read; for editor. The cached camera-motion analysis of the current proxy of a recording, or null, and its queued or running job.
+
+| Input     | Type   | Description                         |
+| --------- | ------ | ----------------------------------- |
+| `mediaId` | string | ID of a registered video recording. |
+
+#### `analyze_motion`
+
+Write; for editor. Queues the camera-motion analysis of a prepared recording that steady-range suggestions need.
+
+| Input     | Type   | Description                         |
+| --------- | ------ | ----------------------------------- |
+| `mediaId` | string | ID of a registered video recording. |
+
+#### `list_music`
+
+Read; for editor. Every registered music recording with its metadata and preparation, and the IDs of those whose original is missing.
+
+| Input | Type | Description |
+| ----- | ---- | ----------- |
+
+#### `register_music`
+
+Write; for editor. Registers an audio file chosen in an approved root, read in place, and queues the preparation of its playback cache.
+
+| Input  | Type   | Description                                 |
+| ------ | ------ | ------------------------------------------- |
+| `path` | string | Audio file inside an approved footage root. |
+
+#### `register_music_path`
+
+Write; for editor. Registers one typed audio file, read in place, and queues the preparation of its playback cache.
+
+| Input  | Type   | Description                               |
+| ------ | ------ | ----------------------------------------- |
+| `path` | string | Absolute audio file path on this machine. |
+
+#### `prepare_music`
+
+Write; for editor. Queues the playback cache and waveform of a registered music recording.
+
+| Input     | Type   | Description                         |
+| --------- | ------ | ----------------------------------- |
+| `mediaId` | string | ID of a registered music recording. |
+
+#### `relink_music`
+
+Write; for editor. Queues a full-content check of a moved copy of a music recording; the recording points to it once the job confirms the same bytes.
+
+| Input     | Type   | Description                         |
+| --------- | ------ | ----------------------------------- |
+| `mediaId` | string | ID of a registered music recording. |
+| `path`    | string | Absolute path of the moved copy.    |
+
+#### `music_analysis_status`
+
+Read; for editor. The cached tempo, beat, hit and section analysis of the current music cache, or null, and its queued or running job.
+
+| Input     | Type   | Description                         |
+| --------- | ------ | ----------------------------------- |
+| `mediaId` | string | ID of a registered music recording. |
+
+#### `analyze_music`
+
+Write; for editor. Queues the tempo, beat, hit and section analysis of a prepared music recording.
+
+| Input     | Type   | Description                         |
+| --------- | ------ | ----------------------------------- |
+| `mediaId` | string | ID of a registered music recording. |
+
+#### `list_images`
+
+Read; for editor. Every registered image that can serve as a color reference, and the IDs of those whose original is missing.
+
+| Input | Type | Description |
+| ----- | ---- | ----------- |
+
+#### `register_images`
+
+Write; for editor. Registers images chosen in an approved root, read in place; each refused one carries the reason.
+
+| Input   | Type            | Description                             |
+| ------- | --------------- | --------------------------------------- |
+| `paths` | array of string | Images inside an approved footage root. |
+
+#### `register_image_path`
+
+Write; for editor. Registers one typed image, read in place; a refused one carries the reason.
+
+| Input  | Type   | Description                          |
+| ------ | ------ | ------------------------------------ |
+| `path` | string | Absolute image path on this machine. |
+
+#### `create_style`
+
+Write; for editor. Registers a style measured on reference videos or stills chosen in an approved root, read in place; measuring them can take a while.
+
+| Input   | Type            | Description                                                 |
+| ------- | --------------- | ----------------------------------------------------------- |
+| `name`  | string          | Name the user gives the style.                              |
+| `paths` | array of string | Reference videos or stills inside an approved footage root. |
+
+#### `delete_style`
+
+Write; for editor. Removes a registered style; its reference files are never touched.
+
+| Input     | Type   | Description                 |
+| --------- | ------ | --------------------------- |
+| `styleId` | string | ID of the registered style. |
+
+#### `list_jobs`
+
+Read; for editor. Every job of the service queue this session: preparations, analyses, relinks, reference renders and exports, with their state, progress and outputs.
+
+| Input | Type | Description |
+| ----- | ---- | ----------- |
+
+#### `get_job`
+
+Read; for editor. One job of the service queue, with its state, progress, error and outputs.
+
+| Input   | Type   | Description    |
+| ------- | ------ | -------------- |
+| `jobId` | string | ID of the job. |
+
+#### `cancel_job`
+
+Write; for editor. Cancels a queued or running job; a finished job stays as it is. Returns the job as it is now.
+
+| Input   | Type   | Description    |
+| ------- | ------ | -------------- |
+| `jobId` | string | ID of the job. |
+
+#### `export_preflight`
+
+Read; for editor. Checks a project can be exported with a profile and estimates the space the render needs against the free space of the export folder, without reading sources or queuing anything.
+
+| Input      | Type                    | Description                                                       |
+| ---------- | ----------------------- | ----------------------------------------------------------------- |
+| `document` | object                  | The project as the editor shows it, with at least one video clip. |
+| `profile`  | "draft720" or "final4k" | draft720 (1280 × 720) or final4k (3840 × 2160).                   |
+
+#### `start_export`
+
+Write; for editor. Queues the export of a project snapshot with a profile once its space check passes; the finished job links the video and its receipt.
+
+| Input        | Type                    | Description                                                       |
+| ------------ | ----------------------- | ----------------------------------------------------------------- |
+| `document`   | object                  | The project as the editor shows it, with at least one video clip. |
+| `profile`    | "draft720" or "final4k" | draft720 (1280 × 720) or final4k (3840 × 2160).                   |
+| `outputName` | string                  | Label and download name of the video.                             |
+
+#### `start_reference`
+
+Write; for editor. Queues a native reference render of a project snapshot, to compare with the preview; the finished job links the video and its receipt.
+
+| Input      | Type   | Description                         |
+| ---------- | ------ | ----------------------------------- |
+| `document` | object | The project as the editor shows it. |
+
 #### Edit commands
 
 The `commands` of `edit`; their fields are described in the JSON Schema of the tool.
@@ -832,7 +1149,7 @@ proposed, is not measured: the proxy's blocks are its own encode's, not the orig
 ## Music analysis
 
 Implemented ahead of the registry (owner, 2026-10-20): the job and cache are served by
-`GET`/`POST /api/audio/<id>/analysis`, described in
+`analyze_music` and `music_analysis_status` operations for the editor, described in
 [speed and audio](../SPEED_AND_AUDIO.md#music-analysis). The assistant reads it through
 `music_analysis` ([#241](https://github.com/Plonk42/PasCap/issues/241)): for each music clip of
 the project, tempo, meter, beats with downbeats and strength, hits with their band and
@@ -1166,7 +1483,8 @@ endpoint, token and loopback), [EDITOR_CONTROLS](EDITOR_CONTROLS.md) (new contro
 6. Image budget: default 640 × 360 and 12-cell sheets, or smaller to save tokens?
    **Answered: service configuration, conservative defaults.**
 7. Should the editor's existing REST routes migrate to operations when touched (proposed),
-   or stay as they are indefinitely? **Answered: when touched, or on demand.**
+   or stay as they are indefinitely? **Answered: on demand; all migrated in
+   [#334](https://github.com/Plonk42/PasCap/issues/334).**
 
 ## Risks and limits
 
@@ -1184,8 +1502,6 @@ endpoint, token and loopback), [EDITOR_CONTROLS](EDITOR_CONTROLS.md) (new contro
 - Automatic exposure is not automatic guidance: a new command appears in `edit` by itself,
   but the playbook may need a sentence, and `.refine()` rules are invisible in JSON Schema
   until the model reads the error message.
-- The registry covers new work; the editor's existing routes migrate only when touched,
-  so two route styles coexist for a while.
 - Follow mode polls; a long assistant session keeps the tab's preview decoding on each
   revision. The interval and the "jump to last edit" behavior need live checks.
 - Nothing here changes rendering, export routing, resource budgets or the proxy/PCM

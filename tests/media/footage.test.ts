@@ -178,13 +178,15 @@ describe.skipIf(!enabled)('approved-root no-copy import · disposable native pro
     config.allowedHosts.add(new URL(base).host);
     config.allowedOrigins.add(base);
     const requestHeaders = { 'x-pascap-client': 'preview-lab', origin: base, 'content-type': 'application/json' };
-    const rootsResponse = await fetch(`${base}/api/footage/roots`);
+    const call = (name: string, input: object) =>
+      fetch(`${base}/api/ops/${name}`, { method: 'POST', headers: requestHeaders, body: JSON.stringify(input) });
+    const rootsResponse = await call('browse_roots', {});
     expect(rootsResponse.status).toBe(200);
     const roots = ((await rootsResponse.json()) as { roots: FootageRoot[] }).roots.map((entry) =>
       footageRootSchema.parse(entry),
     );
     expect(roots).toEqual([{ id: 'root-0', name: 'readonly originals', path: sources, available: true, error: null }]);
-    const listed = footageDirectorySchema.parse(await (await fetch(`${base}/api/footage?rootId=root-0`)).json());
+    const listed = footageDirectorySchema.parse(await (await call('browse_footage', { rootId: 'root-0' })).json());
     expect(listed).toEqual({
       rootId: 'root-0',
       directory: sources,
@@ -197,12 +199,8 @@ describe.skipIf(!enabled)('approved-root no-copy import · disposable native pro
     expect(library.list()).toEqual([]);
     expect(jobs.list().filter((job) => job.kind === 'prepare')).toEqual([]);
 
-    const response = await fetch(`${base}/api/media/register-paths`, {
-      method: 'POST',
-      headers: requestHeaders,
-      body: JSON.stringify({ paths: [filename] }),
-    });
-    expect(response.status).toBe(202);
+    const response = await call('register_recordings', { paths: [filename] });
+    expect(response.status).toBe(200);
     const imported = (await response.json()) as ImportForEditingResult;
     expect(imported).toMatchObject({ added: 1, existing: 0, ignored: 0, errors: [], queueErrors: [] });
     expect(imported.assets).toHaveLength(1);
@@ -217,12 +215,8 @@ describe.skipIf(!enabled)('approved-root no-copy import · disposable native pro
       prepared: null,
     });
     expect(imported.jobs[0]).toMatchObject({ kind: 'prepare', state: 'queued' });
-    const active = await fetch(`${base}/api/media/register-paths`, {
-      method: 'POST',
-      headers: requestHeaders,
-      body: JSON.stringify({ paths: [filename] }),
-    });
-    expect(active.status).toBe(202);
+    const active = await call('register_recordings', { paths: [filename] });
+    expect(active.status).toBe(200);
     expect(await active.json()).toMatchObject({ added: 0, existing: 1, jobs: imported.jobs });
     release();
     const completed = await jobs.wait(imported.jobs[0]!.id);
@@ -237,12 +231,8 @@ describe.skipIf(!enabled)('approved-root no-copy import · disposable native pro
     expect(ready.prepared!.verification.samples.every((sample) => sample.meanAbsoluteError8Bit <= 6)).toBe(true);
     expect((await probeVideo(config, library.proxyPath(ready))).frameCount).toBe(12);
     const proxy = await readFile(library.proxyPath(ready));
-    const repeatedResponse = await fetch(`${base}/api/media/register-paths`, {
-      method: 'POST',
-      headers: requestHeaders,
-      body: JSON.stringify({ paths: [filename] }),
-    });
-    expect(repeatedResponse.status).toBe(202);
+    const repeatedResponse = await call('register_recordings', { paths: [filename] });
+    expect(repeatedResponse.status).toBe(200);
     expect(await repeatedResponse.json()).toEqual({
       assets: [ready],
       errors: [],
@@ -277,11 +267,11 @@ describe.skipIf(!enabled)('approved-root no-copy import · disposable native pro
     expect(restarted.jobs.list()).toEqual([]);
     const reimported = await restarted.app.inject({
       method: 'POST',
-      url: '/api/media/register-paths',
+      url: '/api/ops/register_recordings',
       headers,
       payload: { paths: [filename] },
     });
-    expect(reimported.statusCode).toBe(202);
+    expect(reimported.statusCode).toBe(200);
     expect(reimported.json<ImportForEditingResult>()).toEqual({
       assets: [ready],
       errors: [],
@@ -308,11 +298,11 @@ describe.skipIf(!enabled)('approved-root no-copy import · disposable native pro
     const identity = await fingerprintFile(filename);
     const response = await app.inject({
       method: 'POST',
-      url: '/api/media/register-paths',
+      url: '/api/ops/register_recordings',
       headers,
       payload: { paths: [filename, missing] },
     });
-    expect(response.statusCode).toBe(202);
+    expect(response.statusCode).toBe(200);
     const result = response.json<ImportForEditingResult>();
     expect(result).toMatchObject({ assets: [], added: 0, existing: 0, ignored: 0, jobs: [], queueErrors: [] });
     expect(result.errors).toEqual([

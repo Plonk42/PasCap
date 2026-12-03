@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
-import { mediaAssetSchema, type MediaAsset } from '../../src/shared/media.js';
+import type { MediaAsset } from '../../src/shared/media.js';
 import { createClip, createProject, projectSchema, type ProjectDocument } from '../../src/shared/model.js';
 import { calculateLayout } from '../../src/shared/timeline.js';
+import { isRead, serviceOperation } from './editor-helpers.js';
 import { memoryProjects, type MemoryProjects } from './memory-projects.js';
 
 const PROJECT_ID = 'browser-bookmarks';
@@ -12,11 +13,9 @@ let unexpectedApi: string[];
 test.beforeEach(async ({ page, request }) => {
   unexpectedApi = [];
   // Read already prepared fixtures only; never prepare or register here.
-  const response = await request.get('/api/media');
-  expect(response.ok()).toBe(true);
-  const library = (await response.json()) as { assets: unknown[] };
+  const library = await serviceOperation(request, 'list_recordings', {});
   assets = ['pattern-a.mp4', 'pattern-b.mp4'].map((name) => {
-    const asset = library.assets.map((item) => mediaAssetSchema.parse(item)).find((item) => item.name === name);
+    const asset = library.assets.find((item) => item.name === name);
     if (asset?.status !== 'ready' || !asset.sourcePath.endsWith(`/synthetic-sources/${name}`))
       throw new Error(`Bookmark regressions require the existing ready synthetic fixture ${name}.`);
     return asset;
@@ -29,14 +28,14 @@ test.beforeEach(async ({ page, request }) => {
       workerConcurrency: 1,
       toolchain: null,
     },
-    '/api/media': { assets, missing: [] },
-    '/api/audio': { assets: [], missing: [] },
-    '/api/jobs': { jobs: [] },
+    '/api/ops/list_recordings': { assets, missing: [] },
+    '/api/ops/list_music': { assets: [], missing: [] },
+    '/api/ops/list_jobs': { jobs: [] },
   };
   await page.route('**/api/**', async (route) => {
     const pathname = new URL(route.request().url()).pathname;
     const method = route.request().method();
-    if (method === 'GET' && reads[pathname] !== undefined) {
+    if (isRead(route.request()) && reads[pathname] !== undefined) {
       await route.fulfill({ json: reads[pathname] });
       return;
     }

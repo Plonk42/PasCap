@@ -135,11 +135,11 @@ describe.skipIf(!enabled)('automatic video proxy imports · disposable native fi
     const blocker = blockWorker(jobs);
     const response = await app.inject({
       method: 'POST',
-      url: '/api/media/import',
+      url: '/api/ops/import_recording_folder',
       headers,
       payload: { directory: sources },
     });
-    expect(response.statusCode).toBe(202);
+    expect(response.statusCode).toBe(200);
     const imported = response.json<ImportForEditingResult>();
     expect(imported).toMatchObject({ added: 2, existing: 0, ignored: 1, queueErrors: [] });
     expect(imported.assets).toHaveLength(2);
@@ -150,21 +150,21 @@ describe.skipIf(!enabled)('automatic video proxy imports · disposable native fi
 
     const repeat = await app.inject({
       method: 'POST',
-      url: '/api/media/import',
+      url: '/api/ops/import_recording_folder',
       headers,
       payload: { directory: sources },
     });
     const repeated = repeat.json<ImportForEditingResult>();
-    expect(repeat.statusCode).toBe(202);
+    expect(repeat.statusCode).toBe(200);
     expect(repeated).toMatchObject({ added: 0, existing: 2, queueErrors: [] });
     expect(repeated.jobs.map((job) => job.id)).toEqual(imported.jobs.map((job) => job.id));
     const registered = await app.inject({
       method: 'POST',
-      url: '/api/media/register',
+      url: '/api/ops/register_recording_path',
       headers,
       payload: { path: filenames[0] },
     });
-    expect(registered.statusCode).toBe(202);
+    expect(registered.statusCode).toBe(200);
     expect(registered.json<AddForEditingResult>().job!.id).toBe(imported.jobs[0]!.id);
     expect(jobs.list().filter((job) => job.kind === 'prepare')).toHaveLength(2);
 
@@ -215,9 +215,9 @@ describe.skipIf(!enabled)('automatic video proxy imports · disposable native fi
 
     const response = await app.inject({
       method: 'POST',
-      url: `/api/media/${accepted.asset.id}/prepare`,
+      url: '/api/ops/prepare_recording',
       headers,
-      payload: {},
+      payload: { mediaId: accepted.asset.id },
     });
     expect(response.statusCode).toBe(200);
     const retry = response.json<{ job: MediaJob }>().job;

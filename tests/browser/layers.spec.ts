@@ -20,6 +20,7 @@ import {
   gradePoint,
   inspectorTab,
   openOptions,
+  serviceOperation,
   submitExport,
   transformPoint,
 } from './editor-helpers.js';
@@ -28,7 +29,7 @@ import { singleClipLane } from '../music-lanes.js';
 
 test.beforeEach(async ({ page, request }) => {
   await expandedInspectorPreferences(page);
-  const library = (await (await request.get('/api/media')).json()) as { assets: { id: string; name: string }[] };
+  const library = await serviceOperation(request, 'list_recordings', {});
   let project = createProject('preview-lab', 'Layered editor · memory-only');
   project.media.videoIds = library.assets.map((asset) => asset.id);
   project = applyCommand(project, {
@@ -475,8 +476,8 @@ test('plays three simultaneous sources through rate, grade and opacity curves, a
   request,
 }, testInfo) => {
   test.setTimeout(40_000);
-  const library = (await (await request.get('/api/media')).json()) as { assets: { id: string; name: string }[] };
-  const music = (await (await request.get('/api/audio')).json()) as { assets: { id: string }[] };
+  const library = await serviceOperation(request, 'list_recordings', {});
+  const music = await serviceOperation(request, 'list_music', {});
   const red = library.assets.find((asset) => asset.name === 'pattern-a.mp4')!.id;
   const blue = library.assets.find((asset) => asset.name === 'pattern-b.mp4')!.id;
   let project = createProject('preview-lab', 'Simultaneous sources · disposable');
@@ -757,7 +758,7 @@ test('cross-layer dragging uses scrolled lane coordinates and inserts before the
   page,
   request,
 }) => {
-  const library = (await (await request.get('/api/media')).json()) as { assets: { id: string; name: string }[] };
+  const library = await serviceOperation(request, 'list_recordings', {});
   const red = library.assets.find((asset) => asset.name === 'pattern-a.mp4')!.id;
   const blue = library.assets.find((asset) => asset.name === 'pattern-b.mp4')!.id;
   let project = createProject('preview-lab', 'Scrolled layer drop · disposable');

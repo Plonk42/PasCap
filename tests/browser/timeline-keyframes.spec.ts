@@ -3,7 +3,15 @@ import type { MediaAsset } from '../../src/shared/media.js';
 import { createClip, createLayer, createProject, projectSchema, type ProjectDocument } from '../../src/shared/model.js';
 import { defaultSpatialKeyframe, NEUTRAL_SPATIAL_POSE } from '../../src/shared/spatial.js';
 import { calculateLayout } from '../../src/shared/timeline.js';
-import { expandedInspectorPreferences, inspectorTab, transformKeyframes, transformPoint } from './editor-helpers.js';
+import {
+  expandedInspectorPreferences,
+  inspectorTab,
+  isRead,
+  operationPath,
+  serviceOperation,
+  transformKeyframes,
+  transformPoint,
+} from './editor-helpers.js';
 import { memoryProjects, type MemoryProjects } from './memory-projects.js';
 
 let memory: MemoryProjects;
@@ -11,7 +19,7 @@ let assets: MediaAsset[];
 let unexpectedApi: string[];
 
 test.beforeEach(async ({ page, request }) => {
-  assets = ((await (await request.get('/api/media')).json()) as { assets: MediaAsset[] }).assets.filter((asset) =>
+  assets = (await serviceOperation(request, 'list_recordings', {})).assets.filter((asset) =>
     ['pattern-a.mp4', 'pattern-b.mp4'].includes(asset.name),
   );
   unexpectedApi = [];
@@ -23,13 +31,13 @@ test.beforeEach(async ({ page, request }) => {
       workerConcurrency: 1,
       toolchain: null,
     },
-    '/api/media': { assets, missing: [] },
-    '/api/audio': { assets: [], missing: [] },
-    '/api/jobs': { jobs: [] },
+    [operationPath('list_recordings')]: { assets, missing: [] },
+    [operationPath('list_music')]: { assets: [], missing: [] },
+    [operationPath('list_jobs')]: { jobs: [] },
   };
   await page.route('**/api/**', async (route) => {
     const pathname = new URL(route.request().url()).pathname;
-    if (route.request().method() === 'GET' && reads[pathname]) {
+    if (isRead(route.request()) && reads[pathname]) {
       await route.fulfill({ json: reads[pathname] });
       return;
     }

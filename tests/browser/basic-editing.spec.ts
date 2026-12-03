@@ -3,12 +3,12 @@ import { applyCommand } from '../../src/shared/commands.js';
 import type { MediaAsset, MediaJob } from '../../src/shared/media.js';
 import { createClip, createLayer, createProject, projectSchema, type ProjectDocument } from '../../src/shared/model.js';
 import { calculateLayout } from '../../src/shared/timeline.js';
-import { closeOptions, inspectorTab, openOptions } from './editor-helpers.js';
+import { closeOptions, inspectorTab, openOptions, serviceOperation } from './editor-helpers.js';
 
 let saved: ProjectDocument;
 let assets: MediaAsset[];
 test.beforeEach(async ({ page, request }) => {
-  assets = ((await (await request.get('/api/media')).json()) as { assets: MediaAsset[] }).assets;
+  assets = (await serviceOperation(request, 'list_recordings', {})).assets;
   saved = createProject('preview-lab', 'Basic editing · memory-only');
   saved.media.videoIds = assets.map((asset) => asset.id);
   saved = applyCommand(saved, {
@@ -16,7 +16,7 @@ test.beforeEach(async ({ page, request }) => {
     clip: createClip('base', assets.find((asset) => asset.name === 'pattern-a.mp4')!.id, 0, 120),
     index: 0,
   });
-  await page.route('**/api/projects', (route) =>
+  await page.route('**/api/ops/project_summaries', (route) =>
     route.fulfill({
       json: {
         projects: [
@@ -34,11 +34,8 @@ test.beforeEach(async ({ page, request }) => {
       },
     }),
   );
-  await page.route('**/api/projects/preview-lab', async (route) => {
-    if (route.request().method() === 'GET') {
-      await route.fulfill({ json: { document: saved } });
-      return;
-    }
+  await page.route('**/api/ops/load_project', (route) => route.fulfill({ json: { document: saved } }));
+  await page.route('**/api/ops/save_project', async (route) => {
     const body = route.request().postDataJSON() as { document: unknown; expectedRevision: number };
     if (body.expectedRevision !== saved.revision) {
       await route.fulfill({ status: 409, json: { error: 'Fixture revision mismatch' } });
@@ -331,10 +328,9 @@ test('partial proxy admission errors preserve import success and accepted jobs w
     receiptUrl: null,
   };
   let calls = 0;
-  await page.route('**/api/media/import', async (route) => {
+  await page.route('**/api/ops/import_recording_folder', async (route) => {
     calls++;
     await route.fulfill({
-      status: 202,
       json: {
         assets: [assets[0]],
         errors: [],
@@ -346,7 +342,7 @@ test('partial proxy admission errors preserve import success and accepted jobs w
       },
     });
   });
-  await page.route('**/api/jobs', (route) => route.fulfill({ json: { jobs: [job] } }));
+  await page.route('**/api/ops/list_jobs', (route) => route.fulfill({ json: { jobs: [job] } }));
   await page.getByRole('button', { name: 'Import media', exact: true }).first().click();
   await page.getByText('Other location', { exact: true }).click();
   await page.getByRole('textbox', { name: 'File or folder path' }).fill('/tmp/disposable-source');

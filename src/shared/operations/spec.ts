@@ -28,7 +28,7 @@ export interface OperationSpec<
   description: string;
   input: I;
   output: O;
-  /** Write operations change a saved project and bump its revision. */
+  /** Write operations change saved state: a project (bumping its revision), a registry or the job queue. */
   access: 'read' | 'write';
   /** A write that only adds (a checkpoint) or hands the project over, never changing or removing its content. */
   additive?: true;

@@ -18,6 +18,7 @@ import { probeVideo } from '../../src/server/probe.js';
 import { runProcess } from '../../src/server/process.js';
 import * as storage from '../../src/server/storage.js';
 import { mediaAssetSchema, registrySchema, type MediaAsset, type VideoMetadata } from '../../src/shared/media.js';
+import type { OperationName } from '../../src/shared/operations/index.js';
 import { framesToSeconds, PROJECT_FPS } from '../../src/shared/timing.js';
 
 // No test in this file can launch FFmpeg/FFprobe. File identity, discovery,
@@ -132,6 +133,9 @@ async function source(directory: string, name = 'clip.mp4'): Promise<string> {
 }
 async function savedAssets(directory: string): Promise<MediaAsset[]> {
   return registrySchema.parse(JSON.parse(await readFile(path.join(directory, 'videos.json'), 'utf8'))).assets;
+}
+function op(name: OperationName, payload: object) {
+  return { method: 'POST' as const, url: `/api/ops/${name}`, headers, payload };
 }
 async function fakeProcess(
   _binary: string,
@@ -849,18 +853,13 @@ describe('source and cache safety for automatic admissions', () => {
   });
 });
 
-describe('automatic editing import/register HTTP responses', () => {
-  it('returns HTTP 202 after probes/admission, and reuses accepted jobs for single-register requests', async () => {
+describe('automatic editing import/register operation responses', () => {
+  it('answers after probes/admission, and reuses accepted jobs for single-register requests', async () => {
     const { sources, app, library, jobs } = await serviceFixture();
     const filenames = await Promise.all([source(sources, 'a.mp4'), source(sources, 'b.mp4')]);
     blockWorker(jobs);
-    const response = await app.inject({
-      method: 'POST',
-      url: '/api/media/import',
-      headers,
-      payload: { directory: sources },
-    });
-    expect(response.statusCode).toBe(202);
+    const response = await app.inject(op('import_recording_folder', { directory: sources }));
+    expect(response.statusCode).toBe(200);
     const body = response.json<ImportForEditingResult>();
     expect(Object.keys(body).sort()).toEqual([
       'added',
@@ -875,13 +874,8 @@ describe('automatic editing import/register HTTP responses', () => {
     expect(body.assets.every((asset) => asset.status === 'queued')).toBe(true);
     expect(body.jobs).toHaveLength(2);
     expect(runProcess).not.toHaveBeenCalled();
-    const registered = await app.inject({
-      method: 'POST',
-      url: '/api/media/register',
-      headers,
-      payload: { path: filenames[0] },
-    });
-    expect(registered.statusCode).toBe(202);
+    const registered = await app.inject(op('register_recording_path', { path: filenames[0] }));
+    expect(registered.statusCode).toBe(200);
     const single = registered.json<AddForEditingResult>();
     expect(Object.keys(single).sort()).toEqual(['asset', 'job']);
     expect(single.asset).toEqual(library.get(body.assets[0]!.id));
@@ -894,23 +888,13 @@ describe('automatic editing import/register HTTP responses', () => {
     const filename = await source(sources);
     const raw = await library.register(filename);
     expect(jobs.list()).toEqual([]);
-    const response = await app.inject({
-      method: 'POST',
-      url: '/api/media/register',
-      headers,
-      payload: { path: filename },
-    });
-    expect(response.statusCode).toBe(202);
+    const response = await app.inject(op('register_recording_path', { path: filename }));
+    expect(response.statusCode).toBe(200);
     const accepted = response.json<AddForEditingResult>();
     expect(accepted.asset.id).toBe(raw.id);
     await jobs.wait(accepted.job!.id);
-    const repeated = await app.inject({
-      method: 'POST',
-      url: '/api/media/register',
-      headers,
-      payload: { path: filename },
-    });
-    expect(repeated.statusCode).toBe(202);
+    const repeated = await app.inject(op('register_recording_path', { path: filename }));
+    expect(repeated.statusCode).toBe(200);
     expect(repeated.json<AddForEditingResult>()).toMatchObject({ asset: { status: 'ready' }, job: null });
     expect(jobs.list().filter((job) => job.kind === 'prepare')).toHaveLength(1);
   });
@@ -922,12 +906,7 @@ describe('automatic editing import/register HTTP responses', () => {
     vi.spyOn(jobs, 'submit').mockImplementationOnce(() => {
       throw new ServiceError('Worker admission rejected.', 503);
     });
-    const response = await app.inject({
-      method: 'POST',
-      url: '/api/media/register',
-      headers,
-      payload: { path: filename },
-    });
+    const response = await app.inject(op('register_recording_path', { path: filename }));
     expect(response.statusCode).toBe(503);
     const body = response.json<{ error: string; mediaId: string; asset: MediaAsset; job: null }>();
     expect(body).toMatchObject({ asset: { status: 'error' }, job: null });
@@ -935,41 +914,22 @@ describe('automatic editing import/register HTTP responses', () => {
     expect(body.error).toContain(body.mediaId);
     expect(body.asset).toEqual(library.get(body.mediaId));
     expect(await savedAssets(config.dataDir)).toHaveLength(1);
-    const repeated = await app.inject({
-      method: 'POST',
-      url: '/api/media/register',
-      headers,
-      payload: { path: filename },
-    });
-    expect(repeated.statusCode).toBe(202);
+    const repeated = await app.inject(op('register_recording_path', { path: filename }));
+    expect(repeated.statusCode).toBe(200);
     expect(repeated.json<AddForEditingResult>().job).toBeNull();
-    const retry = await app.inject({ method: 'POST', url: `/api/media/${body.mediaId}/prepare`, headers, payload: {} });
+    const retry = await app.inject(op('prepare_recording', { mediaId: body.mediaId }));
     expect(retry.statusCode).toBe(200);
     expect(jobs.list().filter((job) => job.kind === 'prepare')).toHaveLength(1);
   });
 
   it('keeps strict input bodies and excludes unsupported single-register sources', async () => {
     const { sources, app, library, jobs } = await serviceFixture();
-    expect(
-      (
-        await app.inject({
-          method: 'POST',
-          url: '/api/media/import',
-          headers,
-          payload: { directory: sources, prepare: true },
-        })
-      ).statusCode,
-    ).toBe(400);
-    expect(
-      (await app.inject({ method: 'POST', url: '/api/media/register', headers, payload: { path: 42 } })).statusCode,
-    ).toBe(400);
+    expect((await app.inject(op('import_recording_folder', { directory: sources, prepare: true }))).statusCode).toBe(
+      400,
+    );
+    expect((await app.inject(op('register_recording_path', { path: 42 }))).statusCode).toBe(400);
     vi.mocked(probeVideo).mockRejectedValueOnce(new ServiceError('Unsupported SDR metadata.', 422));
-    const response = await app.inject({
-      method: 'POST',
-      url: '/api/media/register',
-      headers,
-      payload: { path: await source(sources) },
-    });
+    const response = await app.inject(op('register_recording_path', { path: await source(sources) }));
     expect(response.statusCode).toBe(422);
     expect(response.json()).toEqual({ error: 'Unsupported SDR metadata.' });
     expect(library.list()).toEqual([]);

@@ -19,17 +19,17 @@ import {
   inspectorTab,
   isWrite,
   openOptions,
+  operationPath,
+  serviceOperation,
   submitExport,
 } from './editor-helpers.js';
 
 test.beforeEach(async ({ page, request }) => {
   await expandedInspectorPreferences(page);
   // Reset only the dedicated synthetic project, never the user's saved edit.
-  const registered = (await (await request.get('/api/media')).json()) as { assets: { id: string; name: string }[] };
-  const audio = (await (await request.get('/api/audio')).json()) as { assets: { id: string }[] };
-  const saved = projectSchema.parse(
-    ((await (await request.get('/api/projects/preview-lab')).json()) as { document: unknown }).document,
-  );
+  const registered = await serviceOperation(request, 'list_recordings', {});
+  const audio = await serviceOperation(request, 'list_music', {});
+  const saved = (await serviceOperation(request, 'load_project', { projectId: 'preview-lab' })).document;
   // Import specs deliberately extend the shared registry. This project's bin
   // must retain the exact twelve baseline fixtures, not adopt those imports.
   const videos = [
@@ -59,17 +59,16 @@ test.beforeEach(async ({ page, request }) => {
     type: 'transition',
     transition: { leftId: 'clip-a', rightId: 'clip-b', type: 'cross-dissolve', duration: 18 },
   });
-  const response = await request.put('/api/projects/preview-lab', {
-    headers: { 'X-PasCap-Client': 'preview-lab' },
-    data: { document: { ...project, revision: saved.revision }, expectedRevision: saved.revision },
+  await serviceOperation(request, 'save_project', {
+    document: { ...project, revision: saved.revision },
+    expectedRevision: saved.revision,
   });
-  expect(response.ok()).toBe(true);
   await page.goto('/?project=preview-lab');
   await page.waitForFunction(() => window.pascapLab?.engine.diagnostics().status === 'paused');
 });
 
 test('compact library handles 12 recordings and the editor fits the desktop viewport', async ({ page, request }) => {
-  const audio = ((await (await request.get('/api/audio')).json()) as { assets: { status: string }[] }).assets;
+  const audio = (await serviceOperation(request, 'list_music', {})).assets;
   const readyMusic = audio.filter((asset) => asset.status === 'ready').length;
   expect(readyMusic).toBeGreaterThan(0);
   await expect(page.getByRole('heading', { name: 'Media 12', exact: true })).toBeVisible();
@@ -378,7 +377,7 @@ test('trim drafts do not change the committed project or autosave; Escape cancel
   const scale = Number(await page.locator('.timeline-surface').getAttribute('data-pixels-per-frame'));
   let saves = 0;
   page.on('request', (request) => {
-    if (request.method() === 'PUT' && request.url().includes('/api/projects/')) saves++;
+    if (new URL(request.url()).pathname === operationPath('save_project')) saves++;
   });
   await page.mouse.move(box.x + 5, box.y + 25);
   await page.mouse.down();
@@ -401,7 +400,7 @@ test('creates, renames and reopens distinct projects without losing unsaved edit
   const second = projectSchema.parse(await page.evaluate(() => window.pascapLab!.project()));
   expect(second.media).toEqual({ videoIds: [], audioIds: [], imageIds: [] });
   // Deliberately seed this editing fixture's bin; a new project does not inherit global media.
-  const registered = (await (await request.get('/api/media')).json()) as { assets: { id: string; name: string }[] };
+  const registered = await serviceOperation(request, 'list_recordings', {});
   second.media.videoIds = [registered.assets.find((asset) => asset.name === 'pattern-a.mp4')!.id];
   await page.evaluate((document) => window.pascapLab!.setDocument(document), second);
   await page.evaluate(() => window.pascapLab!.flush());
@@ -555,7 +554,7 @@ test('plays both ramp directions across dissolves and music source wraps on repe
   request,
 }) => {
   test.setTimeout(40_000);
-  const audio = (await (await request.get('/api/audio')).json()) as { assets: { id: string }[] };
+  const audio = await serviceOperation(request, 'list_music', {});
   await page.getByRole('button', { name: 'Add recording-03.mp4 to timeline' }).click();
   let project = projectSchema.parse(await page.evaluate(() => window.pascapLab!.project()));
   for (const [index, clip] of project.clips.entries()) {
@@ -646,7 +645,7 @@ test('exports a multi-clip retimed/graded music edit and serves verified snapsho
   request,
 }) => {
   test.setTimeout(90_000);
-  const audio = (await (await request.get('/api/audio')).json()) as { assets: { id: string }[] };
+  const audio = await serviceOperation(request, 'list_music', {});
   await page.getByRole('button', { name: 'Add recording-03.mp4 to timeline' }).click();
   let project = projectSchema.parse(await page.evaluate(() => window.pascapLab!.project()));
   for (const clip of project.clips)
@@ -707,9 +706,7 @@ test('export cancellation stops native work and publishes no incomplete output l
     'canceled',
     { timeout: 15_000 },
   );
-  const queue = (await (await request.get('/api/jobs')).json()) as {
-    jobs: { id: string; kind: string; state: string; outputUrl: string | null; receiptUrl: string | null }[];
-  };
+  const queue = await serviceOperation(request, 'list_jobs', {});
   expect(queue.jobs.find((job) => job.id === accepted.id)).toMatchObject({
     kind: 'export',
     state: 'canceled',

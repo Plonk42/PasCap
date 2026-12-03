@@ -50,6 +50,9 @@ const temporary: string[] = [];
 const services: Awaited<ReturnType<typeof createApp>>[] = [];
 const queues: JobQueue[] = [];
 const headers = { host: '127.0.0.1:4318', 'x-pascap-client': 'preview-lab' };
+function op(name: string, payload: object, requestHeaders: Record<string, string> = headers) {
+  return { method: 'POST' as const, url: `/api/ops/${name}`, headers: requestHeaders, payload };
+}
 function point(frame: number, values: Partial<LayerKeyValues>, interpolation: Interpolation = 'linear'): LayerKeyframe {
   return layerKeyframe(frame, { ...EMPTY_KEY_VALUES, ...values }, interpolation);
 }
@@ -670,61 +673,35 @@ describe('multiple-project store', () => {
 });
 
 describe('multiple-project HTTP API', () => {
-  it('requires a trusted confirmed revision for DELETE and returns missing/conflict errors without removing other data', async () => {
+  it('requires a trusted confirmed revision to delete and returns missing/conflict errors without removing other data', async () => {
     const directory = await temp();
     const service = await serviceAt(directory);
     const document = await service.projects.create('Delete through API');
-    const url = `/api/projects/${document.id}`;
+    const projectId = document.id;
     expect(
-      (
-        await service.app.inject({
-          method: 'DELETE',
-          url,
-          headers: { host: headers.host },
-          payload: { expectedRevision: 1 },
-        })
-      ).statusCode,
+      (await service.app.inject(op('delete_project', { projectId, expectedRevision: 1 }, { host: headers.host })))
+        .statusCode,
     ).toBe(403);
-    expect((await service.app.inject({ method: 'DELETE', url, headers, payload: {} })).statusCode).toBe(400);
-    expect(
-      (await service.app.inject({ method: 'DELETE', url, headers, payload: { expectedRevision: -1 } })).statusCode,
-    ).toBe(400);
-    expect(
-      (await service.app.inject({ method: 'DELETE', url, headers, payload: { expectedRevision: 0 } })).statusCode,
-    ).toBe(409);
-    expect(
-      (await service.app.inject({ method: 'DELETE', url, headers, payload: { expectedRevision: null } })).statusCode,
-    ).toBe(409);
-    const deleted = await service.app.inject({ method: 'DELETE', url, headers, payload: { expectedRevision: 1 } });
+    expect((await service.app.inject(op('delete_project', { projectId }))).statusCode).toBe(400);
+    expect((await service.app.inject(op('delete_project', { projectId, expectedRevision: -1 }))).statusCode).toBe(400);
+    expect((await service.app.inject(op('delete_project', { projectId, expectedRevision: 0 }))).statusCode).toBe(409);
+    expect((await service.app.inject(op('delete_project', { projectId, expectedRevision: null }))).statusCode).toBe(
+      409,
+    );
+    const deleted = await service.app.inject(op('delete_project', { projectId, expectedRevision: 1 }));
     expect(deleted.statusCode).toBe(200);
     expect(deleted.json()).toEqual({ deleted: true });
-    expect((await service.app.inject({ url, headers })).statusCode).toBe(404);
+    expect((await service.app.inject(op('load_project', { projectId }))).statusCode).toBe(404);
+    expect((await service.app.inject(op('delete_project', { projectId, expectedRevision: 1 }))).statusCode).toBe(404);
     expect(
-      (await service.app.inject({ method: 'DELETE', url, headers, payload: { expectedRevision: 1 } })).statusCode,
-    ).toBe(404);
-    expect(
-      (
-        await service.app.inject({
-          method: 'DELETE',
-          url: '/api/projects/bad%2Fid',
-          headers,
-          payload: { expectedRevision: null },
-        })
-      ).statusCode,
+      (await service.app.inject(op('delete_project', { projectId: 'bad/id', expectedRevision: null }))).statusCode,
     ).toBe(400);
     await atomicWrite(
       path.join(directory, 'projects', 'legacy.json'),
       JSON.stringify(unsupportedProject(4, 'legacy', 'Old')),
     );
     expect(
-      (
-        await service.app.inject({
-          method: 'DELETE',
-          url: '/api/projects/legacy',
-          headers,
-          payload: { expectedRevision: null },
-        })
-      ).statusCode,
+      (await service.app.inject(op('delete_project', { projectId: 'legacy', expectedRevision: null }))).statusCode,
     ).toBe(200);
     expect(service.jobs.list()).toEqual([]);
   });
@@ -738,14 +715,8 @@ describe('multiple-project HTTP API', () => {
       { videoIds: [], audioIds: ['missing-audio'], imageIds: [] },
     ]) {
       expect(
-        (
-          await service.app.inject({
-            method: 'PUT',
-            url: '/api/projects/new-bin',
-            headers,
-            payload: { document: { ...document, media }, expectedRevision: 0 },
-          })
-        ).statusCode,
+        (await service.app.inject(op('save_project', { document: { ...document, media }, expectedRevision: 0 })))
+          .statusCode,
       ).toBe(404);
     }
     expect(await service.projects.list()).toEqual([]);
@@ -754,70 +725,37 @@ describe('multiple-project HTTP API', () => {
   it('creates, lists, loads, renames and revision-saves projects, including the existing preview-lab key', async () => {
     const directory = await temp();
     const service = await serviceAt(directory);
-    const firstResponse = await service.app.inject({
-      method: 'POST',
-      url: '/api/projects',
-      headers,
-      payload: { title: 'First' },
-    });
-    const secondResponse = await service.app.inject({
-      method: 'POST',
-      url: '/api/projects',
-      headers,
-      payload: { title: 'Second' },
-    });
-    expect(firstResponse.statusCode).toBe(201);
-    expect(secondResponse.statusCode).toBe(201);
+    const firstResponse = await service.app.inject(op('create_project', { title: 'First' }));
+    const secondResponse = await service.app.inject(op('create_project', { title: 'Second' }));
+    expect(firstResponse.statusCode).toBe(200);
+    expect(secondResponse.statusCode).toBe(200);
     const first = projectSchema.parse(firstResponse.json().document);
     const second = projectSchema.parse(secondResponse.json().document);
     expect(first.revision).toBe(1);
     expect(first.schemaVersion).toBe(PROJECT_SCHEMA_VERSION);
     expect(second.schemaVersion).toBe(PROJECT_SCHEMA_VERSION);
     expect(second.id).not.toBe(first.id);
-    expect((await service.app.inject({ url: '/api/projects', headers })).json().projects).toHaveLength(2);
-    expect((await service.app.inject({ url: `/api/projects/${first.id}`, headers })).json().document).toEqual(first);
-    const renamed = await service.app.inject({
-      method: 'POST',
-      url: `/api/projects/${first.id}/rename`,
-      headers,
-      payload: { title: '  New title  ', expectedRevision: 1 },
-    });
+    expect((await service.app.inject(op('project_summaries', {}))).json().projects).toHaveLength(2);
+    expect((await service.app.inject(op('load_project', { projectId: first.id }))).json().document).toEqual(first);
+    const renamed = await service.app.inject(
+      op('rename_project', { projectId: first.id, title: '  New title  ', expectedRevision: 1 }),
+    );
     expect(renamed.statusCode).toBe(200);
     const current = projectSchema.parse(renamed.json().document);
     expect(current.title).toBe('New title');
     expect(current.revision).toBe(2);
     expect(
-      (
-        await service.app.inject({
-          method: 'POST',
-          url: `/api/projects/${first.id}/rename`,
-          headers,
-          payload: { title: 'Stale', expectedRevision: 1 },
-        })
-      ).statusCode,
+      (await service.app.inject(op('rename_project', { projectId: first.id, title: 'Stale', expectedRevision: 1 })))
+        .statusCode,
     ).toBe(409);
-    expect(
-      (
-        await service.app.inject({
-          method: 'PUT',
-          url: `/api/projects/${first.id}`,
-          headers,
-          payload: { document: { ...current, title: 'Saved title' }, expectedRevision: 2 },
-        })
-      ).json().document.revision,
-    ).toBe(3);
+    const resaved = await service.app.inject(
+      op('save_project', { document: { ...current, title: 'Saved title' }, expectedRevision: 2 }),
+    );
+    expect(resaved.json().document.revision).toBe(3);
     const lab = createProject('preview-lab', 'Existing API key');
-    expect(
-      (
-        await service.app.inject({
-          method: 'PUT',
-          url: '/api/projects/preview-lab',
-          headers,
-          payload: { document: lab, expectedRevision: 0 },
-        })
-      ).statusCode,
-    ).toBe(200);
-    expect((await service.app.inject({ url: '/api/projects/preview-lab', headers })).json().document.revision).toBe(1);
+    expect((await service.app.inject(op('save_project', { document: lab, expectedRevision: 0 }))).statusCode).toBe(200);
+    const reloaded = await service.app.inject(op('load_project', { projectId: 'preview-lab' }));
+    expect(reloaded.json().document.revision).toBe(1);
     expect(service.audio.jobs).toBe(service.jobs);
     expect(service.library.jobs).toBe(service.jobs);
     expect(JSON.parse(await readFile(path.join(directory, 'music.json'), 'utf8'))).toEqual({ version: 2, assets: [] });
@@ -826,76 +764,34 @@ describe('multiple-project HTTP API', () => {
   it('keeps local request restrictions and rejects bad titles, revisions, IDs and incompatible loads', async () => {
     const directory = await temp();
     const service = await serviceAt(directory);
-    expect((await service.app.inject({ url: '/api/projects', headers: { host: 'attacker.example' } })).statusCode).toBe(
-      403,
-    );
     expect(
-      (await service.app.inject({ url: '/api/audio', headers: { ...headers, origin: 'https://attacker.example' } }))
+      (await service.app.inject(op('project_summaries', {}, { ...headers, host: 'attacker.example' }))).statusCode,
+    ).toBe(403);
+    expect(
+      (await service.app.inject(op('list_music', {}, { ...headers, origin: 'https://attacker.example' }))).statusCode,
+    ).toBe(403);
+    expect(
+      (await service.app.inject(op('create_project', { title: 'Missing client' }, { host: headers.host }))).statusCode,
+    ).toBe(403);
+    expect((await service.app.inject(op('create_project', { title: ' ' }))).statusCode).toBe(400);
+    expect((await service.app.inject(op('create_project', { title: 'X', id: 'chosen-id' }))).statusCode).toBe(400);
+    expect((await service.app.inject(op('load_project', { projectId: 'bad/id' }))).statusCode).toBe(400);
+    expect((await service.app.inject(op('load_project', { projectId: 'missing' }))).statusCode).toBe(404);
+    expect(
+      (await service.app.inject(op('rename_project', { projectId: 'missing', title: 'X', expectedRevision: -1 })))
         .statusCode,
-    ).toBe(403);
-    expect(
-      (
-        await service.app.inject({
-          method: 'POST',
-          url: '/api/projects',
-          headers: { host: headers.host },
-          payload: { title: 'Missing client' },
-        })
-      ).statusCode,
-    ).toBe(403);
-    expect(
-      (await service.app.inject({ method: 'POST', url: '/api/projects', headers, payload: { title: ' ' } })).statusCode,
-    ).toBe(400);
-    expect(
-      (
-        await service.app.inject({
-          method: 'POST',
-          url: '/api/projects',
-          headers,
-          payload: { title: 'X', id: 'chosen-id' },
-        })
-      ).statusCode,
-    ).toBe(400);
-    expect((await service.app.inject({ url: '/api/projects/bad%2Fid', headers })).statusCode).toBe(400);
-    expect((await service.app.inject({ url: '/api/projects/missing', headers })).statusCode).toBe(404);
-    expect(
-      (
-        await service.app.inject({
-          method: 'POST',
-          url: '/api/projects/missing/rename',
-          headers,
-          payload: { title: 'X', expectedRevision: -1 },
-        })
-      ).statusCode,
     ).toBe(400);
     const old = JSON.stringify({ ...createProject('old', 'Old project'), schemaVersion: 1 });
     await atomicWrite(path.join(directory, 'projects', 'old.json'), old);
-    expect((await service.app.inject({ url: '/api/projects', headers })).json().projects[0].compatible).toBe(false);
-    const load = await service.app.inject({ url: '/api/projects/old', headers });
+    expect((await service.app.inject(op('project_summaries', {}))).json().projects[0].compatible).toBe(false);
+    const load = await service.app.inject(op('load_project', { projectId: 'old' }));
     expect(load.statusCode).toBe(422);
     expect(load.json().error).toContain(`requires ${SUPPORTED_VERSIONS}`);
-    expect(
-      (
-        await service.app.inject({
-          method: 'PUT',
-          url: '/api/projects/old',
-          headers,
-          payload: { document: createProject('old', 'Overwrite'), expectedRevision: 0 },
-        })
-      ).statusCode,
-    ).toBe(422);
+    const overwrite = await service.app.inject(
+      op('save_project', { document: createProject('old', 'Overwrite'), expectedRevision: 0 }),
+    );
+    expect(overwrite.statusCode).toBe(422);
     expect(await readFile(path.join(directory, 'projects', 'old.json'), 'utf8')).toBe(old);
-    const good = createProject('preview-lab', 'Valid');
-    expect(
-      (
-        await service.app.inject({
-          method: 'PUT',
-          url: '/api/projects/different',
-          headers,
-          payload: { document: good, expectedRevision: 0 },
-        })
-      ).statusCode,
-    ).toBe(400);
   });
 
   it('exposes an unsupported-version input as unavailable and refuses load, rename or current-schema overwrite', async () => {
@@ -906,7 +802,7 @@ describe('multiple-project HTTP API', () => {
     await atomicWrite(filename, bytes);
     expect(projectSchema.safeParse(unsupported).success).toBe(false);
     const service = await serviceAt(directory);
-    const listed = await service.app.inject({ url: '/api/projects', headers });
+    const listed = await service.app.inject(op('project_summaries', {}));
     expect(listed.statusCode).toBe(200);
     expect(listed.json().projects).toEqual([
       expect.objectContaining({
@@ -918,30 +814,18 @@ describe('multiple-project HTTP API', () => {
         duration: 0,
       }),
     ]);
-    const loaded = await service.app.inject({ url: '/api/projects/legacy-v3', headers });
+    const loaded = await service.app.inject(op('load_project', { projectId: 'legacy-v3' }));
     expect(loaded.statusCode).toBe(422);
     expect(loaded.json().error).toContain('schema version 3');
     expect(loaded.json().error).toContain(`requires ${SUPPORTED_VERSIONS}`);
-    expect(
-      (
-        await service.app.inject({
-          method: 'POST',
-          url: '/api/projects/legacy-v3/rename',
-          headers,
-          payload: { title: 'Overwrite', expectedRevision: 0 },
-        })
-      ).statusCode,
-    ).toBe(422);
-    expect(
-      (
-        await service.app.inject({
-          method: 'PUT',
-          url: '/api/projects/legacy-v3',
-          headers,
-          payload: { document: createProject('legacy-v3', 'Overwrite'), expectedRevision: 0 },
-        })
-      ).statusCode,
-    ).toBe(422);
+    const renamed = await service.app.inject(
+      op('rename_project', { projectId: 'legacy-v3', title: 'Overwrite', expectedRevision: 0 }),
+    );
+    expect(renamed.statusCode).toBe(422);
+    const overwritten = await service.app.inject(
+      op('save_project', { document: createProject('legacy-v3', 'Overwrite'), expectedRevision: 0 }),
+    );
+    expect(overwritten.statusCode).toBe(422);
     expect(await readFile(filename, 'utf8')).toBe(bytes);
     expect(service.jobs.list()).toEqual([]);
   });
@@ -1029,25 +913,17 @@ describe('multiple-project HTTP API', () => {
         }),
       ],
     });
-    const saved = await service.app.inject({
-      method: 'PUT',
-      url: '/api/projects/preview-lab',
-      headers,
-      payload: { document, expectedRevision: 0 },
-    });
+    const saved = await service.app.inject(op('save_project', { document, expectedRevision: 0 }));
     expect(saved.statusCode).toBe(200);
     const current = projectSchema.parse(saved.json().document);
     expect(current.music).toEqual(document.music);
     const confirmedPath = path.join(dataDir, 'projects', 'preview-lab.json');
     const confirmedBytes = await readFile(confirmedPath);
     // A project file opens as a new copy: it never replaces the project it was saved from.
-    const imported = await service.app.inject({
-      method: 'POST',
-      url: '/api/projects/import',
-      headers,
-      payload: { document: JSON.parse(confirmedBytes.toString('utf8')) as unknown },
-    });
-    expect(imported.statusCode).toBe(201);
+    const imported = await service.app.inject(
+      op('import_project', { document: JSON.parse(confirmedBytes.toString('utf8')) as unknown }),
+    );
+    expect(imported.statusCode).toBe(200);
     const copy = projectSchema.parse(imported.json().document);
     expect(copy.id).not.toBe(current.id);
     expect({ ...copy, id: current.id, revision: current.revision }).toEqual(current);
@@ -1059,12 +935,7 @@ describe('multiple-project HTTP API', () => {
       [{ ...current, schemaVersion: EARLIER_SCHEMA_VERSIONS.at(-1) }, 'cannot be upgraded'],
       [{ ...current, title: '' }, 'title'],
     ] as const) {
-      const rejected = await service.app.inject({
-        method: 'POST',
-        url: '/api/projects/import',
-        headers,
-        payload: { document },
-      });
+      const rejected = await service.app.inject(op('import_project', { document }));
       expect(rejected.statusCode).toBe(422);
       expect(rejected.json().error).toContain(error);
     }
@@ -1075,12 +946,12 @@ describe('multiple-project HTTP API', () => {
       { ...uniformKeyframe(0, { ...NEUTRAL_SPATIAL_POSE }, 'linear'), reset: false },
       { ...uniformKeyframe(5000, { ...NEUTRAL_SPATIAL_POSE, scale: 2 }, 'hold'), reset: false },
     ];
-    const acceptedSpatial = await service.app.inject({
-      method: 'PUT',
-      url: '/api/projects/spatial-bounds',
-      headers,
-      payload: { document: { ...transformAfterDuration, id: 'spatial-bounds', revision: 0 }, expectedRevision: 0 },
-    });
+    const acceptedSpatial = await service.app.inject(
+      op('save_project', {
+        document: { ...transformAfterDuration, id: 'spatial-bounds', revision: 0 },
+        expectedRevision: 0,
+      }),
+    );
     // Track Transform keyframes use project frames: none is bounded by a recording.
     expect(acceptedSpatial.statusCode).toBe(200);
     expect(projectSchema.parse(acceptedSpatial.json().document).layers[0]!.transform).toEqual(
@@ -1092,51 +963,20 @@ describe('multiple-project HTTP API', () => {
     const second = current.music[1]!;
     const secondClip = (changes: Partial<MusicClip>) => ({ ...second, clips: [{ ...second.clips[0]!, ...changes }] });
     const musicTooLong = { ...current, music: [current.music[0]!, secondClip({ sourceOut: 60 })] };
+    const missingMusic = { ...current, music: [current.music[0]!, secondClip({ mediaId: 'missing-audio' })] };
     expect(
-      (
-        await service.app.inject({
-          method: 'PUT',
-          url: '/api/projects/preview-lab',
-          headers,
-          payload: { document: videoTooLong, expectedRevision: 1 },
-        })
-      ).statusCode,
+      (await service.app.inject(op('save_project', { document: videoTooLong, expectedRevision: 1 }))).statusCode,
     ).toBe(422);
     expect(
-      (
-        await service.app.inject({
-          method: 'PUT',
-          url: '/api/projects/preview-lab',
-          headers,
-          payload: { document: musicTooLong, expectedRevision: 1 },
-        })
-      ).statusCode,
+      (await service.app.inject(op('save_project', { document: musicTooLong, expectedRevision: 1 }))).statusCode,
     ).toBe(422);
     expect(
-      (
-        await service.app.inject({
-          method: 'PUT',
-          url: '/api/projects/preview-lab',
-          headers,
-          payload: {
-            document: { ...current, music: [current.music[0]!, secondClip({ mediaId: 'missing-audio' })] },
-            expectedRevision: 1,
-          },
-        })
-      ).statusCode,
+      (await service.app.inject(op('save_project', { document: missingMusic, expectedRevision: 1 }))).statusCode,
     ).toBe(404);
     expect(await readFile(confirmedPath)).toEqual(confirmedBytes);
     await writeFile(secondMusicPath, 'changed disposable second identity');
-    expect(
-      (
-        await service.app.inject({
-          method: 'PUT',
-          url: '/api/projects/preview-lab',
-          headers,
-          payload: { document: current, expectedRevision: 1 },
-        })
-      ).statusCode,
-    ).toBe(409);
+    const changedSource = await service.app.inject(op('save_project', { document: current, expectedRevision: 1 }));
+    expect(changedSource.statusCode).toBe(409);
     expect((await service.projects.load('preview-lab')).revision).toBe(1);
     expect(service.library.list()).toEqual([video]);
     expect(service.audio.get(music.id).metadata).toEqual(music.metadata);
@@ -1196,56 +1036,24 @@ describe('audio registry and HTTP registration boundary', () => {
     };
     const register = vi.spyOn(service.audio, 'register').mockResolvedValue({ asset, job });
     const prepare = vi.spyOn(service.audio, 'prepare').mockResolvedValue(job);
-    expect((await service.app.inject({ url: '/api/audio', headers })).json().assets).toEqual([asset]);
-    const registered = await service.app.inject({
-      method: 'POST',
-      url: '/api/audio/register',
-      headers,
-      payload: { path: asset.sourcePath },
-    });
-    expect(registered.statusCode).toBe(202);
+    expect((await service.app.inject(op('list_music', {}))).json().assets).toEqual([asset]);
+    const registered = await service.app.inject(op('register_music_path', { path: asset.sourcePath }));
+    expect(registered.statusCode).toBe(200);
     expect(registered.json()).toEqual({ asset, job });
     expect(register).toHaveBeenCalledWith(asset.sourcePath);
-    expect(
-      (await service.app.inject({ method: 'POST', url: '/api/audio/music-unit/prepare', headers, payload: {} })).json(),
-    ).toEqual({ job });
+    expect((await service.app.inject(op('prepare_music', { mediaId: 'music-unit' }))).json()).toEqual({ job });
     expect(prepare).toHaveBeenCalledWith(asset.id);
+    expect((await service.app.inject(op('register_music_path', { path: 42 }))).statusCode).toBe(400);
+    expect((await service.app.inject(op('prepare_music', { mediaId: 'music-unit', implicit: true }))).statusCode).toBe(
+      400,
+    );
+    const crossSite = { ...headers, 'sec-fetch-site': 'cross-site' };
+    expect((await service.app.inject(op('prepare_music', { mediaId: 'music-unit' }, crossSite))).statusCode).toBe(403);
     expect(
-      (await service.app.inject({ method: 'POST', url: '/api/audio/register', headers, payload: { path: 42 } }))
+      (await service.app.inject(op('register_music_path', { path: asset.sourcePath }, { host: headers.host })))
         .statusCode,
-    ).toBe(400);
-    expect(
-      (
-        await service.app.inject({
-          method: 'POST',
-          url: '/api/audio/music-unit/prepare',
-          headers,
-          payload: { implicit: true },
-        })
-      ).statusCode,
-    ).toBe(400);
-    expect(
-      (
-        await service.app.inject({
-          method: 'POST',
-          url: '/api/audio/music-unit/prepare',
-          headers: { ...headers, 'sec-fetch-site': 'cross-site' },
-          payload: {},
-        })
-      ).statusCode,
-    ).toBe(403);
-    expect(
-      (
-        await service.app.inject({
-          method: 'POST',
-          url: '/api/audio/register',
-          headers: { host: headers.host },
-          payload: { path: asset.sourcePath },
-        })
-      ).statusCode,
     ).toBe(403);
     expect((await service.app.inject({ url: '/api/audio/music-unit/playback', headers })).statusCode).toBe(409);
-    expect((await service.app.inject({ url: '/api/audio/music-unit/waveform', headers })).statusCode).toBe(409);
     expect((await service.app.inject({ url: '/api/audio/unknown/playback', headers })).statusCode).toBe(404);
     expect((await service.app.inject({ url: '/api/file?path=/etc/passwd', headers })).statusCode).toBe(404);
   });

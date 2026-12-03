@@ -224,11 +224,11 @@ are not part of the current editor.
 The no-copy browsing/registration API is documented in
 [deployment and source access](docs/DEPLOYMENT.md#no-copy-source-access-today).
 It lists metadata and accepts selected original paths, never video upload bodies.
-`GET /api/media` and `GET /api/audio` also list `missing` originals, and
-`POST /api/media/:id/relink` / `POST /api/audio/:id/relink` (`{ path }`, 202 `{ job }`)
-queue a verified relink; `POST /api/relink-folder` (`{ directory }`) relinks every
-missing recording found in a folder. Newer capabilities are operations at
-`POST /api/ops/<name>`, listed in the
+`list_recordings` and `list_music` also list `missing` originals, and
+`relink_recording` / `relink_music` (`{ mediaId, path }`, returning `{ job }`)
+queue a verified relink; `relink_folder` (`{ directory }`) relinks every
+missing recording found in a folder. The service's JSON API consists of operations,
+each `POST /api/ops/<name>` with its input as the JSON body, listed in the
 [operation catalog](docs/design/ASSISTANT_MCP.md#operation-catalog).
 
 ## License

@@ -2,13 +2,28 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import type { AudioAsset } from '../../src/shared/audio.js';
 import type { ExportPreflight } from '../../src/shared/export-space.js';
+import type { ExportProfile } from '../../src/shared/export.js';
 import { createAdjustment, layerKeyAsGradeKey } from '../../src/shared/grade.js';
 import { EMPTY_KEY_VALUES, layerKeyframe, uniformKeyframe } from '../../src/shared/keyframes.js';
 import type { MediaJob } from '../../src/shared/media.js';
-import { createClip, createProject, PROJECT_SCHEMA_VERSION } from '../../src/shared/model.js';
+import { createClip, createProject, PROJECT_SCHEMA_VERSION, type ProjectDocument } from '../../src/shared/model.js';
 import { SPATIAL_CHANNELS, type SpatialChannel } from '../../src/shared/spatial.js';
-import { api, ApiError, request, type ServiceHealth } from '../../src/web/api.js';
+import { ApiError, api as service, IMPORT_TIMEOUT_MS, request, type ServiceHealth } from '../../src/web/api.js';
+import { callOperation } from '../../src/web/operations.js';
 import { unsupportedProject } from './project-fixtures.js';
+
+/** The editor's calls these tests exercise, with the options its call sites pass. */
+const api = {
+  health: service.health,
+  load: (projectId: string) => callOperation('load_project', { projectId }),
+  save: (document: ProjectDocument, expectedRevision: number) =>
+    callOperation('save_project', { document, expectedRevision }),
+  exportPreflight: (document: ProjectDocument, profile: ExportProfile) =>
+    callOperation('export_preflight', { document, profile }),
+  importFolder: (directory: string) =>
+    callOperation('import_recording_folder', { directory }, { timeoutMs: IMPORT_TIMEOUT_MS }),
+  importAudio: (path: string) => callOperation('register_music_path', { path }, { timeoutMs: IMPORT_TIMEOUT_MS }),
+};
 
 const schema = z.object({ value: z.string() }).strict();
 const health: ServiceHealth = {
@@ -84,7 +99,7 @@ afterEach(() => {
 });
 
 describe('registered API methods', () => {
-  it('browses a service-side path using encoded query parameters and no request body', async () => {
+  it('browses a service-side path as operation input', async () => {
     const directory = '/approved/Camera footage & rushes';
     const listing = {
       rootId: 'root-0',
@@ -96,12 +111,10 @@ describe('registered API methods', () => {
       warnings: [],
     };
     fetchMock.mockResolvedValueOnce(jsonResponse(listing));
-    expect(await api.browseFootage('root-0', directory)).toEqual(listing);
+    expect(await callOperation('browse_footage', { rootId: 'root-0', directory })).toEqual(listing);
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(fetchMock.mock.calls[0]![0]).toBe(
-      '/api/footage?rootId=root-0&directory=%2Fapproved%2FCamera+footage+%26+rushes',
-    );
-    expect(fetchMock.mock.calls[0]![1]?.body).toBeUndefined();
+    expect(fetchMock.mock.calls[0]![0]).toBe('/api/ops/browse_footage');
+    expect(fetchMock.mock.calls[0]![1]?.body).toBe(JSON.stringify({ rootId: 'root-0', directory }));
   });
 
   const cases = [
@@ -117,28 +130,28 @@ describe('registered API methods', () => {
     },
     {
       name: 'library',
-      call: () => api.library(),
-      url: '/api/media',
-      method: 'GET',
-      body: undefined,
+      call: () => callOperation('list_recordings', {}),
+      url: '/api/ops/list_recordings',
+      method: 'POST',
+      body: {},
       response: { assets: [], missing: [] },
       expected: { assets: [], missing: [] },
       status: 200,
     },
     {
       name: 'jobs',
-      call: () => api.jobs(),
-      url: '/api/jobs',
-      method: 'GET',
-      body: undefined,
+      call: () => callOperation('list_jobs', {}),
+      url: '/api/ops/list_jobs',
+      method: 'POST',
+      body: {},
       response: { jobs: [job] },
       expected: { jobs: [job] },
       status: 200,
     },
     {
       name: 'importFolder',
-      call: () => api.importFolder('/fixtures'),
-      url: '/api/media/import',
+      call: () => callOperation('import_recording_folder', { directory: '/fixtures' }),
+      url: '/api/ops/import_recording_folder',
       method: 'POST',
       body: { directory: '/fixtures' },
       response: { assets: [], errors: [], ignored: 0, added: 0, existing: 0, jobs: [job], queueErrors: [] },
@@ -147,8 +160,8 @@ describe('registered API methods', () => {
     },
     {
       name: 'registerPaths',
-      call: () => api.registerPaths(['/fixtures/movie.mp4']),
-      url: '/api/media/register-paths',
+      call: () => callOperation('register_recordings', { paths: ['/fixtures/movie.mp4'] }),
+      url: '/api/ops/register_recordings',
       method: 'POST',
       body: { paths: ['/fixtures/movie.mp4'] },
       response: { assets: [], errors: [], ignored: 0, added: 0, existing: 1, jobs: [], queueErrors: [] },
@@ -157,20 +170,20 @@ describe('registered API methods', () => {
     },
     {
       name: 'footageRoots',
-      call: () => api.footageRoots(),
-      url: '/api/footage/roots',
-      method: 'GET',
-      body: undefined,
+      call: () => callOperation('browse_roots', {}),
+      url: '/api/ops/browse_roots',
+      method: 'POST',
+      body: {},
       response: { roots: [] },
       expected: { roots: [] },
       status: 200,
     },
     {
       name: 'browseFootage',
-      call: () => api.browseFootage('root-0'),
-      url: '/api/footage?rootId=root-0',
-      method: 'GET',
-      body: undefined,
+      call: () => callOperation('browse_footage', { rootId: 'root-0' }),
+      url: '/api/ops/browse_footage',
+      method: 'POST',
+      body: { rootId: 'root-0' },
       response: {
         rootId: 'root-0',
         directory: '/fixtures',
@@ -193,48 +206,48 @@ describe('registered API methods', () => {
     },
     {
       name: 'prepare',
-      call: () => api.prepare('video-1'),
-      url: '/api/media/video-1/prepare',
+      call: () => callOperation('prepare_recording', { mediaId: 'video-1' }),
+      url: '/api/ops/prepare_recording',
       method: 'POST',
-      body: {},
+      body: { mediaId: 'video-1' },
       response: { job },
       expected: { job },
       status: 200,
     },
     {
       name: 'relinkMedia',
-      call: () => api.relinkMedia('video-1', '/media/drive/clip.mp4'),
-      url: '/api/media/video-1/relink',
+      call: () => callOperation('relink_recording', { mediaId: 'video-1', path: '/media/drive/clip.mp4' }),
+      url: '/api/ops/relink_recording',
       method: 'POST',
-      body: { path: '/media/drive/clip.mp4' },
+      body: { mediaId: 'video-1', path: '/media/drive/clip.mp4' },
       response: { job: { ...job, kind: 'relink' } },
       expected: { job: { ...job, kind: 'relink' } },
       status: 202,
     },
     {
       name: 'cancel',
-      call: () => api.cancel(job.id),
-      url: '/api/jobs/job-1/cancel',
+      call: () => callOperation('cancel_job', { jobId: job.id }),
+      url: '/api/ops/cancel_job',
       method: 'POST',
-      body: {},
+      body: { jobId: job.id },
       response: { job },
       expected: { job },
       status: 200,
     },
     {
       name: 'projects',
-      call: () => api.projects(),
-      url: '/api/projects',
-      method: 'GET',
-      body: undefined,
+      call: () => callOperation('project_summaries', {}),
+      url: '/api/ops/project_summaries',
+      method: 'POST',
+      body: {},
       response: { projects: [] },
       expected: { projects: [] },
       status: 200,
     },
     {
       name: 'createProject',
-      call: () => api.createProject('Flight'),
-      url: '/api/projects',
+      call: () => callOperation('create_project', { title: 'Flight' }),
+      url: '/api/ops/create_project',
       method: 'POST',
       body: { title: 'Flight' },
       response: { document: saved },
@@ -243,58 +256,58 @@ describe('registered API methods', () => {
     },
     {
       name: 'deleteProject',
-      call: () => api.deleteProject('flight', 1),
-      url: '/api/projects/flight',
-      method: 'DELETE',
-      body: { expectedRevision: 1 },
+      call: () => callOperation('delete_project', { projectId: 'flight', expectedRevision: 1 }),
+      url: '/api/ops/delete_project',
+      method: 'POST',
+      body: { projectId: 'flight', expectedRevision: 1 },
       response: { deleted: true },
       expected: { deleted: true },
       status: 200,
     },
     {
       name: 'deleteUnavailableProject',
-      call: () => api.deleteProject('old', null),
-      url: '/api/projects/old',
-      method: 'DELETE',
-      body: { expectedRevision: null },
+      call: () => callOperation('delete_project', { projectId: 'old', expectedRevision: null }),
+      url: '/api/ops/delete_project',
+      method: 'POST',
+      body: { projectId: 'old', expectedRevision: null },
       response: { deleted: true },
       expected: { deleted: true },
       status: 200,
     },
     {
       name: 'load',
-      call: () => api.load(project.id),
-      url: '/api/projects/flight',
-      method: 'GET',
-      body: undefined,
+      call: () => callOperation('load_project', { projectId: project.id }),
+      url: '/api/ops/load_project',
+      method: 'POST',
+      body: { projectId: project.id },
       response: { document: project },
       expected: { document: project },
       status: 200,
     },
     {
       name: 'save',
-      call: () => api.save(project, 0),
-      url: '/api/projects/flight',
-      method: 'PUT',
+      call: () => callOperation('save_project', { document: project, expectedRevision: 0 }),
+      url: '/api/ops/save_project',
+      method: 'POST',
       body: { document: project, expectedRevision: 0 },
       response: { document: saved },
-      expected: saved,
+      expected: { document: saved },
       status: 200,
     },
     {
       name: 'audio',
-      call: () => api.audio(),
-      url: '/api/audio',
-      method: 'GET',
-      body: undefined,
+      call: () => callOperation('list_music', {}),
+      url: '/api/ops/list_music',
+      method: 'POST',
+      body: {},
       response: { assets: [audio], missing: [audio.id] },
       expected: { assets: [audio], missing: [audio.id] },
       status: 200,
     },
     {
       name: 'importAudio',
-      call: () => api.importAudio(audio.sourcePath),
-      url: '/api/audio/register',
+      call: () => callOperation('register_music_path', { path: audio.sourcePath }),
+      url: '/api/ops/register_music_path',
       method: 'POST',
       body: { path: audio.sourcePath },
       response: { asset: audio, job: { ...job, kind: 'audio' } },
@@ -303,28 +316,28 @@ describe('registered API methods', () => {
     },
     {
       name: 'prepareAudio',
-      call: () => api.prepareAudio(audio.id),
-      url: '/api/audio/music-1/prepare',
+      call: () => callOperation('prepare_music', { mediaId: audio.id }),
+      url: '/api/ops/prepare_music',
       method: 'POST',
-      body: {},
+      body: { mediaId: audio.id },
       response: { job: { ...job, kind: 'audio' } },
       expected: { job: { ...job, kind: 'audio' } },
       status: 202,
     },
     {
       name: 'relinkAudio',
-      call: () => api.relinkAudio(audio.id, '/media/drive/song.wav'),
-      url: '/api/audio/music-1/relink',
+      call: () => callOperation('relink_music', { mediaId: audio.id, path: '/media/drive/song.wav' }),
+      url: '/api/ops/relink_music',
       method: 'POST',
-      body: { path: '/media/drive/song.wav' },
+      body: { mediaId: audio.id, path: '/media/drive/song.wav' },
       response: { job: { ...job, kind: 'relink' } },
       expected: { job: { ...job, kind: 'relink' } },
       status: 202,
     },
     {
       name: 'exportPreflight',
-      call: () => api.exportPreflight(project, 'draft720'),
-      url: '/api/exports/preflight',
+      call: () => callOperation('export_preflight', { document: project, profile: 'draft720' }),
+      url: '/api/ops/export_preflight',
       method: 'POST',
       body: { document: project, profile: 'draft720' },
       response: { space },
@@ -333,8 +346,8 @@ describe('registered API methods', () => {
     },
     {
       name: 'export',
-      call: () => api.export(project, 'draft720', 'Holiday cut'),
-      url: '/api/exports',
+      call: () => callOperation('start_export', { document: project, profile: 'draft720', outputName: 'Holiday cut' }),
+      url: '/api/ops/start_export',
       method: 'POST',
       body: { document: project, profile: 'draft720', outputName: 'Holiday cut' },
       response: { job: { ...job, kind: 'export' } },
@@ -343,8 +356,8 @@ describe('registered API methods', () => {
     },
     {
       name: 'reference',
-      call: () => api.reference(project),
-      url: '/api/reference',
+      call: () => callOperation('start_reference', { document: project }),
+      url: '/api/ops/start_reference',
       method: 'POST',
       body: { document: project },
       response: { job: { ...job, kind: 'reference' } },

@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import type { MediaAsset } from '../../src/shared/media.js';
 import { createClip, createLayer, createProject, projectSchema, type ProjectDocument } from '../../src/shared/model.js';
 import { calculateLayout } from '../../src/shared/timeline.js';
+import { serviceOperation } from './editor-helpers.js';
 
 let saved: ProjectDocument;
 let initial: ProjectDocument;
@@ -25,10 +26,10 @@ function project(assets: readonly MediaAsset[]): ProjectDocument {
 }
 
 test.beforeEach(async ({ page, request }) => {
-  const assets = ((await (await request.get('/api/media')).json()) as { assets: MediaAsset[] }).assets;
+  const assets = (await serviceOperation(request, 'list_recordings', {})).assets;
   saved = project(assets);
   initial = saved;
-  await page.route('**/api/projects', (route) =>
+  await page.route('**/api/ops/project_summaries', (route) =>
     route.fulfill({
       json: {
         projects: [
@@ -46,11 +47,8 @@ test.beforeEach(async ({ page, request }) => {
       },
     }),
   );
-  await page.route('**/api/projects/clip-group', async (route) => {
-    if (route.request().method() === 'GET') {
-      await route.fulfill({ json: { document: saved } });
-      return;
-    }
+  await page.route('**/api/ops/load_project', (route) => route.fulfill({ json: { document: saved } }));
+  await page.route('**/api/ops/save_project', async (route) => {
     const body = route.request().postDataJSON() as { document: unknown };
     saved = projectSchema.parse({ ...projectSchema.parse(body.document), revision: saved.revision + 1 });
     await route.fulfill({ json: { document: saved } });

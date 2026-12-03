@@ -1,11 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
 import path from 'node:path';
 import type { AudioAsset } from '../../src/shared/audio.js';
-import type { MediaAsset } from '../../src/shared/media.js';
 import { createClip, createProject, projectSchema, type ProjectDocument } from '../../src/shared/model.js';
 import { MUSIC_ANALYSIS_VERSION, type MusicAnalysis } from '../../src/shared/music-analysis.js';
 import { MUSIC_SAMPLES_PER_FRAME } from '../../src/shared/music-format.js';
 import { calculateLayout } from '../../src/shared/timeline.js';
+import { isRead, operationPath, serviceOperation } from './editor-helpers.js';
 import { memoryProjects, type MemoryProjects } from './memory-projects.js';
 
 test.use({ launchOptions: { args: ['--autoplay-policy=no-user-gesture-required'] } });
@@ -20,8 +20,8 @@ test.beforeEach(async ({ page, request }) => {
   unexpected = [];
   missing = [];
   analysis = null;
-  const videos = ((await (await request.get('/api/media')).json()) as { assets: MediaAsset[] }).assets;
-  const audio = ((await (await request.get('/api/audio')).json()) as { assets: AudioAsset[] }).assets;
+  const videos = (await serviceOperation(request, 'list_recordings', {})).assets;
+  const audio = (await serviceOperation(request, 'list_music', {})).assets;
   const video = videos.find((asset) => asset.name === 'pattern-a.mp4' && asset.status === 'ready');
   const preparedSong = audio.find((asset) => asset.name === 'test-music.wav' && asset.status === 'ready');
   if (
@@ -39,25 +39,29 @@ test.beforeEach(async ({ page, request }) => {
       workerConcurrency: 1,
       toolchain: null,
     }),
-    '/api/media': () => ({ assets: [video], missing: [] }),
-    '/api/audio': () => ({ assets: [song], missing }),
-    '/api/jobs': () => ({ jobs: [] }),
-    '/api/footage/roots': () => ({ roots: [] }),
+    [operationPath('list_recordings')]: () => ({ assets: [video], missing: [] }),
+    [operationPath('list_music')]: () => ({ assets: [song], missing }),
+    [operationPath('list_jobs')]: () => ({ jobs: [] }),
+    [operationPath('browse_roots')]: () => ({ roots: [] }),
   };
   await page.route('**/api/**', async (route) => {
     const pathname = new URL(route.request().url()).pathname;
     const method = route.request().method();
-    if (method === 'GET' && reads[pathname]) {
+    if (isRead(route.request()) && reads[pathname]) {
       await route.fulfill({ json: reads[pathname]() });
       return;
     }
-    if (method === 'GET' && pathname === `/api/audio/${song.id}/analysis` && analysis) {
+    const statusOf = (operation: 'motion_analysis_status' | 'music_analysis_status', mediaId: string): boolean =>
+      pathname === operationPath(operation) &&
+      (route.request().postDataJSON() as { mediaId?: unknown }).mediaId === mediaId;
+    if (statusOf('music_analysis_status', song.id) && analysis) {
       await route.fulfill({ json: { analysis, job: null } });
       return;
     }
     if (
       (method === 'GET' && pathname.startsWith(`/api/media/${video.id}/`)) ||
-      (method === 'GET' && pathname === `/api/audio/${song.id}/analysis`) ||
+      statusOf('motion_analysis_status', video.id) ||
+      statusOf('music_analysis_status', song.id) ||
       (method === 'POST' && pathname === '/api/ops/music_waveform') ||
       ((method === 'GET' || method === 'HEAD') && pathname === `/api/audio/${song.id}/playback`)
     ) {

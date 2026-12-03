@@ -3,8 +3,9 @@ import { briefSchema } from '../../src/shared/assistant-session.js';
 import { DEFAULT_AUTO_EDIT_CHOICES } from '../../src/shared/auto-edit/options.js';
 import type { AutoEditReport } from '../../src/shared/auto-edit/report.js';
 import type { AutoEditResult } from '../../src/shared/auto-edit/result.js';
-import { mediaAssetSchema, type MediaAsset, type MediaJob } from '../../src/shared/media.js';
+import type { MediaAsset, MediaJob } from '../../src/shared/media.js';
 import { createClip, createLayer, createProject, projectSchema, type ProjectDocument } from '../../src/shared/model.js';
+import { isRead, operationPath, serviceOperation } from './editor-helpers.js';
 import { memoryProjects, type MemoryProjects } from './memory-projects.js';
 
 const PROJECT_ID = 'browser-auto-edit';
@@ -21,11 +22,9 @@ test.beforeEach(async ({ page, request }) => {
   jobs = [];
   started = [];
   results.clear();
-  const response = await request.get('/api/media');
-  expect(response.ok()).toBe(true);
-  const library = (await response.json()) as { assets: unknown[] };
+  const library = await serviceOperation(request, 'list_recordings', {});
   assets = ['pattern-a.mp4', 'pattern-b.mp4'].map((name) => {
-    const asset = library.assets.map((item) => mediaAssetSchema.parse(item)).find((item) => item.name === name);
+    const asset = library.assets.find((item) => item.name === name);
     if (asset?.status !== 'ready') throw new Error(`Auto edit regressions require the ready fixture ${name}.`);
     return asset;
   });
@@ -37,14 +36,14 @@ test.beforeEach(async ({ page, request }) => {
       workerConcurrency: 1,
       toolchain: null,
     }),
-    '/api/media': () => ({ assets, missing: [] }),
-    '/api/audio': () => ({ assets: [], missing: [] }),
-    '/api/jobs': () => ({ jobs }),
+    [operationPath('list_recordings')]: () => ({ assets, missing: [] }),
+    [operationPath('list_music')]: () => ({ assets: [], missing: [] }),
+    [operationPath('list_jobs')]: () => ({ jobs }),
   };
   await page.route('**/api/**', async (route) => {
     const pathname = new URL(route.request().url()).pathname;
     const method = route.request().method();
-    if (method === 'GET' && reads[pathname] !== undefined) {
+    if (isRead(route.request()) && reads[pathname] !== undefined) {
       await route.fulfill({ json: reads[pathname]() });
       return;
     }

@@ -18,8 +18,11 @@ import {
   expandedInspectorPreferences,
   expandPanel,
   gradePoint,
+  isRead,
   openOptions,
   inspectorTab as openTab,
+  operationPath,
+  serviceOperation,
   settingTab,
   transformKeyframes,
   transformPoint,
@@ -42,9 +45,7 @@ function sliderName(label: string): string {
 
 test.beforeEach(async ({ page, request }) => {
   unexpectedApi = [];
-  const response = await request.get('/api/media');
-  expect(response.ok()).toBe(true);
-  const library = (await response.json()) as { assets: MediaAsset[] };
+  const library = await serviceOperation(request, 'list_recordings', {});
   assets = ['pattern-a.mp4', 'pattern-b.mp4'].map((name) => {
     const asset = library.assets.find(
       (item) => item.name === name && item.status === 'ready' && item.prepared !== null,
@@ -60,14 +61,14 @@ test.beforeEach(async ({ page, request }) => {
       workerConcurrency: 1,
       toolchain: null,
     },
-    '/api/media': { assets, missing: [] },
-    '/api/audio': { assets: [], missing: [] },
-    '/api/jobs': { jobs: [] },
+    [operationPath('list_recordings')]: { assets, missing: [] },
+    [operationPath('list_music')]: { assets: [], missing: [] },
+    [operationPath('list_jobs')]: { jobs: [] },
   };
   await page.route('**/api/**', async (route) => {
     const pathname = new URL(route.request().url()).pathname;
     const method = route.request().method();
-    if (method === 'GET' && payloads[pathname] !== undefined) {
+    if (isRead(route.request()) && payloads[pathname] !== undefined) {
       await route.fulfill({ json: payloads[pathname] });
       return;
     }
@@ -773,12 +774,13 @@ test('all fifteen setting buttons remain present and disabled throughout a nativ
 test('no opened project keeps Transform buttons and section navigation disabled, without Color diamonds, phantom chips or writes', async ({
   page,
 }) => {
-  await page.route(/\/api\/projects(?:\?.*)?$/, async (route) => {
-    if (route.request().method() === 'GET') {
+  await page.route(/\/api\/ops\/(project_summaries|create_project)$/, async (route) => {
+    const pathname = new URL(route.request().url()).pathname;
+    if (pathname === operationPath('project_summaries')) {
       await route.fulfill({ json: { projects: [] } });
       return;
     }
-    unexpectedApi.push(`${route.request().method()} /api/projects`);
+    unexpectedApi.push(`${route.request().method()} ${pathname}`);
     await route.abort('blockedbyclient');
   });
   await page.goto('/?project=missing');

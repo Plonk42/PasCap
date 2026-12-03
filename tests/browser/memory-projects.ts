@@ -179,91 +179,82 @@ export async function memoryProjects(page: Page, initial: ProjectDocument): Prom
       });
     },
   );
-  await page.route(/\/api\/projects(?:\?.*)?$/, async (route) => {
-    const method = route.request().method();
-    if (method === 'GET') {
-      await route.fulfill({
-        json: {
-          projects: [...documents.values()].map((document) => ({
-            id: document.id,
-            title: document.title,
-            revision: document.revision,
-            clipCount: document.clips.length,
-            duration: calculateLayout(document).duration,
-            updatedAt: '2026-10-03T10:00:00Z',
-            compatible: true,
-            error: null,
-          })),
-        },
-      });
-      return;
-    }
-    if (method === 'POST') {
-      const body = route.request().postDataJSON() as { title: string };
-      let id: string;
-      do {
-        id = `browser-project-${++serial}`;
-      } while (documents.has(id));
-      const document = { ...createProject(id, body.title), revision: 1 };
-      documents.set(id, document);
-      await route.fulfill({ status: 201, json: { document } });
-      return;
-    }
-    await route.abort('blockedbyclient');
-  });
-  await page.route(/\/api\/projects\/[^/?]+(?:\?.*)?$/, async (route) => {
-    const id = new URL(route.request().url()).pathname.slice('/api/projects/'.length);
-    const method = route.request().method();
-    if (id === 'import' && method === 'POST') {
-      const body = route.request().postDataJSON() as { document: unknown };
-      const parsed = projectSchema.safeParse(body.document);
-      if (!parsed.success) {
-        await route.fulfill({ status: 422, json: { error: 'This is not a PasCap project file this build can open.' } });
+  await page.route(
+    /\/api\/ops\/(project_summaries|create_project|load_project|save_project|delete_project|import_project)$/,
+    async (route) => {
+      const name = new URL(route.request().url()).pathname.slice('/api/ops/'.length);
+      const body = route.request().postDataJSON() as {
+        projectId?: string;
+        title?: string;
+        document?: unknown;
+        expectedRevision?: number | null;
+      };
+      if (name === 'project_summaries') {
+        await route.fulfill({
+          json: {
+            projects: [...documents.values()].map((document) => ({
+              id: document.id,
+              title: document.title,
+              revision: document.revision,
+              clipCount: document.clips.length,
+              duration: calculateLayout(document).duration,
+              updatedAt: '2026-10-03T10:00:00Z',
+              compatible: true,
+              error: null,
+            })),
+          },
+        });
         return;
       }
-      const copy = projectSchema.parse({ ...parsed.data, id: `browser-project-${++serial}`, revision: 1 });
-      documents.set(copy.id, copy);
-      await route.fulfill({ status: 201, json: { document: copy } });
-      return;
-    }
-    const saved = documents.get(id);
-    if (!saved) {
-      await route.fulfill({ status: 404, json: { error: 'Memory-only project not found.' } });
-      return;
-    }
-    if (method === 'GET') {
-      await route.fulfill({ json: { document: saved } });
-      return;
-    }
-    if (method === 'DELETE') {
-      const body = route.request().postDataJSON() as { expectedRevision: number | null };
+      if (name === 'create_project') {
+        let id: string;
+        do {
+          id = `browser-project-${++serial}`;
+        } while (documents.has(id));
+        const document = { ...createProject(id, body.title!), revision: 1 };
+        documents.set(id, document);
+        await route.fulfill({ json: { document } });
+        return;
+      }
+      if (name === 'import_project') {
+        const parsed = projectSchema.safeParse(body.document);
+        if (!parsed.success) {
+          await route.fulfill({
+            status: 422,
+            json: { error: 'This is not a PasCap project file this build can open.' },
+          });
+          return;
+        }
+        const copy = projectSchema.parse({ ...parsed.data, id: `browser-project-${++serial}`, revision: 1 });
+        documents.set(copy.id, copy);
+        await route.fulfill({ json: { document: copy } });
+        return;
+      }
+      const id = name === 'save_project' ? projectSchema.parse(body.document).id : body.projectId!;
+      const saved = documents.get(id);
+      if (!saved) {
+        await route.fulfill({ status: 404, json: { error: 'Memory-only project not found.' } });
+        return;
+      }
+      if (name === 'load_project') {
+        await route.fulfill({ json: { document: saved } });
+        return;
+      }
       if (body.expectedRevision !== saved.revision) {
         await route.fulfill({ status: 409, json: { error: 'The memory-only project revision changed.' } });
         return;
       }
-      documents.delete(id);
-      await route.fulfill({ json: { deleted: true } });
-      return;
-    }
-    if (method === 'PUT') {
-      const body = route.request().postDataJSON() as { document: unknown; expectedRevision: number };
-      if (body.expectedRevision !== saved.revision) {
-        await route.fulfill({ status: 409, json: { error: 'The memory-only project revision changed.' } });
+      if (name === 'delete_project') {
+        documents.delete(id);
+        await route.fulfill({ json: { deleted: true } });
         return;
       }
-      const parsed = projectSchema.parse(body.document);
-      if (parsed.id !== id) {
-        await route.fulfill({ status: 400, json: { error: 'Project identity changed.' } });
-        return;
-      }
-      const document = projectSchema.parse({ ...parsed, revision: saved.revision + 1 });
+      const document = projectSchema.parse({ ...projectSchema.parse(body.document), revision: saved.revision + 1 });
       documents.set(id, document);
       saves++;
       await route.fulfill({ json: { document } });
-      return;
-    }
-    await route.abort('blockedbyclient');
-  });
+    },
+  );
   return {
     snapshot: (id = initial.id) => {
       const document = documents.get(id);

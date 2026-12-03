@@ -1,7 +1,6 @@
 import { expect, test } from '@playwright/test';
-import type { AudioAsset } from '../../src/shared/audio.js';
-import type { MediaAsset } from '../../src/shared/media.js';
 import { createClip, createProject } from '../../src/shared/model.js';
+import { serviceOperation } from './editor-helpers.js';
 import { memoryProjects } from './memory-projects.js';
 import { installMusicEvidence, observeMusicPlayback, observeRealtimeHeadroom } from './music-evidence.js';
 import { singleClipLane } from '../music-lanes.js';
@@ -12,8 +11,8 @@ for (const startFrame of [0, 40])
     request,
     browser,
   }) => {
-    const videos = ((await (await request.get('/api/media')).json()) as { assets: MediaAsset[] }).assets;
-    const audio = ((await (await request.get('/api/audio')).json()) as { assets: AudioAsset[] }).assets;
+    const videos = (await serviceOperation(request, 'list_recordings', {})).assets;
+    const audio = (await serviceOperation(request, 'list_music', {})).assets;
     const video = videos.find((item) => item.name === 'pattern-a.mp4' && item.status === 'ready')!;
     const song = audio.find((item) => item.name === 'test-music.wav' && item.status === 'ready')!;
     expect(video).toBeDefined();
@@ -82,8 +81,8 @@ test('streamed PCM reaches the output with placement silence, real gain, selecte
   request,
   browser,
 }) => {
-  const videos = ((await (await request.get('/api/media')).json()) as { assets: MediaAsset[] }).assets;
-  const audio = ((await (await request.get('/api/audio')).json()) as { assets: AudioAsset[] }).assets;
+  const videos = (await serviceOperation(request, 'list_recordings', {})).assets;
+  const audio = (await serviceOperation(request, 'list_music', {})).assets;
   const video = videos.find((item) => item.name === 'pattern-a.mp4' && item.status === 'ready')!;
   const song = audio.find((item) => item.name === 'test-music.wav' && item.status === 'ready')!;
   const project = createProject('music-signal', 'Synthetic PCM signal');

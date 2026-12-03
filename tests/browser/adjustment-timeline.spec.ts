@@ -1,9 +1,8 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { applyCommand } from '../../src/shared/commands.js';
 import { createAdjustment } from '../../src/shared/grade.js';
-import type { MediaAsset } from '../../src/shared/media.js';
 import { createClip, createProject, type ProjectDocument } from '../../src/shared/model.js';
-import { expandedInspectorPreferences } from './editor-helpers.js';
+import { expandedInspectorPreferences, serviceOperation } from './editor-helpers.js';
 import { memoryProjects, type MemoryProjects } from './memory-projects.js';
 
 let memory: MemoryProjects;
@@ -43,7 +42,7 @@ async function press(page: Page, target: Locator, frames: number, alt = true): P
 }
 
 test.beforeEach(async ({ page, request }) => {
-  const assets = ((await (await request.get('/api/media')).json()) as { assets: MediaAsset[] }).assets;
+  const { assets } = await serviceOperation(request, 'list_recordings', {});
   const asset = assets.find((entry) => entry.name === 'pattern-a.mp4' && entry.status === 'ready');
   if (!asset) throw new Error('Prepared synthetic video required.');
   let document = createProject('adjustment-timeline', 'Adjustment timeline · memory only');

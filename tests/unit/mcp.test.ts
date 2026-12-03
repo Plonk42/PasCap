@@ -142,7 +142,7 @@ describe('MCP endpoint', () => {
 
       const created = await app.inject({
         method: 'POST',
-        url: '/api/projects',
+        url: '/api/ops/create_project',
         headers: { host, 'x-pascap-client': 'preview-lab' },
         payload: { title: 'Flight' },
       });

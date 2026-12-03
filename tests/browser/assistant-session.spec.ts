@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
-import { mediaAssetSchema, type MediaAsset } from '../../src/shared/media.js';
+import type { MediaAsset } from '../../src/shared/media.js';
 import { createClip, createProject, projectSchema, type ProjectDocument } from '../../src/shared/model.js';
+import { isRead, operationPath, serviceOperation } from './editor-helpers.js';
 import { memoryProjects, type MemoryProjects, type MemorySession } from './memory-projects.js';
 
 const PROJECT_ID = 'browser-assistant';
@@ -10,11 +11,9 @@ let unexpectedApi: string[];
 
 test.beforeEach(async ({ page, request }) => {
   unexpectedApi = [];
-  const response = await request.get('/api/media');
-  expect(response.ok()).toBe(true);
-  const library = (await response.json()) as { assets: unknown[] };
+  const library = await serviceOperation(request, 'list_recordings', {});
   assets = ['pattern-a.mp4', 'pattern-b.mp4'].map((name) => {
-    const asset = library.assets.map((item) => mediaAssetSchema.parse(item)).find((item) => item.name === name);
+    const asset = library.assets.find((item) => item.name === name);
     if (asset?.status !== 'ready') throw new Error(`Assistant session regressions require the ready fixture ${name}.`);
     return asset;
   });
@@ -26,14 +25,14 @@ test.beforeEach(async ({ page, request }) => {
       workerConcurrency: 1,
       toolchain: null,
     },
-    '/api/media': { assets, missing: [] },
-    '/api/audio': { assets: [], missing: [] },
-    '/api/jobs': { jobs: [] },
+    [operationPath('list_recordings')]: { assets, missing: [] },
+    [operationPath('list_music')]: { assets: [], missing: [] },
+    [operationPath('list_jobs')]: { jobs: [] },
   };
   await page.route('**/api/**', async (route) => {
     const pathname = new URL(route.request().url()).pathname;
     const method = route.request().method();
-    if (method === 'GET' && reads[pathname] !== undefined) {
+    if (isRead(route.request()) && reads[pathname] !== undefined) {
       await route.fulfill({ json: reads[pathname] });
       return;
     }
@@ -180,8 +179,9 @@ test('keeps unsaved editor changes when a session starts, for the user to downlo
   await ready(page);
   await expect(page.locator('.assistant-banner')).toHaveCount(0);
   // Saves are refused once the assistant holds the lease, as the service does.
-  await page.route(`**/api/projects/${PROJECT_ID}`, async (route) => {
-    if (route.request().method() !== 'PUT') return route.fallback();
+  await page.route('**/api/ops/save_project', async (route) => {
+    if ((route.request().postDataJSON() as { document: { id: string } }).document.id !== PROJECT_ID)
+      return route.fallback();
     await route.fulfill({
       status: 423,
       json: {
@@ -221,8 +221,8 @@ test('hands off with a brief after showing what the assistant can use, then open
     },
   };
   const analyzed: string[] = [];
-  await page.route('**/api/media/*/motion', async (route) => {
-    const id = new URL(route.request().url()).pathname.split('/')[3]!;
+  await page.route('**/api/ops/analyze_motion', async (route) => {
+    const id = (route.request().postDataJSON() as { mediaId: string }).mediaId;
     analyzed.push(id);
     memory.readiness = {
       ...memory.readiness,
