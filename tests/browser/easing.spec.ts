@@ -17,11 +17,10 @@ import {
   expandedInspectorPreferences,
   gradePoint,
   inspectorTab,
-  isRead,
-  operationPath,
   serviceOperation,
 } from './editor-helpers.js';
 import { memoryProjects } from './memory-projects.js';
+import { mockService } from './service-mock.js';
 
 async function current(page: Page): Promise<ProjectDocument> {
   return projectSchema.parse(await page.evaluate(() => window.pascapLab!.project()));
@@ -44,32 +43,7 @@ async function openMemoryProject(
   const clip = createClip('excerpt', asset.id, 0, 120);
   document.clips = [clip];
   configure(document, clip);
-  const unexpected: string[] = [];
-  const reads: Record<string, unknown> = {
-    '/api/health': {
-      name: 'PasCap',
-      milestone: 'editing-and-export',
-      frameRate: '30000/1001',
-      workerConcurrency: 1,
-      toolchain: null,
-    },
-    [operationPath('list_recordings')]: { assets: [asset], missing: [] },
-    [operationPath('list_music')]: { assets: [], missing: [] },
-    [operationPath('list_jobs')]: { jobs: [] },
-  };
-  await page.route('**/api/**', async (route) => {
-    const pathname = new URL(route.request().url()).pathname;
-    if (isRead(route.request()) && reads[pathname] !== undefined) {
-      await route.fulfill({ json: reads[pathname] });
-      return;
-    }
-    if (route.request().method() === 'GET' && pathname.startsWith(`/api/media/${asset.id}/`)) {
-      await route.continue();
-      return;
-    }
-    unexpected.push(`${route.request().method()} ${pathname}`);
-    await route.abort('blockedbyclient');
-  });
+  const unexpected = await mockService(page, { recordings: [asset] });
   const memory = await memoryProjects(page, document);
   await expandedInspectorPreferences(page);
   await page.addInitScript(() =>

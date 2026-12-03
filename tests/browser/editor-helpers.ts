@@ -33,9 +33,9 @@ export function isWrite(request: Request): boolean {
   return request.method() !== 'GET' && !readOperations.has(new URL(request.url()).pathname);
 }
 
-/** A POST that can change state, such as an import or a preparation. */
-export function isWritePost(request: Request): boolean {
-  return request.method() === 'POST' && isWrite(request);
+/** A write other than the editor's own project saves, such as an import or a preparation. */
+export function isServiceWrite(request: Request): boolean {
+  return isWrite(request) && new URL(request.url()).pathname !== operationPath('save_project');
 }
 
 /** A request that only reads: a GET, or the POST of a read operation. */

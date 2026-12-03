@@ -1,11 +1,11 @@
-import { expect, test, type Locator, type Page, type Request } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 import type { AudioAsset } from '../../src/shared/audio.js';
 import type { AudioDirectory, FootageDirectory, FootageRoot } from '../../src/shared/footage.js';
 import type { MediaAsset, MediaJob } from '../../src/shared/media.js';
 import { createProject } from '../../src/shared/model.js';
-import { isWritePost, operationPath, serviceOperation } from './editor-helpers.js';
+import { isServiceWrite, operationPath, serviceOperation } from './editor-helpers.js';
 import { memoryProjects, type MemoryProjects } from './memory-projects.js';
 
 let memory: MemoryProjects;
@@ -101,11 +101,6 @@ async function mockBrowsing(
   await page.route(/\/api\/footage\/preview\?/, (route) =>
     route.fulfill({ status: 404, json: { error: 'No preview in this mocked folder.' } }).catch(() => {}),
   );
-}
-
-/** A POST that changes the service's state; project saves are counted by memory.saves. */
-function isServiceWrite(request: Request): boolean {
-  return isWritePost(request) && new URL(request.url()).pathname !== operationPath('save_project');
 }
 
 function postCount(page: Page): () => number {

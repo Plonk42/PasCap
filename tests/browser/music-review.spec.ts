@@ -5,8 +5,9 @@ import { createClip, createProject, projectSchema, type ProjectDocument } from '
 import { MUSIC_ANALYSIS_VERSION, type MusicAnalysis } from '../../src/shared/music-analysis.js';
 import { MUSIC_SAMPLES_PER_FRAME } from '../../src/shared/music-format.js';
 import { calculateLayout } from '../../src/shared/timeline.js';
-import { isRead, operationPath, serviceOperation } from './editor-helpers.js';
+import { operationPath, serviceOperation } from './editor-helpers.js';
 import { memoryProjects, type MemoryProjects } from './memory-projects.js';
+import { mockService } from './service-mock.js';
 
 test.use({ launchOptions: { args: ['--autoplay-policy=no-user-gesture-required'] } });
 
@@ -17,7 +18,6 @@ let missing: string[];
 let analysis: MusicAnalysis | null;
 
 test.beforeEach(async ({ page, request }) => {
-  unexpected = [];
   missing = [];
   analysis = null;
   const videos = (await serviceOperation(request, 'list_recordings', {})).assets;
@@ -31,45 +31,22 @@ test.beforeEach(async ({ page, request }) => {
   )
     throw new Error('Music review checks require the prepared synthetic fixtures; no imports or preparation.');
   song = preparedSong;
-  const reads: Record<string, () => unknown> = {
-    '/api/health': () => ({
-      name: 'PasCap',
-      milestone: 'editing-and-export',
-      frameRate: '30000/1001',
-      workerConcurrency: 1,
-      toolchain: null,
-    }),
-    [operationPath('list_recordings')]: () => ({ assets: [video], missing: [] }),
-    [operationPath('list_music')]: () => ({ assets: [song], missing }),
-    [operationPath('list_jobs')]: () => ({ jobs: [] }),
-    [operationPath('browse_roots')]: () => ({ roots: [] }),
-  };
-  await page.route('**/api/**', async (route) => {
-    const pathname = new URL(route.request().url()).pathname;
-    const method = route.request().method();
-    if (isRead(route.request()) && reads[pathname]) {
-      await route.fulfill({ json: reads[pathname]() });
-      return;
-    }
-    const statusOf = (operation: 'motion_analysis_status' | 'music_analysis_status', mediaId: string): boolean =>
-      pathname === operationPath(operation) &&
-      (route.request().postDataJSON() as { mediaId?: unknown }).mediaId === mediaId;
-    if (statusOf('music_analysis_status', song.id) && analysis) {
-      await route.fulfill({ json: { analysis, job: null } });
-      return;
-    }
-    if (
-      (method === 'GET' && pathname.startsWith(`/api/media/${video.id}/`)) ||
-      statusOf('motion_analysis_status', video.id) ||
-      statusOf('music_analysis_status', song.id) ||
-      (method === 'POST' && pathname === '/api/ops/music_waveform') ||
-      ((method === 'GET' || method === 'HEAD') && pathname === `/api/audio/${song.id}/playback`)
-    ) {
-      await route.continue();
-      return;
-    }
-    unexpected.push(`${method} ${pathname}`);
-    await route.abort('blockedbyclient');
+  unexpected = await mockService(page, {
+    recordings: [video],
+    music: [song],
+    reads: { list_music: () => ({ assets: [song], missing }), browse_roots: { roots: [] } },
+    analyses: true,
+    handle: async (route, pathname) => {
+      if (
+        pathname === operationPath('music_analysis_status') &&
+        (route.request().postDataJSON() as { mediaId?: unknown }).mediaId === song.id &&
+        analysis
+      ) {
+        await route.fulfill({ json: { analysis, job: null } });
+        return true;
+      }
+      return false;
+    },
   });
   const document = createProject('music-review-memory', 'Music review · memory-only');
   document.media.videoIds = [video.id];

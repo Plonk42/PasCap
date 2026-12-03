@@ -20,14 +20,13 @@ import {
   expandedInspectorPreferences,
   gradePoint,
   inspectorTab,
-  isRead,
   openOptions,
-  operationPath,
   serviceOperation,
   settingTab,
   transformPoint,
 } from './editor-helpers.js';
 import { memoryProjects, type MemoryProjects } from './memory-projects.js';
+import { mockService } from './service-mock.js';
 
 let assets: MediaAsset[];
 let memory: MemoryProjects;
@@ -36,7 +35,6 @@ const sliderInstructions =
   'Drag to choose a value; release to apply once. Escape cancels the drag. Exact values apply on Enter or blur.';
 
 test.beforeEach(async ({ page, request }) => {
-  unexpectedApi = [];
   const library = await serviceOperation(request, 'list_recordings', {});
   assets = ['pattern-a.mp4', 'pattern-b.mp4'].map((name) => {
     const asset = library.assets.find(
@@ -47,33 +45,7 @@ test.beforeEach(async ({ page, request }) => {
   });
 
   // Isolate every control API. Only existing synthetic proxy/thumbnail GETs may reach the fixture server.
-  const payloads: Record<string, unknown> = {
-    '/api/health': {
-      name: 'PasCap',
-      milestone: 'editing-and-export',
-      frameRate: '30000/1001',
-      workerConcurrency: 1,
-      toolchain: null,
-    },
-    [operationPath('list_recordings')]: { assets, missing: [] },
-    [operationPath('list_music')]: { assets: [], missing: [] },
-    [operationPath('list_jobs')]: { jobs: [] },
-  };
-  await page.route('**/api/**', async (route) => {
-    const pathname = new URL(route.request().url()).pathname;
-    const method = route.request().method();
-    if (isRead(route.request()) && payloads[pathname] !== undefined) {
-      await route.fulfill({ json: payloads[pathname] });
-      return;
-    }
-    const media = /^\/api\/media\/([^/]+)\/(?:proxy|thumbnail\/\d+)$/.exec(pathname);
-    if (method === 'GET' && media && assets.some((asset) => asset.id === media[1])) {
-      await route.continue();
-      return;
-    }
-    unexpectedApi.push(`${method} ${pathname}`);
-    await route.abort('blockedbyclient');
-  });
+  unexpectedApi = await mockService(page, { recordings: assets });
   let document = createProject('preview-lab', 'Shared row points · memory-only');
   document.media.videoIds = assets.map((asset) => asset.id);
   document = applyCommand(document, { type: 'insert', clip: createClip('first', assets[0]!.id, 0, 60), index: 0 });

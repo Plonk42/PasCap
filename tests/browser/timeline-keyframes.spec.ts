@@ -6,13 +6,12 @@ import { calculateLayout } from '../../src/shared/timeline.js';
 import {
   expandedInspectorPreferences,
   inspectorTab,
-  isRead,
-  operationPath,
   serviceOperation,
   transformKeyframes,
   transformPoint,
 } from './editor-helpers.js';
 import { memoryProjects, type MemoryProjects } from './memory-projects.js';
+import { mockService } from './service-mock.js';
 
 let memory: MemoryProjects;
 let assets: MediaAsset[];
@@ -22,33 +21,7 @@ test.beforeEach(async ({ page, request }) => {
   assets = (await serviceOperation(request, 'list_recordings', {})).assets.filter((asset) =>
     ['pattern-a.mp4', 'pattern-b.mp4'].includes(asset.name),
   );
-  unexpectedApi = [];
-  const reads: Record<string, unknown> = {
-    '/api/health': {
-      name: 'PasCap',
-      milestone: 'editing-and-export',
-      frameRate: '30000/1001',
-      workerConcurrency: 1,
-      toolchain: null,
-    },
-    [operationPath('list_recordings')]: { assets, missing: [] },
-    [operationPath('list_music')]: { assets: [], missing: [] },
-    [operationPath('list_jobs')]: { jobs: [] },
-  };
-  await page.route('**/api/**', async (route) => {
-    const pathname = new URL(route.request().url()).pathname;
-    if (isRead(route.request()) && reads[pathname]) {
-      await route.fulfill({ json: reads[pathname] });
-      return;
-    }
-    const video = /^\/api\/media\/([^/]+)\/(proxy|thumbnail\/\d+)$/.exec(pathname);
-    if (route.request().method() === 'GET' && video && assets.some((asset) => asset.id === video[1])) {
-      await route.continue();
-      return;
-    }
-    unexpectedApi.push(`${route.request().method()} ${pathname}`);
-    await route.abort('blockedbyclient');
-  });
+  unexpectedApi = await mockService(page, { recordings: assets });
   memory = await memoryProjects(page, sequence());
   await expandedInspectorPreferences(page);
   await page.addInitScript('globalThis.__name = (fn) => fn;');

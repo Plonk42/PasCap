@@ -10,14 +10,9 @@ import { matchFrame, towardsMatch } from '../../src/shared/look-match.js';
 import type { MediaAsset } from '../../src/shared/media.js';
 import { createClip, createProject, projectSchema, type ProjectDocument } from '../../src/shared/model.js';
 import type { AnalysisFrame } from '../../src/shared/white-balance.js';
-import {
-  expandedInspectorPreferences,
-  inspectorTab,
-  isRead,
-  operationPath,
-  serviceOperation,
-} from './editor-helpers.js';
+import { expandedInspectorPreferences, inspectorTab, operationPath, serviceOperation } from './editor-helpers.js';
 import { memoryProjects, type MemoryProjects } from './memory-projects.js';
+import { mockService } from './service-mock.js';
 
 let memory: MemoryProjects;
 let unexpected: string[];
@@ -73,7 +68,6 @@ const LISTING: FootageDirectory = {
 };
 
 async function open(page: Page, imageIds: string[]): Promise<void> {
-  unexpected = [];
   registered = [];
   const library = await serviceOperation(page.request, 'list_recordings', {});
   assets = ['pattern-a.mp4', 'pattern-b.mp4'].map((name) => {
@@ -84,57 +78,33 @@ async function open(page: Page, imageIds: string[]): Promise<void> {
       throw new Error('Image tests require existing prepared synthetic videos; no import or preparation.');
     return asset;
   });
-  const reads: Record<string, unknown> = {
-    '/api/health': {
-      name: 'PasCap',
-      milestone: 'editing-and-export',
-      frameRate: '30000/1001',
-      workerConcurrency: 1,
-      toolchain: null,
+  unexpected = await mockService(page, {
+    recordings: assets,
+    reads: {
+      list_images: { images: [IMAGE], missing: [] },
+      browse_roots: { roots: [ROOT] },
+      browse_footage: LISTING,
+      browse_music: { ...LISTING, entries: [] },
     },
-    [operationPath('list_recordings')]: { assets, missing: [] },
-    [operationPath('list_music')]: { assets: [], missing: [] },
-    [operationPath('list_jobs')]: { jobs: [] },
-    [operationPath('list_images')]: { images: [IMAGE], missing: [] },
-    [operationPath('browse_roots')]: { roots: [ROOT] },
-    [operationPath('browse_footage')]: LISTING,
-    [operationPath('browse_music')]: { ...LISTING, entries: [] },
-  };
-  await page.route('**/api/**', async (route) => {
-    const pathname = new URL(route.request().url()).pathname;
-    const method = route.request().method();
-    if (isRead(route.request()) && reads[pathname] !== undefined) {
-      await route.fulfill({ json: reads[pathname] });
-      return;
-    }
-    if (method === 'GET' && pathname === `/api/images/${IMAGE.id}/file`) {
-      await route.fulfill({ body: bytes, contentType: 'image/jpeg' });
-      return;
-    }
-    // The mocked video does not exist on the test service.
-    if (method === 'GET' && pathname === '/api/footage/preview') {
-      await route.fulfill({ status: 404, json: { error: 'No preview in this mocked folder.' } }).catch(() => {});
-      return;
-    }
-    if (pathname === operationPath('register_images')) {
-      registered.push((route.request().postDataJSON() as { paths: string[] }).paths);
-      await route.fulfill({ json: { images: [IMAGE], errors: [] } });
-      return;
-    }
-    const media = /^\/api\/media\/([^/]+)\/(?:proxy|thumbnail\/\d+)$/.exec(pathname);
-    if (method === 'GET' && media && assets.some((asset) => asset.id === media[1])) {
-      await route.continue();
-      return;
-    }
-    if (
-      pathname === operationPath('motion_analysis_status') &&
-      assets.some((asset) => asset.id === (route.request().postDataJSON() as { mediaId: string }).mediaId)
-    ) {
-      await route.continue();
-      return;
-    }
-    unexpected.push(`${method} ${pathname}`);
-    await route.abort('blockedbyclient');
+    analyses: true,
+    handle: async (route, pathname) => {
+      const method = route.request().method();
+      if (method === 'GET' && pathname === `/api/images/${IMAGE.id}/file`) {
+        await route.fulfill({ body: bytes, contentType: 'image/jpeg' });
+        return true;
+      }
+      // The mocked video does not exist on the test service.
+      if (method === 'GET' && pathname === '/api/footage/preview') {
+        await route.fulfill({ status: 404, json: { error: 'No preview in this mocked folder.' } }).catch(() => {});
+        return true;
+      }
+      if (pathname === operationPath('register_images')) {
+        registered.push((route.request().postDataJSON() as { paths: string[] }).paths);
+        await route.fulfill({ json: { images: [IMAGE], errors: [] } });
+        return true;
+      }
+      return false;
+    },
   });
   const document = createProject('image-references-memory', 'Image references · memory-only');
   document.media.videoIds = assets.map((asset) => asset.id);

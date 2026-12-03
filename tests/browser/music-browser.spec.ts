@@ -5,7 +5,7 @@ import type { AudioAsset } from '../../src/shared/audio.js';
 import type { FootageRoot } from '../../src/shared/footage.js';
 import type { MediaJob } from '../../src/shared/media.js';
 import { createProject } from '../../src/shared/model.js';
-import { expandPanel, inspectorTab, isWritePost, operationPath, serviceOperation } from './editor-helpers.js';
+import { expandPanel, inspectorTab, isServiceWrite, operationPath, serviceOperation } from './editor-helpers.js';
 import { memoryProjects, type MemoryProjects } from './memory-projects.js';
 
 let memory: MemoryProjects;
@@ -89,8 +89,7 @@ function posts(page: Page): { pathname: string; body: unknown }[] {
   page.on('request', (request) => {
     const pathname = new URL(request.url()).pathname;
     // Project saves are counted by memory.saves.
-    if (isWritePost(request) && pathname !== operationPath('save_project'))
-      writes.push({ pathname, body: request.postDataJSON() });
+    if (isServiceWrite(request)) writes.push({ pathname, body: request.postDataJSON() });
   });
   return writes;
 }

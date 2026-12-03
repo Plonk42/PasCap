@@ -9,10 +9,10 @@ import {
   expandedInspectorPreferences,
   gradePoint,
   inspectorTab,
-  isRead,
   serviceOperation,
 } from './editor-helpers.js';
 import { memoryProjects, type MemoryProjects } from './memory-projects.js';
+import { mockService } from './service-mock.js';
 import { uniformKeyframe } from '../../src/shared/keyframes.js';
 
 const PROJECT_ID = 'clip-source-range-memory';
@@ -21,7 +21,6 @@ let memory: MemoryProjects;
 let unexpected: string[];
 
 test.beforeEach(async ({ page, request }) => {
-  unexpected = [];
   const library = await serviceOperation(request, 'list_recordings', {});
   assets = ['pattern-a.mp4', 'pattern-b.mp4'].map((name) => {
     const matches = library.assets.filter(
@@ -37,33 +36,7 @@ test.beforeEach(async ({ page, request }) => {
   });
   // Installed before memoryProjects: project CRUD is intercepted by its strict,
   // revisioned routes. No unmatched write or original-media read can reach disk.
-  await page.route('**/api/**', async (route) => {
-    const pathname = new URL(route.request().url()).pathname;
-    const method = route.request().method();
-    const reads: Record<string, unknown> = {
-      '/api/health': {
-        name: 'PasCap',
-        milestone: 'editing-and-export',
-        frameRate: '30000/1001',
-        workerConcurrency: 1,
-        toolchain: null,
-      },
-      '/api/ops/list_recordings': { assets, missing: [] },
-      '/api/ops/list_music': { assets: [], missing: [] },
-      '/api/ops/list_jobs': { jobs: [] },
-    };
-    if (isRead(route.request()) && reads[pathname] !== undefined) {
-      await route.fulfill({ json: reads[pathname] });
-      return;
-    }
-    const media = /^\/api\/media\/([^/]+)\/(?:proxy|thumbnail\/\d+)$/.exec(pathname);
-    if (method === 'GET' && media && assets.some((asset) => asset.id === media[1])) {
-      await route.continue();
-      return;
-    }
-    unexpected.push(`${method} ${pathname}`);
-    await route.abort('blockedbyclient');
-  });
+  unexpected = await mockService(page, { recordings: assets });
   await expandedInspectorPreferences(page);
 });
 

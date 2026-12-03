@@ -3,40 +3,20 @@ import path from 'node:path';
 import { applyCommand } from '../../src/shared/commands.js';
 import { NEUTRAL_DETAIL } from '../../src/shared/detail.js';
 import { createClip, createProject, projectSchema, type ProjectDocument } from '../../src/shared/model.js';
-import { inspectorTab, isRead, operationPath, resetSetting, serviceOperation } from './editor-helpers.js';
+import { inspectorTab, resetSetting, serviceOperation } from './editor-helpers.js';
 import { memoryProjects, type MemoryProjects } from './memory-projects.js';
+import { mockService } from './service-mock.js';
 
 let memory: MemoryProjects;
 let unexpected: string[];
 
 test.beforeEach(async ({ page, request }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  unexpected = [];
   const { assets } = await serviceOperation(request, 'list_recordings', {});
   const asset = assets.find((item) => item.name === 'pattern-a.mp4' && item.status === 'ready' && item.prepared);
   if (!asset || asset.sourcePath !== path.resolve('.pascap/browser-tests/synthetic-sources/pattern-a.mp4'))
     throw new Error('Detail tests require the prepared synthetic pattern; no real-media work.');
-  const reads: Record<string, unknown> = {
-    '/api/health': {
-      name: 'PasCap',
-      milestone: 'editing-and-export',
-      frameRate: '30000/1001',
-      workerConcurrency: 1,
-      toolchain: null,
-    },
-    [operationPath('list_recordings')]: { assets: [asset], missing: [] },
-    [operationPath('list_music')]: { assets: [], missing: [] },
-    [operationPath('list_jobs')]: { jobs: [] },
-  };
-  await page.route('**/api/**', async (route) => {
-    const pathname = new URL(route.request().url()).pathname;
-    const method = route.request().method();
-    if (isRead(route.request()) && reads[pathname] !== undefined) return route.fulfill({ json: reads[pathname] });
-    if (method === 'GET' && new RegExp(`^/api/media/${asset.id}/(proxy|thumbnail/\\d+)$`).test(pathname))
-      return route.continue();
-    unexpected.push(`${method} ${pathname}`);
-    return route.abort('blockedbyclient');
-  });
+  unexpected = await mockService(page, { recordings: [asset] });
   let document = createProject('detail-memory', 'Detail · memory-only');
   document.media.videoIds = [asset.id];
   document = applyCommand(document, { type: 'insert', clip: createClip('first', asset.id, 0, 40), index: 0 });

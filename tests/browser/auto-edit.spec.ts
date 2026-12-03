@@ -5,8 +5,9 @@ import type { AutoEditReport } from '../../src/shared/auto-edit/report.js';
 import type { AutoEditResult } from '../../src/shared/auto-edit/result.js';
 import type { MediaAsset, MediaJob } from '../../src/shared/media.js';
 import { createClip, createLayer, createProject, projectSchema, type ProjectDocument } from '../../src/shared/model.js';
-import { isRead, operationPath, serviceOperation } from './editor-helpers.js';
+import { serviceOperation } from './editor-helpers.js';
 import { memoryProjects, type MemoryProjects } from './memory-projects.js';
+import { mockService } from './service-mock.js';
 
 const PROJECT_ID = 'browser-auto-edit';
 const COPY_ID = 'browser-auto-edit-copy';
@@ -18,7 +19,6 @@ let started: Record<string, unknown>[];
 const results = new Map<string, AutoEditResult>();
 
 test.beforeEach(async ({ page, request }) => {
-  unexpectedApi = [];
   jobs = [];
   started = [];
   results.clear();
@@ -28,33 +28,7 @@ test.beforeEach(async ({ page, request }) => {
     if (asset?.status !== 'ready') throw new Error(`Auto edit regressions require the ready fixture ${name}.`);
     return asset;
   });
-  const reads: Record<string, () => unknown> = {
-    '/api/health': () => ({
-      name: 'PasCap',
-      milestone: 'editing-and-export',
-      frameRate: '30000/1001',
-      workerConcurrency: 1,
-      toolchain: null,
-    }),
-    [operationPath('list_recordings')]: () => ({ assets, missing: [] }),
-    [operationPath('list_music')]: () => ({ assets: [], missing: [] }),
-    [operationPath('list_jobs')]: () => ({ jobs }),
-  };
-  await page.route('**/api/**', async (route) => {
-    const pathname = new URL(route.request().url()).pathname;
-    const method = route.request().method();
-    if (isRead(route.request()) && reads[pathname] !== undefined) {
-      await route.fulfill({ json: reads[pathname]() });
-      return;
-    }
-    const media = /^\/api\/media\/([^/]+)\/(?:proxy|thumbnail\/\d+)$/.exec(pathname);
-    if (method === 'GET' && media && assets.some((asset) => asset.id === media[1])) {
-      await route.continue();
-      return;
-    }
-    unexpectedApi.push(`${method} ${pathname}`);
-    await route.abort('blockedbyclient');
-  });
+  unexpectedApi = await mockService(page, { recordings: assets, reads: { list_jobs: () => ({ jobs }) } });
   memory = await memoryProjects(page, project());
   await page.route('**/api/ops/auto_edit_start', async (route) => {
     const body = route.request().postDataJSON() as Record<string, unknown>;

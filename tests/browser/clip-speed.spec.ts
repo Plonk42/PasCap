@@ -3,15 +3,15 @@ import { clipSpeedPreset } from '../../src/shared/clip-speed.js';
 import type { MediaAsset } from '../../src/shared/media.js';
 import { createClip, createProject, projectSchema, type ProjectDocument } from '../../src/shared/model.js';
 import { calculateLayout } from '../../src/shared/timeline.js';
-import { clipAction, expandedInspectorPreferences, isRead, operationPath, serviceOperation } from './editor-helpers.js';
+import { clipAction, expandedInspectorPreferences, serviceOperation } from './editor-helpers.js';
 import { memoryProjects, type MemoryProjects } from './memory-projects.js';
+import { mockService } from './service-mock.js';
 
 let memory: MemoryProjects;
 let assets: MediaAsset[];
 let unexpected: string[];
 
 test.beforeEach(async ({ page, request }) => {
-  unexpected = [];
   const library = await serviceOperation(request, 'list_recordings', {});
   assets = ['pattern-a.mp4', 'pattern-b.mp4'].map((name) => {
     const asset = library.assets.find(
@@ -21,32 +21,7 @@ test.beforeEach(async ({ page, request }) => {
       throw new Error('Clip speed tests require existing prepared synthetic fixtures; no real work is admitted.');
     return asset;
   });
-  const reads: Record<string, unknown> = {
-    '/api/health': {
-      name: 'PasCap',
-      milestone: 'editing-and-export',
-      frameRate: '30000/1001',
-      workerConcurrency: 1,
-      toolchain: null,
-    },
-    [operationPath('list_recordings')]: { assets, missing: [] },
-    [operationPath('list_music')]: { assets: [], missing: [] },
-    [operationPath('list_jobs')]: { jobs: [] },
-  };
-  await page.route('**/api/**', async (route) => {
-    const pathname = new URL(route.request().url()).pathname;
-    if (isRead(route.request()) && reads[pathname] !== undefined) {
-      await route.fulfill({ json: reads[pathname] });
-      return;
-    }
-    const proxy = /^\/api\/media\/([^/]+)\/(proxy|thumbnail\/\d+)$/.exec(pathname);
-    if (route.request().method() === 'GET' && proxy && assets.some((asset) => asset.id === proxy[1])) {
-      await route.continue();
-      return;
-    }
-    unexpected.push(`${route.request().method()} ${pathname}`);
-    await route.abort('blockedbyclient');
-  });
+  unexpected = await mockService(page, { recordings: assets });
   const document = createProject('clip-speed-memory', 'Clip speed · memory-only');
   document.media.videoIds = assets.map((asset) => asset.id);
   document.clips = [createClip('one', assets[0]!.id, 0, 120)];

@@ -20,8 +20,9 @@ import { MUSIC_SAMPLES_PER_FRAME } from '../../src/shared/music-format.js';
 import { calculateLayout } from '../../src/shared/timeline.js';
 import { formatTimecode } from '../../src/shared/timing.js';
 import { singleClipLane } from '../music-lanes.js';
-import { inspectorTab, isRead, operationPath, serviceOperation } from './editor-helpers.js';
+import { inspectorTab, operationPath, serviceOperation } from './editor-helpers.js';
 import { memoryProjects, type MemoryProjects } from './memory-projects.js';
+import { mockService } from './service-mock.js';
 
 let video: MediaAsset;
 let song: AudioAsset;
@@ -111,7 +112,6 @@ function structured(): MusicAnalysis {
 }
 
 test.beforeEach(async ({ page, request }) => {
-  unexpected = [];
   analysis = null;
   const videos = (await serviceOperation(request, 'list_recordings', {})).assets;
   const audio = (await serviceOperation(request, 'list_music', {})).assets;
@@ -125,44 +125,21 @@ test.beforeEach(async ({ page, request }) => {
     throw new Error('Beat checks require the existing prepared synthetic fixtures.');
   video = preparedVideo;
   song = preparedSong;
-  const reads: Record<string, unknown> = {
-    '/api/health': {
-      name: 'PasCap',
-      milestone: 'editing-and-export',
-      frameRate: '30000/1001',
-      workerConcurrency: 1,
-      toolchain: null,
+  unexpected = await mockService(page, {
+    recordings: [video],
+    music: [song],
+    reads: { browse_roots: { roots: [] } },
+    analyses: true,
+    handle: async (route, pathname) => {
+      if (
+        pathname === operationPath('music_analysis_status') &&
+        (route.request().postDataJSON() as { mediaId?: unknown }).mediaId === song.id
+      ) {
+        await route.fulfill({ json: { analysis, job: null } });
+        return true;
+      }
+      return false;
     },
-    [operationPath('list_recordings')]: { assets: [video], missing: [] },
-    [operationPath('list_music')]: { assets: [song], missing: [] },
-    [operationPath('list_jobs')]: { jobs: [] },
-    [operationPath('browse_roots')]: { roots: [] },
-  };
-  await page.route('**/api/**', async (route) => {
-    const pathname = new URL(route.request().url()).pathname;
-    const method = route.request().method();
-    if (isRead(route.request()) && reads[pathname] !== undefined) {
-      await route.fulfill({ json: reads[pathname] });
-      return;
-    }
-    const statusOf = (operation: 'motion_analysis_status' | 'music_analysis_status', mediaId: string): boolean =>
-      pathname === operationPath(operation) &&
-      (route.request().postDataJSON() as { mediaId?: unknown }).mediaId === mediaId;
-    if (statusOf('music_analysis_status', song.id)) {
-      await route.fulfill({ json: { analysis, job: null } });
-      return;
-    }
-    if (
-      (method === 'GET' && pathname.startsWith(`/api/media/${video.id}/`)) ||
-      statusOf('motion_analysis_status', video.id) ||
-      (method === 'POST' && pathname === '/api/ops/music_waveform') ||
-      ((method === 'GET' || method === 'HEAD') && pathname === `/api/audio/${song.id}/playback`)
-    ) {
-      await route.continue();
-      return;
-    }
-    unexpected.push(`${method} ${pathname}`);
-    await route.abort('blockedbyclient');
   });
   const document = createProject('music-beats-memory', 'Music beats · memory-only');
   document.media.videoIds = [video.id];

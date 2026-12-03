@@ -18,12 +18,11 @@ import {
   expandedInspectorPreferences,
   gradePoint,
   inspectorTab,
-  isRead,
-  operationPath,
   resetSetting,
   serviceOperation,
 } from './editor-helpers.js';
 import { memoryProjects, type MemoryProjects } from './memory-projects.js';
+import { mockService } from './service-mock.js';
 
 const channels = [
   { setting: 'temperature', label: 'Temperature', precise: 0.123456789, limit: 2 },
@@ -35,7 +34,6 @@ let memory: MemoryProjects;
 let unexpected: string[];
 
 test.beforeEach(async ({ page, request }) => {
-  unexpected = [];
   const library = await serviceOperation(request, 'list_recordings', {});
   const assets = ['pattern-a.mp4', 'pattern-b.mp4'].map((name) => {
     const asset = library.assets.find(
@@ -45,34 +43,8 @@ test.beforeEach(async ({ page, request }) => {
       throw new Error('Temperature/Tint tests require existing prepared synthetic videos; no import or preparation.');
     return asset;
   });
-  const reads: Record<string, unknown> = {
-    '/api/health': {
-      name: 'PasCap',
-      milestone: 'editing-and-export',
-      frameRate: '30000/1001',
-      workerConcurrency: 1,
-      toolchain: null,
-    },
-    [operationPath('list_recordings')]: { assets, missing: [] },
-    [operationPath('list_music')]: { assets: [], missing: [] },
-    [operationPath('list_jobs')]: { jobs: [] },
-  };
   // Only intercepted memory-project writes and these owned synthetic media GETs are permitted.
-  await page.route('**/api/**', async (route) => {
-    const pathname = new URL(route.request().url()).pathname;
-    const method = route.request().method();
-    if (isRead(route.request()) && reads[pathname] !== undefined) {
-      await route.fulfill({ json: reads[pathname] });
-      return;
-    }
-    const media = /^\/api\/media\/([^/]+)\/(?:proxy|thumbnail\/\d+)$/.exec(pathname);
-    if (method === 'GET' && media && assets.some((asset) => asset.id === media[1])) {
-      await route.continue();
-      return;
-    }
-    unexpected.push(`${method} ${pathname}`);
-    await route.abort('blockedbyclient');
-  });
+  unexpected = await mockService(page, { recordings: assets });
   const document = createProject('temperature-tint-memory', 'Temperature and Tint · memory-only');
   document.media.videoIds = assets.map((asset) => asset.id);
   document.clips = [createClip('one', assets[0]!.id, 0, 60), { ...createClip('two', assets[1]!.id, 0, 60), start: 60 }];

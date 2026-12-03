@@ -13,12 +13,12 @@ import {
   expandedInspectorPreferences,
   gradePoint,
   inspectorTab,
-  isRead,
   operationPath,
   serviceOperation,
   transformPoint,
 } from './editor-helpers.js';
 import { memoryProjects, type MemoryProjects } from './memory-projects.js';
+import { mockService } from './service-mock.js';
 import { singleClipLane } from '../music-lanes.js';
 
 let memory: MemoryProjects;
@@ -28,7 +28,6 @@ let unexpected: string[];
 type ValueEdit = (document: ProjectDocument, value: number) => EditCommand;
 
 test.beforeEach(async ({ page, request }) => {
-  unexpected = [];
   const library = await serviceOperation(request, 'list_recordings', {});
   assets = ['pattern-a.mp4', 'pattern-b.mp4'].map((name) => {
     const asset = library.assets.find(
@@ -45,39 +44,20 @@ test.beforeEach(async ({ page, request }) => {
     throw new Error('Value controls require the existing prepared synthetic WAV, without import or preparation.');
   music = prepared;
 
-  const reads: Record<string, unknown> = {
-    '/api/health': {
-      name: 'PasCap',
-      milestone: 'editing-and-export',
-      frameRate: '30000/1001',
-      workerConcurrency: 1,
-      toolchain: null,
-    },
-    [operationPath('list_recordings')]: { assets, missing: [] },
-    [operationPath('list_music')]: { assets: [music], missing: [] },
-    [operationPath('list_jobs')]: { jobs: [] },
-  };
   // Project routes registered below take precedence. No other writes reach the service.
-  await page.route('**/api/**', async (route) => {
-    const pathname = new URL(route.request().url()).pathname;
-    const method = route.request().method();
-    if (isRead(route.request()) && reads[pathname] !== undefined) {
-      await route.fulfill({ json: reads[pathname] });
-      return;
-    }
-    const proxy = /^\/api\/media\/([^/]+)\/(proxy|thumbnail\/\d+)$/.exec(pathname);
-    const pcm = /^\/api\/audio\/([^/]+)\/playback$/.exec(pathname);
-    if (
-      (method === 'GET' && proxy && assets.some((asset) => asset.id === proxy[1])) ||
-      ((method === 'HEAD' || method === 'GET') && pcm && pcm[1] === music.id) ||
-      (pathname === operationPath('music_analysis_status') &&
-        (route.request().postDataJSON() as { mediaId: string }).mediaId === music.id)
-    ) {
+  unexpected = await mockService(page, {
+    recordings: assets,
+    music: [music],
+    // Only the music analysis read passes, not the recordings' camera motion.
+    handle: async (route, pathname) => {
+      if (
+        pathname !== operationPath('music_analysis_status') ||
+        (route.request().postDataJSON() as { mediaId: string }).mediaId !== music.id
+      )
+        return false;
       await route.continue();
-      return;
-    }
-    unexpected.push(`${method} ${pathname}`);
-    await route.abort('blockedbyclient');
+      return true;
+    },
   });
   const document = createProject('value-controls-memory', 'Value controls · memory-only');
   document.media.videoIds = assets.map((asset) => asset.id);

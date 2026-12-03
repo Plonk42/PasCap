@@ -26,12 +26,11 @@ import {
   adjustmentFrom0,
   expandedInspectorPreferences,
   inspectorTab,
-  isRead,
-  operationPath,
   serviceOperation,
   sharedPoint,
 } from './editor-helpers.js';
 import { memoryProjects, type MemoryProjects } from './memory-projects.js';
+import { mockService } from './service-mock.js';
 import { PROJECT_FPS } from '../../src/shared/timing.js';
 
 /**
@@ -109,7 +108,6 @@ test.afterAll(async () => {
 });
 
 test.beforeEach(async ({ page, request }) => {
-  unexpected = [];
   proxyReads = 0;
   held = null;
   const library = await serviceOperation(request, 'list_recordings', {});
@@ -121,39 +119,16 @@ test.beforeEach(async ({ page, request }) => {
       throw new Error('Auto adjust tests require existing prepared synthetic videos; no import or preparation.');
     return asset;
   });
-  const reads: Record<string, unknown> = {
-    '/api/health': {
-      name: 'PasCap',
-      milestone: 'editing-and-export',
-      frameRate: '30000/1001',
-      workerConcurrency: 1,
-      toolchain: null,
-    },
-    [operationPath('list_recordings')]: { assets, missing: [] },
-    [operationPath('list_music')]: { assets: [], missing: [] },
-    [operationPath('list_jobs')]: { jobs: [] },
-  };
-  await page.route('**/api/**', async (route) => {
-    const pathname = new URL(route.request().url()).pathname;
-    const method = route.request().method();
-    if (isRead(route.request()) && reads[pathname] !== undefined) {
-      await route.fulfill({ json: reads[pathname] });
-      return;
-    }
-    if (method === 'GET' && pathname === `/api/media/${assets[0]!.id}/proxy`) {
+  unexpected = await mockService(page, {
+    recordings: assets,
+    handle: async (route, pathname) => {
+      if (route.request().method() !== 'GET' || pathname !== `/api/media/${assets[0]!.id}/proxy`) return false;
       proxyReads++;
       if (held) await held;
       // A canceled analysis terminates its reader while a read waits.
       await fulfillRange(route, proxy).catch(() => undefined);
-      return;
-    }
-    const media = /^\/api\/media\/([^/]+)\/(?:proxy|thumbnail\/\d+)$/.exec(pathname);
-    if (method === 'GET' && media && assets.some((asset) => asset.id === media[1])) {
-      await route.continue();
-      return;
-    }
-    unexpected.push(`${method} ${pathname}`);
-    await route.abort('blockedbyclient');
+      return true;
+    },
   });
   const document = createProject('auto-adjust-memory', 'Auto adjust · memory-only');
   document.media.videoIds = assets.map((asset) => asset.id);

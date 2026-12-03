@@ -1,7 +1,8 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { createClip, createLayer, createProject, projectSchema, type ProjectDocument } from '../../src/shared/model.js';
-import { isRead, openOptions, operationPath, serviceOperation, transformPoint } from './editor-helpers.js';
+import { openOptions, serviceOperation, transformPoint } from './editor-helpers.js';
 import { memoryProjects, type MemoryProjects } from './memory-projects.js';
+import { mockService } from './service-mock.js';
 
 // Headless Chrome hides scrollbars by default. These cases exercise the real thumb
 // and both scrollbar gutters as well as native wheel/focus scrolling.
@@ -13,7 +14,6 @@ let memory: MemoryProjects;
 let unexpected: string[];
 
 test.beforeEach(async ({ page, request }) => {
-  unexpected = [];
   const library = await serviceOperation(request, 'list_recordings', {});
   const assets = ['pattern-a.mp4', 'pattern-b.mp4'].map((name) => {
     const asset = library.assets.find(
@@ -22,33 +22,7 @@ test.beforeEach(async ({ page, request }) => {
     if (!asset) throw new Error('Layer access uses existing prepared synthetic fixtures, never owner media.');
     return asset;
   });
-  await page.route('**/api/**', async (route) => {
-    const pathname = new URL(route.request().url()).pathname;
-    const method = route.request().method();
-    const reads: Record<string, unknown> = {
-      '/api/health': {
-        name: 'PasCap',
-        milestone: 'editing-and-export',
-        frameRate: '30000/1001',
-        workerConcurrency: 1,
-        toolchain: null,
-      },
-      [operationPath('list_recordings')]: { assets, missing: [] },
-      [operationPath('list_music')]: { assets: [], missing: [] },
-      [operationPath('list_jobs')]: { jobs: [] },
-    };
-    if (isRead(route.request()) && reads[pathname] !== undefined) {
-      await route.fulfill({ json: reads[pathname] });
-      return;
-    }
-    const media = /^\/api\/media\/([^/]+)\/(?:proxy|thumbnail\/\d+)$/.exec(pathname);
-    if (method === 'GET' && media && assets.some((asset) => asset.id === media[1])) {
-      await route.continue();
-      return;
-    }
-    unexpected.push(`${method} ${pathname}`);
-    await route.abort('blockedbyclient');
-  });
+  unexpected = await mockService(page, { recordings: assets });
   const document = createProject('layer-access-memory', 'Layer access · memory-only');
   document.media.videoIds = assets.map((asset) => asset.id);
   for (let index = 2; index <= 8; index++) document.layers.push(createLayer(`row-${index}`, `Track ${index}`, false));

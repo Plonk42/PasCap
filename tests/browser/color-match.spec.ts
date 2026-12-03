@@ -8,14 +8,9 @@ import type { MediaAsset } from '../../src/shared/media.js';
 import { createClip, createProject, projectSchema, type ProjectDocument } from '../../src/shared/model.js';
 import type { StyleSummary } from '../../src/shared/styles.js';
 import type { AnalysisFrame } from '../../src/shared/white-balance.js';
-import {
-  expandedInspectorPreferences,
-  inspectorTab,
-  isRead,
-  operationPath,
-  serviceOperation,
-} from './editor-helpers.js';
+import { expandedInspectorPreferences, inspectorTab, serviceOperation } from './editor-helpers.js';
 import { memoryProjects, type MemoryProjects } from './memory-projects.js';
+import { mockService } from './service-mock.js';
 
 let memory: MemoryProjects;
 let unexpected: string[];
@@ -27,7 +22,6 @@ let styles: StyleSummary[];
 const LOOK: Partial<ColorSettings> = { exposure: 0.3, contrast: 1.2, saturation: 1.15, temperature: 0.2 };
 
 test.beforeEach(async ({ page, request }) => {
-  unexpected = [];
   styleRequests = 0;
   styles = [];
   const library = await serviceOperation(request, 'list_recordings', {});
@@ -39,35 +33,7 @@ test.beforeEach(async ({ page, request }) => {
       throw new Error('Match tests require existing prepared synthetic videos; no import or preparation.');
     return asset;
   });
-  const reads: Record<string, unknown> = {
-    '/api/health': {
-      name: 'PasCap',
-      milestone: 'editing-and-export',
-      frameRate: '30000/1001',
-      workerConcurrency: 1,
-      toolchain: null,
-    },
-    [operationPath('list_recordings')]: { assets, missing: [] },
-    [operationPath('list_music')]: { assets: [], missing: [] },
-    [operationPath('list_jobs')]: { jobs: [] },
-  };
-  await page.route('**/api/**', async (route) => {
-    const pathname = new URL(route.request().url()).pathname;
-    const method = route.request().method();
-    if (isRead(route.request()) && reads[pathname] !== undefined) {
-      await route.fulfill({ json: reads[pathname] });
-      return;
-    }
-    const media = /^\/api\/media\/([^/]+)\/(?:proxy|thumbnail\/\d+)$/.exec(pathname);
-    const motion = pathname === operationPath('motion_analysis_status');
-    const mediaId = motion ? (route.request().postDataJSON() as { mediaId: string }).mediaId : media?.[1];
-    if ((motion || (method === 'GET' && media)) && assets.some((asset) => asset.id === mediaId)) {
-      await route.continue();
-      return;
-    }
-    unexpected.push(`${method} ${pathname}`);
-    await route.abort('blockedbyclient');
-  });
+  unexpected = await mockService(page, { recordings: assets, analyses: true });
   const document = createProject('color-match-memory', 'Color match · memory-only');
   document.media.videoIds = assets.map((asset) => asset.id);
   const hero = createClip('hero', assets[0]!.id, 0, 60);

@@ -458,8 +458,9 @@ definitions ([operation registry](design/ASSISTANT_MCP.md#the-operation-registry
 
 Every JSON call of the editor is an operation; a plain route in `src/server/app.ts` is only for
 reads that need HTTP semantics (byte ranges, `ETag` revalidation, the startup health probe).
-Browser specs mock operations by path (`/api/ops/<name>`), and `serviceOperation` in
-`tests/browser/editor-helpers.ts` calls one on the test service. A new
+Browser specs mock operations by path (`/api/ops/<name>`): `mockService` in `tests/browser/service-mock.ts` is the
+deny-by-default service of memory-only specs, and `serviceOperation` in `tests/browser/editor-helpers.ts` calls one on
+the test service. A new
 edit command belongs in [`editCommandSchema`](../src/shared/command-schema.ts), with
 descriptions; the `edit` operation then accepts it.
 

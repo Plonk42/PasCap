@@ -8,18 +8,17 @@ import {
   expandedInspectorPreferences,
   gradePoint,
   inspectorTab,
-  isRead,
   operationPath,
   serviceOperation,
 } from './editor-helpers.js';
 import { memoryProjects, type MemoryProjects } from './memory-projects.js';
+import { mockService } from './service-mock.js';
 import { singleClipLane } from '../music-lanes.js';
 
 let memory: MemoryProjects;
 let unexpected: string[];
 
 test.beforeEach(async ({ page, request }) => {
-  unexpected = [];
   const library = await serviceOperation(request, 'list_recordings', {});
   const assets = ['pattern-a.mp4', 'pattern-b.mp4'].map((name) => {
     const asset = library.assets.find(
@@ -29,63 +28,35 @@ test.beforeEach(async ({ page, request }) => {
     return asset;
   });
   const audio = (await serviceOperation(request, 'list_music', {})).assets.filter((asset) => asset.status === 'ready');
-  await page.route('**/api/**', async (route) => {
-    const pathname = new URL(route.request().url()).pathname;
-    const method = route.request().method();
-    const reads: Record<string, unknown> = {
-      '/api/health': {
-        name: 'PasCap',
-        milestone: 'editing-and-export',
-        frameRate: '30000/1001',
-        workerConcurrency: 1,
-        toolchain: null,
-      },
-      [operationPath('list_recordings')]: { assets, missing: [] },
-      [operationPath('list_music')]: { assets: audio, missing: [] },
-      [operationPath('list_jobs')]: { jobs: [] },
-    };
-    if (isRead(route.request()) && reads[pathname] !== undefined) {
-      await route.fulfill({ json: reads[pathname] });
-      return;
-    }
-    if (pathname === operationPath('export_preflight')) {
-      const body = route.request().postDataJSON() as { document: ProjectDocument; profile: ExportProfile };
-      await route.fulfill({
-        json: {
-          space: {
-            directory: '/disposable/help-cache/renders',
-            availableBytes: 64 * 1024 ** 3,
-            estimate: estimateExportSpace(projectSchema.parse(body.document), body.profile),
-            status: 'available',
-            checkedAt: '2026-10-04T10:00:00Z',
+  unexpected = await mockService(page, {
+    recordings: assets,
+    music: audio,
+    handle: async (route, pathname) => {
+      if (pathname === operationPath('export_preflight')) {
+        const body = route.request().postDataJSON() as { document: ProjectDocument; profile: ExportProfile };
+        await route.fulfill({
+          json: {
+            space: {
+              directory: '/disposable/help-cache/renders',
+              availableBytes: 64 * 1024 ** 3,
+              estimate: estimateExportSpace(projectSchema.parse(body.document), body.profile),
+              status: 'available',
+              checkedAt: '2026-10-04T10:00:00Z',
+            },
           },
-        },
-      });
-      return;
-    }
-    const video = /^\/api\/media\/([^/]+)\/(?:proxy|thumbnail\/\d+)$/.exec(pathname);
-    const music = /^\/api\/audio\/([^/]+)\/playback$/.exec(pathname);
-    if (
-      method === 'GET' &&
-      ((video && assets.some((asset) => asset.id === video[1])) ||
-        (music && audio.some((asset) => asset.id === music[1])))
-    ) {
-      await route.continue();
-      return;
-    }
-    if (method === 'HEAD' && music && audio.some((asset) => asset.id === music[1])) {
-      await route.continue();
-      return;
-    }
-    if (
-      pathname === operationPath('music_analysis_status') &&
-      audio.some((asset) => asset.id === (route.request().postDataJSON() as { mediaId: string }).mediaId)
-    ) {
-      await route.continue();
-      return;
-    }
-    unexpected.push(`${method} ${pathname}`);
-    await route.abort('blockedbyclient');
+        });
+        return true;
+      }
+      // Music analyses only: camera-motion analysis reads stay refused here.
+      if (
+        pathname === operationPath('music_analysis_status') &&
+        audio.some((asset) => asset.id === (route.request().postDataJSON() as { mediaId: string }).mediaId)
+      ) {
+        await route.continue();
+        return true;
+      }
+      return false;
+    },
   });
   const document = createProject('help-popover-memory', 'Inline help · memory-only');
   document.media.videoIds = assets.map((asset) => asset.id);

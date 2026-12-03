@@ -16,19 +16,17 @@ import {
   currentKeyframeRow,
   editTransformKeyframe,
   expandedInspectorPreferences,
-  isRead,
-  operationPath,
   serviceOperation,
   transformKeyframes,
 } from './editor-helpers.js';
 import { memoryProjects, type MemoryProjects } from './memory-projects.js';
+import { mockService } from './service-mock.js';
 
 let memory: MemoryProjects;
 let assets: MediaAsset[];
 let unexpected: string[];
 
 test.beforeEach(async ({ page, request }) => {
-  unexpected = [];
   const library = await serviceOperation(request, 'list_recordings', {});
   const asset = library.assets.find(
     (item) => item.name === 'pattern-a.mp4' && item.status === 'ready' && item.prepared !== null,
@@ -38,32 +36,7 @@ test.beforeEach(async ({ page, request }) => {
       'Transform UI tests require an existing prepared synthetic pattern; no preparation or real media is admitted.',
     );
   assets = [asset];
-  const reads: Record<string, unknown> = {
-    '/api/health': {
-      name: 'PasCap',
-      milestone: 'editing-and-export',
-      frameRate: '30000/1001',
-      workerConcurrency: 1,
-      toolchain: null,
-    },
-    [operationPath('list_recordings')]: { assets, missing: [] },
-    [operationPath('list_music')]: { assets: [], missing: [] },
-    [operationPath('list_jobs')]: { jobs: [] },
-  };
-  await page.route('**/api/**', async (route) => {
-    const pathname = new URL(route.request().url()).pathname;
-    if (isRead(route.request()) && reads[pathname] !== undefined) {
-      await route.fulfill({ json: reads[pathname] });
-      return;
-    }
-    const proxy = /^\/api\/media\/([^/]+)\/(proxy|thumbnail\/\d+)$/.exec(pathname);
-    if (route.request().method() === 'GET' && proxy && assets.some((item) => item.id === proxy[1])) {
-      await route.continue();
-      return;
-    }
-    unexpected.push(`${route.request().method()} ${pathname}`);
-    await route.abort('blockedbyclient');
-  });
+  unexpected = await mockService(page, { recordings: assets });
   const document = createProject('spatial-ui-memory', 'Transform · memory only');
   document.media.videoIds = assets.map((item) => item.id);
   document.clips = [createClip('one', asset.id, 0, 120)];

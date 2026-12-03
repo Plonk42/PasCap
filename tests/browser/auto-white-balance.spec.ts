@@ -18,15 +18,9 @@ import {
   type WhiteBalance,
 } from '../../src/shared/white-balance.js';
 import { whiteBalanceCommands } from '../../src/shared/auto-color.js';
-import {
-  adjustmentFrom0,
-  expandedInspectorPreferences,
-  inspectorTab,
-  isRead,
-  operationPath,
-  serviceOperation,
-} from './editor-helpers.js';
+import { adjustmentFrom0, expandedInspectorPreferences, inspectorTab, serviceOperation } from './editor-helpers.js';
 import { memoryProjects, type MemoryProjects } from './memory-projects.js';
+import { mockService } from './service-mock.js';
 
 /**
  * A disposable proxy in the editing-proxy format: 60 black frames, then 60 frames of gray patches
@@ -90,7 +84,6 @@ test.afterAll(async () => {
 });
 
 test.beforeEach(async ({ page, request }) => {
-  unexpected = [];
   held = null;
   const library = await serviceOperation(request, 'list_recordings', {});
   assets = ['pattern-a.mp4', 'pattern-b.mp4'].map((name) => {
@@ -101,38 +94,15 @@ test.beforeEach(async ({ page, request }) => {
       throw new Error('Auto white balance tests require existing prepared synthetic videos; no import or preparation.');
     return asset;
   });
-  const reads: Record<string, unknown> = {
-    '/api/health': {
-      name: 'PasCap',
-      milestone: 'editing-and-export',
-      frameRate: '30000/1001',
-      workerConcurrency: 1,
-      toolchain: null,
-    },
-    [operationPath('list_recordings')]: { assets, missing: [] },
-    [operationPath('list_music')]: { assets: [], missing: [] },
-    [operationPath('list_jobs')]: { jobs: [] },
-  };
-  await page.route('**/api/**', async (route) => {
-    const pathname = new URL(route.request().url()).pathname;
-    const method = route.request().method();
-    if (isRead(route.request()) && reads[pathname] !== undefined) {
-      await route.fulfill({ json: reads[pathname] });
-      return;
-    }
-    if (method === 'GET' && pathname === `/api/media/${assets[0]!.id}/proxy`) {
+  unexpected = await mockService(page, {
+    recordings: assets,
+    handle: async (route, pathname) => {
+      if (route.request().method() !== 'GET' || pathname !== `/api/media/${assets[0]!.id}/proxy`) return false;
       if (held) await held;
       // A canceled analysis terminates its reader while a read waits.
       await fulfillRange(route, proxy).catch(() => undefined);
-      return;
-    }
-    const media = /^\/api\/media\/([^/]+)\/(?:proxy|thumbnail\/\d+)$/.exec(pathname);
-    if (method === 'GET' && media && assets.some((asset) => asset.id === media[1])) {
-      await route.continue();
-      return;
-    }
-    unexpected.push(`${method} ${pathname}`);
-    await route.abort('blockedbyclient');
+      return true;
+    },
   });
   const document = createProject('auto-white-balance-memory', 'Auto white balance · memory-only');
   document.media.videoIds = assets.map((asset) => asset.id);

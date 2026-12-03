@@ -19,13 +19,13 @@ import {
   expandedInspectorPreferences,
   expandPanel,
   inspectorTab,
-  isRead,
   openOptions,
   operationPath,
   serviceOperation,
   transformPoint,
 } from './editor-helpers.js';
 import { memoryProjects, type MemoryProjects } from './memory-projects.js';
+import { mockService } from './service-mock.js';
 import { LANE_HEIGHT, TIMELINE_PINNED_HEIGHT } from '../../src/web/timeline-rows.js';
 import { singleClipLane } from '../music-lanes.js';
 
@@ -36,7 +36,6 @@ let memory: MemoryProjects;
 let unexpected: string[];
 
 test.beforeEach(async ({ page, request }) => {
-  unexpected = [];
   const library = await serviceOperation(request, 'list_recordings', {});
   assets = ['pattern-a.mp4', 'pattern-b.mp4'].map((name) => {
     const asset = library.assets.find(
@@ -53,66 +52,35 @@ test.beforeEach(async ({ page, request }) => {
     throw new Error('Track parity uses only the existing synthetic music fixture.');
   music = track;
 
-  await page.route('**/api/**', async (route) => {
-    const pathname = new URL(route.request().url()).pathname;
-    const method = route.request().method();
-    const reads: Record<string, unknown> = {
-      '/api/health': {
-        name: 'PasCap',
-        milestone: 'editing-and-export',
-        frameRate: '30000/1001',
-        workerConcurrency: 1,
-        toolchain: null,
-      },
-      [operationPath('list_recordings')]: { assets, missing: [] },
-      [operationPath('list_music')]: { assets: [music], missing: [] },
-      [operationPath('list_jobs')]: { jobs: [] },
-    };
-    if (isRead(route.request()) && reads[pathname] !== undefined) {
-      await route.fulfill({ json: reads[pathname] });
-      return;
-    }
-    if (pathname === operationPath('export_preflight')) {
-      const body = route.request().postDataJSON() as { document: unknown; profile: ExportProfile };
-      await route.fulfill({
-        json: {
-          space: {
-            directory: '/disposable/track-parity/renders',
-            availableBytes: 64 * 1024 ** 3,
-            estimate: estimateExportSpace(projectSchema.parse(body.document), body.profile),
-            status: 'available',
-            checkedAt: '2026-10-05T10:00:00Z',
+  unexpected = await mockService(page, {
+    recordings: assets,
+    music: [music],
+    handle: async (route, pathname) => {
+      if (pathname === operationPath('export_preflight')) {
+        const body = route.request().postDataJSON() as { document: unknown; profile: ExportProfile };
+        await route.fulfill({
+          json: {
+            space: {
+              directory: '/disposable/track-parity/renders',
+              availableBytes: 64 * 1024 ** 3,
+              estimate: estimateExportSpace(projectSchema.parse(body.document), body.profile),
+              status: 'available',
+              checkedAt: '2026-10-05T10:00:00Z',
+            },
           },
-        },
-      });
-      return;
-    }
-    const video = /^\/api\/media\/([^/]+)\/(?:proxy|thumbnail\/\d+)$/.exec(pathname);
-    const audioPlayback = /^\/api\/audio\/([^/]+)\/playback$/.exec(pathname);
-    if (
-      method === 'GET' &&
-      ((video && assets.some((asset) => asset.id === video[1])) || (audioPlayback && audioPlayback[1] === music.id))
-    ) {
-      await route.continue();
-      return;
-    }
-    if (method === 'HEAD' && audioPlayback && audioPlayback[1] === music.id) {
-      await route.continue();
-      return;
-    }
-    if (
-      pathname === operationPath('music_analysis_status') &&
-      (route.request().postDataJSON() as { mediaId: string }).mediaId === music.id
-    ) {
-      await route.continue();
-      return;
-    }
-    if (pathname === operationPath('music_waveform')) {
-      await route.continue();
-      return;
-    }
-    unexpected.push(`${method} ${pathname}`);
-    await route.abort('blockedbyclient');
+        });
+        return true;
+      }
+      // Only the music analysis read passes, not the recordings' camera motion.
+      if (
+        pathname === operationPath('music_analysis_status') &&
+        (route.request().postDataJSON() as { mediaId: string }).mediaId === music.id
+      ) {
+        await route.continue();
+        return true;
+      }
+      return false;
+    },
   });
   const document = twoTracks();
   memory = await memoryProjects(page, document);

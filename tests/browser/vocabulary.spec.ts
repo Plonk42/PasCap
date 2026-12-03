@@ -5,12 +5,11 @@ import {
   expandedInspectorPreferences,
   gradePoint,
   inspectorTab,
-  isRead,
   openOptions,
-  operationPath,
   serviceOperation,
 } from './editor-helpers.js';
 import { memoryProjects } from './memory-projects.js';
+import { mockService } from './service-mock.js';
 
 for (const viewport of [
   { width: 1440, height: 900 },
@@ -29,34 +28,15 @@ for (const viewport of [
     project.media.videoIds = [recording.id];
     project.clips = [createClip('clip', recording.id, 0, 90)];
     project.adjustments = [adjustmentFrom0(90, [gradePoint(0, { exposure: 0 }), gradePoint(30, { exposure: 0.5 })])];
-    const unexpected: string[] = [];
-    await page.route('**/api/**', async (route) => {
-      const pathname = new URL(route.request().url()).pathname;
-      const payloads: Record<string, unknown> = {
-        '/api/health': {
-          name: 'PasCap',
-          milestone: 'editing-and-export',
-          frameRate: '30000/1001',
-          workerConcurrency: 1,
-          toolchain: null,
-        },
-        [operationPath('list_recordings')]: { assets: [recording], missing: [] },
-        [operationPath('list_music')]: { assets: [], missing: [] },
-        [operationPath('list_jobs')]: { jobs: [] },
-      };
-      if (isRead(route.request()) && payloads[pathname]) {
-        await route.fulfill({ json: payloads[pathname] });
-      } else if (route.request().method() === 'GET' && pathname.startsWith(`/api/media/${recording.id}/`)) {
+    const unexpected = await mockService(page, {
+      recordings: [recording],
+      analyses: true,
+      // Every GET under the recording's media path passes, not only its proxy and thumbnails.
+      handle: async (route, pathname) => {
+        if (route.request().method() !== 'GET' || !pathname.startsWith(`/api/media/${recording.id}/`)) return false;
         await route.continue();
-      } else if (
-        pathname === operationPath('motion_analysis_status') &&
-        (route.request().postDataJSON() as { mediaId: string }).mediaId === recording.id
-      ) {
-        await route.continue();
-      } else {
-        unexpected.push(`${route.request().method()} ${pathname}`);
-        await route.abort('blockedbyclient');
-      }
+        return true;
+      },
     });
     const memory = await memoryProjects(page, project);
     await expandedInspectorPreferences(page);

@@ -20,13 +20,13 @@ import {
   editTransformKeyframe,
   gradePoint,
   inspectorTab,
-  isRead,
   serviceOperation,
   settingTab,
   transformKeyframes,
   transformPoint,
 } from './editor-helpers.js';
 import { memoryProjects, type MemoryProjects } from './memory-projects.js';
+import { mockService } from './service-mock.js';
 
 type Section = 'Color' | 'Speed' | 'Transform';
 const TRACK = 'Track 1';
@@ -180,40 +180,13 @@ for (const viewport of [
 
     test.beforeEach(async ({ page, request }) => {
       await page.setViewportSize(viewport);
-      unexpected = [];
       const { assets } = await serviceOperation(request, 'list_recordings', {});
       const asset = assets.find((item) => item.name === 'pattern-a.mp4' && item.status === 'ready' && item.prepared);
       if (!asset || asset.sourcePath !== path.resolve('.pascap/browser-tests/synthetic-sources/pattern-a.mp4'))
         throw new Error('Animation tests require the existing prepared synthetic pattern; no real-media work.');
       expect(asset.metadata.frameCount).toBe(120);
-      const reads: Record<string, unknown> = {
-        '/api/health': {
-          name: 'PasCap',
-          milestone: 'editing-and-export',
-          frameRate: '30000/1001',
-          workerConcurrency: 1,
-          toolchain: null,
-        },
-        '/api/ops/list_recordings': { assets: [asset], missing: [] },
-        '/api/ops/list_music': { assets: [], missing: [] },
-        '/api/ops/list_jobs': { jobs: [] },
-      };
       // Install first: memoryProjects owns every project write, never the real store.
-      await page.route('**/api/**', async (route) => {
-        const pathname = new URL(route.request().url()).pathname;
-        const method = route.request().method();
-        if (isRead(route.request()) && reads[pathname] !== undefined) {
-          await route.fulfill({ json: reads[pathname] });
-          return;
-        }
-        const media = /^\/api\/media\/([^/]+)\/(?:proxy|thumbnail\/\d+)$/.exec(pathname);
-        if (method === 'GET' && media?.[1] === asset.id) {
-          await route.continue();
-          return;
-        }
-        unexpected.push(`${method} ${pathname}`);
-        await route.abort('blockedbyclient');
-      });
+      unexpected = await mockService(page, { recordings: [asset] });
       const document = createProject('animation-sections-memory', 'Animation sections · memory-only');
       document.media.videoIds = [asset.id];
       document.layers[0]!.name = TRACK;

@@ -1,8 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { MediaAsset } from '../../src/shared/media.js';
 import { createClip, createProject, projectSchema, type ProjectDocument } from '../../src/shared/model.js';
-import { isRead, operationPath, serviceOperation } from './editor-helpers.js';
+import { serviceOperation } from './editor-helpers.js';
 import { memoryProjects, type MemoryProjects, type MemorySession } from './memory-projects.js';
+import { mockService } from './service-mock.js';
 
 const PROJECT_ID = 'browser-assistant';
 let assets: MediaAsset[];
@@ -10,40 +11,13 @@ let memory: MemoryProjects;
 let unexpectedApi: string[];
 
 test.beforeEach(async ({ page, request }) => {
-  unexpectedApi = [];
   const library = await serviceOperation(request, 'list_recordings', {});
   assets = ['pattern-a.mp4', 'pattern-b.mp4'].map((name) => {
     const asset = library.assets.find((item) => item.name === name);
     if (asset?.status !== 'ready') throw new Error(`Assistant session regressions require the ready fixture ${name}.`);
     return asset;
   });
-  const reads: Record<string, unknown> = {
-    '/api/health': {
-      name: 'PasCap',
-      milestone: 'editing-and-export',
-      frameRate: '30000/1001',
-      workerConcurrency: 1,
-      toolchain: null,
-    },
-    [operationPath('list_recordings')]: { assets, missing: [] },
-    [operationPath('list_music')]: { assets: [], missing: [] },
-    [operationPath('list_jobs')]: { jobs: [] },
-  };
-  await page.route('**/api/**', async (route) => {
-    const pathname = new URL(route.request().url()).pathname;
-    const method = route.request().method();
-    if (isRead(route.request()) && reads[pathname] !== undefined) {
-      await route.fulfill({ json: reads[pathname] });
-      return;
-    }
-    const media = /^\/api\/media\/([^/]+)\/(?:proxy|thumbnail\/\d+)$/.exec(pathname);
-    if (method === 'GET' && media && assets.some((asset) => asset.id === media[1])) {
-      await route.continue();
-      return;
-    }
-    unexpectedApi.push(`${method} ${pathname}`);
-    await route.abort('blockedbyclient');
-  });
+  unexpectedApi = await mockService(page, { recordings: assets });
   memory = await memoryProjects(page, project([], 1));
 });
 

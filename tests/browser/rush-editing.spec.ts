@@ -35,7 +35,6 @@ import {
   expandedInspectorPreferences,
   gradePoint,
   inspectorTab,
-  isRead,
   isWrite,
   openOptions,
   operationPath,
@@ -43,6 +42,7 @@ import {
   transformPoint,
 } from './editor-helpers.js';
 import { memoryProjects, type MemoryProjects } from './memory-projects.js';
+import { mockService } from './service-mock.js';
 import { installVideoFrameGate } from './video-frame-gate.js';
 import { singleClipLane } from '../music-lanes.js';
 
@@ -53,7 +53,6 @@ let memory: MemoryProjects;
 let unexpectedApi: string[];
 
 test.beforeEach(async ({ page, request }) => {
-  unexpectedApi = [];
   audioAssets = [];
   await installVideoFrameGate(page);
   // Read already prepared fixtures only. Missing fixtures fail; never prepare or register here.
@@ -77,56 +76,8 @@ test.beforeEach(async ({ page, request }) => {
 
   // Project routes are installed afterwards and take precedence over this deny-by-default guard.
   // Only reads for these existing synthetic proxies/thumbnails (and explicitly selected fixture music) reach the server.
-  const reads: Record<string, unknown> = {
-    '/api/health': {
-      name: 'PasCap',
-      milestone: 'editing-and-export',
-      frameRate: '30000/1001',
-      workerConcurrency: 1,
-      toolchain: null,
-    },
-    [operationPath('list_recordings')]: { assets, missing: [] },
-    [operationPath('list_jobs')]: { jobs: [] },
-  };
-  await page.route('**/api/**', async (route) => {
-    const sent = route.request();
-    const pathname = new URL(sent.url()).pathname;
-    const method = sent.method();
-    if (isRead(sent) && pathname === operationPath('list_music')) {
-      await route.fulfill({ json: { assets: audioAssets, missing: [] } });
-      return;
-    }
-    if (isRead(sent) && reads[pathname] !== undefined) {
-      await route.fulfill({ json: reads[pathname] });
-      return;
-    }
-    const media = /^\/api\/media\/([^/]+)\/(?:proxy|thumbnail\/\d+)$/.exec(pathname);
-    if (method === 'GET' && media && assets.some((asset) => asset.id === media[1])) {
-      await route.continue();
-      return;
-    }
-    const audio = /^\/api\/audio\/([^/]+)\/playback$/.exec(pathname);
-    if ((method === 'GET' || method === 'HEAD') && audio && audioAssets.some((asset) => asset.id === audio[1])) {
-      await route.continue();
-      return;
-    }
-    const statusOf = (
-      operation: 'motion_analysis_status' | 'music_analysis_status',
-      owned: readonly { id: string }[],
-    ): boolean =>
-      pathname === operationPath(operation) &&
-      owned.some((asset) => asset.id === (sent.postDataJSON() as { mediaId: string }).mediaId);
-    if (statusOf('motion_analysis_status', assets) || statusOf('music_analysis_status', audioAssets)) {
-      await route.continue();
-      return;
-    }
-    if (method === 'POST' && pathname === '/api/ops/music_waveform') {
-      await route.continue();
-      return;
-    }
-    unexpectedApi.push(`${method} ${pathname}`);
-    await route.abort('blockedbyclient');
-  });
+  // fixtureMusic adds to this same audioAssets array, which the guard lists and lets through.
+  unexpectedApi = await mockService(page, { recordings: assets, music: audioAssets, analyses: true });
   const document = sequence();
   memory = await memoryProjects(page, document);
   await expandedInspectorPreferences(page);
@@ -236,7 +187,7 @@ async function fixtureMusic(request: APIRequestContext): Promise<AudioAsset> {
       'Music invariance requires the existing ready synthetic test-music.wav fixture; no audio preparation is attempted.',
     );
   }
-  audioAssets = [asset];
+  audioAssets.push(asset);
   return asset;
 }
 
