@@ -1483,7 +1483,8 @@ endpoint, token and loopback), [EDITOR_CONTROLS](EDITOR_CONTROLS.md) (new contro
 6. Image budget: default 640 × 360 and 12-cell sheets, or smaller to save tokens?
    **Answered: service configuration, conservative defaults.**
 7. Should the editor's existing REST routes migrate to operations when touched (proposed),
-   or stay as they are indefinitely? **Answered: when touched, or on demand.**
+   or stay as they are indefinitely? **Answered: on demand; all migrated in
+   [#334](https://github.com/Plonk42/PasCap/issues/334).**
 
 ## Risks and limits
 
@@ -1501,8 +1502,6 @@ endpoint, token and loopback), [EDITOR_CONTROLS](EDITOR_CONTROLS.md) (new contro
 - Automatic exposure is not automatic guidance: a new command appears in `edit` by itself,
   but the playbook may need a sentence, and `.refine()` rules are invisible in JSON Schema
   until the model reads the error message.
-- The registry covers new work; the editor's existing routes migrate only when touched,
-  so two route styles coexist for a while.
 - Follow mode polls; a long assistant session keeps the tab's preview decoding on each
   revision. The interval and the "jump to last edit" behavior need live checks.
 - Nothing here changes rendering, export routing, resource budgets or the proxy/PCM
