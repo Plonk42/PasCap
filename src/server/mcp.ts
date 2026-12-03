@@ -103,7 +103,7 @@ export function toolResult(output: unknown): CallToolResult {
 
 export function mcpServer(resources: ServiceResources): McpServer {
   const context: ServiceContext = { ...resources, caller: 'assistant' };
-  const server = new McpServer({ name: 'pascap', title: 'PasCap', version: '0.1.0' }, { instructions: INSTRUCTIONS });
+  const server = new McpServer({ name: 'pascap', title: 'PasCap', version: '1.0.0' }, { instructions: INSTRUCTIONS });
   for (const operation of assistantOperations) {
     const config = {
       title: operation.title,

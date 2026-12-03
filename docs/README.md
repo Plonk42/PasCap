@@ -1,7 +1,7 @@
 # Documentation
 
-Next steps and dependencies: [ROADMAP.md](ROADMAP.md), backed by the actual GitHub
-issues, outcome milestones and Project work selection rather than an automatically approved feature
+The 1.0 state and its known limits: [ROADMAP.md](ROADMAP.md); work after 1.0 is the open GitHub
+issues and milestones rather than an automatically approved feature
 catalog. [GITHUB_WORKFLOW.md](GITHUB_WORKFLOW.md) defines delivery, CI, labels
 and priorities.
 
@@ -97,7 +97,7 @@ and Git history retain earlier evidence, not current acceptance claims.
   [GitHub Actions](https://github.com/Plonk42/PasCap/actions) records actual-commit
   remote checks. Guides describe current contracts and validation procedures,
   not a second delivery-status ledger; deleted documentation remains in Git history.
-- [FEASIBILITY_REPORT.md](FEASIBILITY_REPORT.md): **historical** two-source preview/
+- [history/FEASIBILITY_REPORT.md](history/FEASIBILITY_REPORT.md): **historical** two-source preview/
   color evidence. It does not qualify current composited throughput or the intended GPU.
 - Follow planned work in [GitHub issues](https://github.com/Plonk42/PasCap/issues)
   and [milestones](https://github.com/Plonk42/PasCap/milestones), with
@@ -113,7 +113,7 @@ and Git history retain earlier evidence, not current acceptance claims.
   completed CI or real-flight acceptance.
 - Working through milestone issues sequentially does not authorize a release,
   milestone closure or real-media job; those still require explicit owner approval.
-- [../EDITOR_IMPLEMENTATION_PLAN.md](../EDITOR_IMPLEMENTATION_PLAN.md) retains the
+- [history/EDITOR_IMPLEMENTATION_PLAN.md](history/EDITOR_IMPLEMENTATION_PLAN.md) retains the
   original plan and chronology.
 - [Historical track-parity design record](design/TRACK_PARITY.md) records the approved #25
   choices: uniform tracks, default-on continuous Ripple with pack-on-enable,

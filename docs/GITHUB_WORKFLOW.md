@@ -101,7 +101,8 @@ branch cancels the older run.
 
 The separate [real-time stress workflow](../.github/workflows/realtime-stress.yml)
 repeats the Chrome music/playback regressions nightly and on manual dispatch. It
-is not a required check. Job summaries list tests near their time limits and
+is disabled on GitHub since the 1.0 release (`gh workflow enable realtime-stress.yml`).
+It is not a required check. Job summaries list tests near their time limits and
 real-time headroom readings.
 
 `main` protection: pull requests for non-admin pushes, **Delivery gate** as the

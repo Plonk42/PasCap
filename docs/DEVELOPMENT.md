@@ -314,7 +314,8 @@ longest main-thread task. These readings are never asserted.
 
 The [real-time stress workflow](../.github/workflows/realtime-stress.yml) repeats
 the Chrome music/playback regressions five times nightly and on manual dispatch
-(1–20 repeats). It is not a required check; a failure there is an early warning
+(1–20 repeats). It is disabled on GitHub since the 1.0 release (`gh workflow enable
+realtime-stress.yml` turns it back on). It is not a required check; a failure there is an early warning
 to triage like any CI-only failure.
 
 **Browser fixture setup resets `.pascap/browser-tests/`**; never store personal work
@@ -391,7 +392,7 @@ content, runner architecture and Ubuntu release; Node dependencies use the lockf
 Native/browser jobs retain failure diagnostics for seven days, never original media
 or the whole generated cache. Action references are commit-pinned and the workflow
 uses read-only repository permissions. It does not deploy GitHub Pages or publish
-an image or binaries. Use [the roadmap](ROADMAP.md) for remaining qualification work.
+an image or binaries. [The roadmap](ROADMAP.md) lists what is not qualified.
 
 The raw reader has a deterministic exit-before-read regression and eager bounded
 read ownership; [#1](https://github.com/Plonk42/PasCap/issues/1) records its delivery
@@ -427,7 +428,7 @@ report format/identifier; historical reports and receipt snapshots stay untouche
 is not saved, but reports/output are written. Keep the tab visible and check the
 **actual renderer**, not assumed discrete-GPU Chrome. Heap excludes decoder/driver/
 total-process memory; reports expose private paths/snapshots, so review before sharing.
-[FEASIBILITY_REPORT.md](FEASIBILITY_REPORT.md) records historical scope, not GPU qualification.
+[FEASIBILITY_REPORT.md](history/FEASIBILITY_REPORT.md) records historical scope, not GPU qualification.
 
 ## Architecture
 
@@ -686,5 +687,5 @@ independent numeric IN/OUT pair (Enter/blur applies, Escape restores) is unchang
 - The project uses the approved [MIT license](../LICENSE); third-party/native
   components and private media keep their own terms. Follow [licensing](LICENSING.md)
   before any binary/image distribution; source publication is not release approval.
-  Preserve [../EDITOR_IMPLEMENTATION_PLAN.md](../EDITOR_IMPLEMENTATION_PLAN.md);
+  Preserve [the original implementation plan](history/EDITOR_IMPLEMENTATION_PLAN.md);
   planning/feature worksheets are scope inputs, not code/assets to copy.

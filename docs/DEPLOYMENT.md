@@ -173,7 +173,7 @@ still need the intended-GPU validation tracked in v0.2.
 
 Native processing is qualified on **FFmpeg/ffprobe 9.0.2** with `libx264`, FFV1,
 AAC, `lut3d`/`xfade`, `setparams`, raw/lossless pixel formats and the `setts`
-bitstream filter; [FEASIBILITY_REPORT.md](FEASIBILITY_REPORT.md) holds the historical
+bitstream filter; [FEASIBILITY_REPORT.md](history/FEASIBILITY_REPORT.md) holds the historical
 evidence. Distribution packages are usually older or configured differently, and a
 build cannot be declared equivalent merely because it starts: proxy correspondence,
 retiming, track composition, BT.709 tags, exact frame counts and music/export

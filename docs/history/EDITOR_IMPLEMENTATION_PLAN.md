@@ -638,7 +638,7 @@ rendering feature or schema version.
   preparation, long real render or intended-GPU performance certification.
 
 The current user workflow is documented in
-[docs/WORKSPACE_AND_RECOVERY.md](docs/WORKSPACE_AND_RECOVERY.md).
+[docs/WORKSPACE_AND_RECOVERY.md](../WORKSPACE_AND_RECOVERY.md).
 
 ## 20. Approved automatic proxies, editing basics and declutter · 2026-10-03
 
@@ -673,7 +673,7 @@ or the deferred long-flight validation.
 
 Current verification and remaining acceptance gates are in
 [GitHub work issues](https://github.com/Plonk42/PasCap/issues); movement semantics are in
-[docs/TIMELINE_EDITING.md](docs/TIMELINE_EDITING.md).
+[docs/TIMELINE_EDITING.md](../TIMELINE_EDITING.md).
 
 ## 21. Approved row-wide shared keyframes and strict v4 · 2026-10-03
 
@@ -769,10 +769,10 @@ development records; they are not rewritten or treated as the current format.
   Intended-GPU and long-flight validation remain deferred by the user; no additional
   real-media work or soundtrack reuse has been approved.
 
-Current contracts: [docs/LAYERS_AND_KEYFRAMES.md](docs/LAYERS_AND_KEYFRAMES.md),
-[docs/SPEED_AND_AUDIO.md](docs/SPEED_AND_AUDIO.md),
-[docs/TIMELINE_EDITING.md](docs/TIMELINE_EDITING.md) and
-[docs/WORKSPACE_AND_RECOVERY.md](docs/WORKSPACE_AND_RECOVERY.md).
+Current contracts: [docs/LAYERS_AND_KEYFRAMES.md](../LAYERS_AND_KEYFRAMES.md),
+[docs/SPEED_AND_AUDIO.md](../SPEED_AND_AUDIO.md),
+[docs/TIMELINE_EDITING.md](../TIMELINE_EDITING.md) and
+[docs/WORKSPACE_AND_RECOVERY.md](../WORKSPACE_AND_RECOVERY.md).
 Verification handoff: [GitHub work issues](https://github.com/Plonk42/PasCap/issues).
 
 ## 22. Approved rush cutting and ripple assembly priority · 2026-10-03
@@ -815,8 +815,8 @@ original/proxy protection, shared project-time row points and native resource bo
   No real folder reimport, proxy preparation, render, sample generation or deferred
   intended-GPU/long-flight qualification is authorised by this UX request.
 
-Workflow contract: [docs/TIMELINE_EDITING.md](docs/TIMELINE_EDITING.md) and
-[docs/WORKSPACE_AND_RECOVERY.md](docs/WORKSPACE_AND_RECOVERY.md).
+Workflow contract: [docs/TIMELINE_EDITING.md](../TIMELINE_EDITING.md) and
+[docs/WORKSPACE_AND_RECOVERY.md](../WORKSPACE_AND_RECOVERY.md).
 Historical verified results remain in Git history; current delivery evidence is
 recorded on [GitHub work issues](https://github.com/Plonk42/PasCap/issues).
 
@@ -845,8 +845,8 @@ retains its established override precedence over each clip's independent base.
   Collision/transition/fade/overlay conflicts reject atomically, without merge or
   transition shortening. Keep clear feedback when row Speed overrides the clip.
 - Commit each completed logical step with verification and relevant documentation,
-  as recorded in [repository instructions](.github/copilot-instructions.md).
+  as recorded in [repository instructions](../../.github/copilot-instructions.md).
 - Verify using disposable synthetic and memory-only projects; the request does not
   authorise user-footage preparation/export or deferred hardware/long-flight jobs.
 
-Contract: [docs/SPEED_AND_AUDIO.md](docs/SPEED_AND_AUDIO.md).
+Contract: [docs/SPEED_AND_AUDIO.md](../SPEED_AND_AUDIO.md).

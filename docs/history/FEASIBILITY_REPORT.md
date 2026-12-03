@@ -12,7 +12,7 @@ decoding architecture based on those results alone.
 This report records the original preview milestone. A subsequent usability step
 adds a compact many-recording library, multi-clip preview using the same two
 decoders, and reversible timeline trim/insert/reorder/history interactions; see
-[TIMELINE_EDITING.md](TIMELINE_EDITING.md). A further v2 extension adds projects,
+[TIMELINE_EDITING.md](../TIMELINE_EDITING.md). A further v2 extension adds projects,
 music, per-clip speed curves and bounded 720p/4K native export. Target-GPU and
 full-flight validation remain pending. The colour measurements below remain
 evidence for the unchanged grading contract, not a new multi-clip performance claim.
@@ -23,12 +23,12 @@ pre-trims and collapsible inspector sections. Preview now uses a bounded pool up
 to nine decoders rather than a fixed pair for multi-layer projects. Native export
 adds sequential RGBA16 animated-layer passes. Those extensions have their own
 numeric/browser evidence in Git history and semantics
-in [LAYERS_AND_KEYFRAMES.md](LAYERS_AND_KEYFRAMES.md). The original two-source
+in [LAYERS_AND_KEYFRAMES.md](../LAYERS_AND_KEYFRAMES.md). The original two-source
 measurements below are preserved; they do not certify layered-GPU throughput.
 
 The later schema-5 project-bin/deletion checkpoint is also historical, not the
 current schema contract. Current uniform-track storage, timing and resource bounds
-are in [LAYERS_AND_KEYFRAMES.md](LAYERS_AND_KEYFRAMES.md); this report's two-source
+are in [LAYERS_AND_KEYFRAMES.md](../LAYERS_AND_KEYFRAMES.md); this report's two-source
 measurements and later-extension descriptions do not certify the current build.
 Current delivery and verification are recorded on
 [GitHub work issues](https://github.com/Plonk42/PasCap/issues) and
@@ -149,7 +149,7 @@ process, decoder and driver memory; the texture estimate is not a memory leak pr
 
 ## Reproduction and scope
 
-See the commands in [../README.md](../README.md). Measurements and their immutable
+See the commands in [../../README.md](../../README.md). Measurements and their immutable
 reference receipt are stored locally in the ignored cache, not in source folders.
 The default full measurement runs two passes for each transition type; the current
 checked run used `--skip-playback --reference` to honour deferred GPU validation.

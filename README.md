@@ -8,11 +8,11 @@ to analyzed music and export a 720p draft or 4K final with native FFmpeg. An AI
 assistant connected through MCP can build a first cut for you to finish. Footage stays
 on your machine and is **referenced in place, never uploaded, copied or modified**.
 
-PasCap is pre-release, but its owner edits real projects with it. Projects saved before clip
+PasCap 1.0 is its first release, used by its owner on real projects. Projects saved before clip
 grades and adjustments replaced track Color cannot be opened and are left unchanged; a later
 format change upgrades projects when they open. Synthetic tests in CI target
-correctness; intended-GPU playback and a complete long-flight edit are still
-qualification work, not performance claims. PasCap runs natively as a local service;
+correctness; long-run A/V drift and resource use have not been measured, so there is no
+performance claim. PasCap runs natively as a local service;
 there is no container package, and GitHub Pages and cloud editing are not deployment
 targets.
 
@@ -39,6 +39,8 @@ targets.
   moves, bookmarks, Undo/Redo and snapping to boundaries, bookmarks and the music's beats.
 - Clip speed: constant 0.1×–8× or a source-frame speed curve with presets such as
   Ramp up, and **Reverse**.
+- **Auto edit** builds a deterministic first cut, without an AI model, from the steady ranges,
+  kept ranges and music analysis into a copy of the project; **Try again** gives another variant.
 
 **Look**
 
@@ -49,6 +51,8 @@ targets.
 - **Auto white balance** keyframes a clip's Temperature and Tint from the light around the playhead;
   **Auto adjust** fits eleven Color settings from the second around the playhead, a whole
   clip or each clip of its track, into clip grades as values or a keyframe.
+- **Match** grades clips like a reference: a timeline frame as graded, a recording frame or a
+  JPEG still as shot, or a registered **style** measured from your own finished edits.
 - Track **Transform** (crop, scale, translate, rotate and Opacity) with its own keyframes, and clip
   **Sharpen**, **Clarity** and **Denoise**.
 - Hold **Original** to compare with the ungraded image; with Shift or Alt, without only the clip
@@ -197,10 +201,10 @@ meant for it, to the assistant over MCP.
 
 ## Roadmap and documentation
 
-Next steps are tracked in [GitHub issues](https://github.com/Plonk42/PasCap/issues)
-and [milestones](https://github.com/Plonk42/PasCap/milestones), including real-workload
-qualification, feedback on the assistant and native toolchain setup. See
-[the roadmap](docs/ROADMAP.md) and the [documentation index](docs/README.md).
+The [roadmap](docs/ROADMAP.md) summarizes the 1.0 state and its known limits; work after 1.0
+is the open [GitHub issues](https://github.com/Plonk42/PasCap/issues) and
+[milestones](https://github.com/Plonk42/PasCap/milestones). See the
+[documentation index](docs/README.md).
 
 - [User guide](docs/USER_GUIDE.md) and [workspace and recovery](docs/WORKSPACE_AND_RECOVERY.md)
 - [Timeline editing and kept ranges](docs/TIMELINE_EDITING.md)
@@ -210,10 +214,10 @@ qualification, feedback on the assistant and native toolchain setup. See
 - [Track Transform](docs/design/SPATIAL_TRANSFORMS.md) · [detail filters, HDR and Local contrast](docs/design/DETAIL_FILTERS.md)
 - [WebCodecs preview decoding](docs/design/WEBCODECS_PREVIEW.md) · [source relinking](docs/design/SOURCE_RELINK.md)
 - [Assistant rough cut through MCP](docs/design/ASSISTANT_MCP.md) · [Auto edit](docs/design/AUTO_EDIT.md)
-- [UX and local hardening](docs/UX_HARDENING.md) · [local deployment](docs/DEPLOYMENT.md) · [historical feasibility study](docs/FEASIBILITY_REPORT.md)
+- [UX and local hardening](docs/UX_HARDENING.md) · [local deployment](docs/DEPLOYMENT.md) · [historical feasibility study](docs/history/FEASIBILITY_REPORT.md)
 
-The original [implementation plan](EDITOR_IMPLEMENTATION_PLAN.md) and feature
-inspection worksheets are retained as design history, not a promise to reproduce
+The original [implementation plan](docs/history/EDITOR_IMPLEMENTATION_PLAN.md) is retained
+as design history, not a promise to reproduce
 CapCut's feature catalog. No CapCut assets/source or Derusher implementation
 is included. Titles, general-purpose masks, optical flow, HDR output or HDR footage
 (the track HDR look is an SDR effect), source-video audio and cloud collaboration
