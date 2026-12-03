@@ -99,6 +99,10 @@ async function missingProject(page: Page, request: APIRequestContext) {
   return { video, music, bodies };
 }
 
+// The editor keeps polling the libraries while the mocked relink jobs stay queued: a read still passing
+// through the mock when the page closes must not fail the finished test.
+test.afterEach(({ page }) => page.unrouteAll({ behavior: 'ignoreErrors' }));
+
 test('a missing original is flagged and relinked to a chosen moved copy, for video and music', async ({
   page,
   request,
@@ -181,4 +185,6 @@ test('a typed folder in a recording relink searches that folder', async ({ page,
   await dialog.getByRole('button', { name: 'Relink path' }).click();
   await expect(dialog).toBeHidden();
   expect(bodies).toEqual([{ url: operationPath('relink_folder'), body: { directory: '/media/new-drive' } }]);
+  // The libraries read after the accepted search no longer report the original missing.
+  await expect(page.locator('.media-missing-bar')).toBeHidden();
 });
