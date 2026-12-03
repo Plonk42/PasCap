@@ -104,7 +104,6 @@ describe('assistant sessions', () => {
 
     const saved = await readFile(file, 'utf8');
     await expect(projects.save(project, 1)).rejects.toMatchObject({ statusCode: 423 });
-    await expect(projects.rename('flight', 'Other', 1)).rejects.toMatchObject({ statusCode: 423 });
     await expect(
       call('editor', 'edit', { projectId: 'flight', expectedRevision: 1, commands: [bookmark(30)] }),
     ).rejects.toMatchObject({ statusCode: 423 });

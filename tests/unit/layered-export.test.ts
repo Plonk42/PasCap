@@ -362,7 +362,6 @@ describe('current-schema production dispatch and read-only validation', () => {
         error: expect.stringContaining(`schema version ${version}`),
       });
       await expect(store.load(id)).rejects.toThrow(`requires ${SUPPORTED_VERSIONS}`);
-      await expect(store.rename(id, 'No migration', 0)).rejects.toThrow('existing file was not changed');
       await expect(store.save(createProject(id, 'No migration'), 0)).rejects.toThrow('existing file was not changed');
       expect(await readFile(filename, 'utf8')).toBe(bytes);
     }

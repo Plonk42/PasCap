@@ -32,7 +32,6 @@ import {
   runImportProject,
   runLoadProject,
   runProjectSummaries,
-  runRenameProject,
   runSaveProject,
 } from './projects.js';
 import {
@@ -89,7 +88,6 @@ export const runners: OperationRunners = {
   load_project: runLoadProject,
   create_project: runCreateProject,
   save_project: runSaveProject,
-  rename_project: runRenameProject,
   delete_project: runDeleteProject,
   import_project: runImportProject,
   browse_roots: runBrowseRoots,

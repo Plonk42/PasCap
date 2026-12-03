@@ -19,7 +19,7 @@ export type Caller = 'editor' | 'assistant';
 /** What operations may use of the service. */
 export interface ServiceContext {
   caller: Caller;
-  projects: Pick<ProjectStore, 'list' | 'load' | 'save' | 'create' | 'rename' | 'delete' | 'decodeFile'>;
+  projects: Pick<ProjectStore, 'list' | 'load' | 'save' | 'create' | 'delete' | 'decodeFile'>;
   sessions: Pick<
     AssistantSessions,
     | 'current'

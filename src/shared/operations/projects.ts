@@ -55,22 +55,6 @@ export const saveProject = defineOperation({
   audience: ['editor'],
 });
 
-export const renameProject = defineOperation({
-  name: 'rename_project',
-  title: 'Rename a project',
-  description: 'Changes the title of a saved project when its saved revision is still the expected one.',
-  input: z
-    .object({
-      projectId,
-      title: titleSchema,
-      expectedRevision: described(frameSchema, 'The saved revision the user renamed.'),
-    })
-    .strict(),
-  output: documentOutput,
-  access: 'write',
-  audience: ['editor'],
-});
-
 export const deleteProject = defineOperation({
   name: 'delete_project',
   title: 'Delete a project',

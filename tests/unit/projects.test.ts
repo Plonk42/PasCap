@@ -123,7 +123,6 @@ describe('multiple-project store', () => {
       const filename = path.join(directory, 'projects', `${id}.json`);
       await atomicWrite(filename, bytes);
       await expect(store.load(id)).rejects.toThrow(`Unsupported project schema version ${schemaVersion}`);
-      await expect(store.rename(id, 'No migration', 0)).rejects.toThrow(`requires ${SUPPORTED_VERSIONS}`);
       await expect(store.save(createProject(id, 'No overwrite'), 0)).rejects.toThrow('existing file was not changed');
       expect(await store.list()).toEqual([
         expect.objectContaining({
@@ -166,7 +165,6 @@ describe('multiple-project store', () => {
       const bytes = JSON.stringify({ ...document, id });
       await writeFile(filename, bytes);
       await expect(store.load(id)).rejects.toThrow();
-      await expect(store.rename(id, 'Do not rewrite', saved.revision)).rejects.toThrow('existing file was not changed');
       await expect(store.save(createProject(id, 'No defaults'), 0)).rejects.toThrow('existing file was not changed');
       expect((await store.list()).find((entry) => entry.id === id)!.compatible).toBe(false);
       expect(await readFile(filename, 'utf8')).toBe(bytes);
@@ -208,7 +206,6 @@ describe('multiple-project store', () => {
     const oldPath = path.join(directory, 'projects', `${oldId}.json`);
     await writeFile(oldPath, oldBytes);
     await expect(store.load(oldId)).rejects.toThrow(`requires ${SUPPORTED_VERSIONS}`);
-    await expect(store.rename(oldId, 'No overwrite', 0)).rejects.toThrow('existing file was not changed');
     await expect(store.save(createProject(oldId, 'No overwrite'), 0)).rejects.toThrow('existing file was not changed');
     expect((await store.list()).find((summary) => summary.id === oldId)!.compatible).toBe(false);
     expect(await readFile(oldPath, 'utf8')).toBe(oldBytes);
@@ -499,24 +496,19 @@ describe('multiple-project store', () => {
     expect((await store.list())[0]).toMatchObject({ compatible: true, revision: 2, clipCount: 4, duration: 85 });
   });
 
-  it('serializes rename against saves and other renames without losing a newer edit', async () => {
+  it('serializes concurrent saves of one revision without losing a newer edit', async () => {
     const store = new ProjectStore(await temp());
     const document = await store.create('Flight');
     const edited = { ...document, clips: [createClip('clip-a', 'registered-video', 0, 60)] };
-    const results = await Promise.allSettled([store.rename(document.id, '  Renamed  ', 1), store.save(edited, 1)]);
+    const results = await Promise.allSettled([store.save({ ...document, title: 'Titled' }, 1), store.save(edited, 1)]);
     expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
     const rejected = results.find((result) => result.status === 'rejected');
     expect(rejected?.status === 'rejected' ? rejected.reason.statusCode : null).toBe(409);
     const current = await store.load(document.id);
     expect(current.revision).toBe(2);
-    expect(current.title).toBe('Renamed');
+    expect(current.title).toBe('Titled');
     expect(current.clips).toEqual([]);
-    const renames = await Promise.allSettled([store.rename(document.id, 'A', 2), store.rename(document.id, 'B', 2)]);
-    expect(renames.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
-    expect((await store.load(document.id)).revision).toBe(3);
-    await expect(store.rename(document.id, 'Stale', 2)).rejects.toMatchObject({ statusCode: 409 });
     await expect(store.save({ ...current, revision: 3 }, 2)).rejects.toMatchObject({ statusCode: 409 });
-    await expect(store.rename('missing-project', 'Missing', 0)).rejects.toMatchObject({ statusCode: 404 });
     await expect(store.create('   ')).rejects.toThrow();
   });
 
@@ -631,7 +623,6 @@ describe('multiple-project store', () => {
     await expect(store.load('incomplete')).rejects.toThrow('speed');
     await expect(store.load('broken')).rejects.toMatchObject({ statusCode: 422 });
     await expect(store.load('mismatch')).rejects.toThrow('ID does not match');
-    await expect(store.rename('old', 'Overwrite', 0)).rejects.toMatchObject({ statusCode: 422 });
     await expect(store.save(createProject('old', 'Overwrite'), 0)).rejects.toMatchObject({ statusCode: 422 });
     expect(await readFile(path.join(folder, 'old.json'), 'utf8')).toBe(old);
     expect(await readFile(path.join(folder, 'incomplete.json'), 'utf8')).toBe(incomplete);
@@ -647,7 +638,6 @@ describe('multiple-project store', () => {
     await Promise.all(
       invalid.map(async (id) => {
         await expect(store.load(id)).rejects.toThrow();
-        await expect(store.rename(id, 'Invalid', 0)).rejects.toThrow();
         await expect(store.delete(id, null)).rejects.toThrow();
         await expect(store.save({ ...createProject('safe', 'Safe'), id }, 0)).rejects.toThrow();
       }),
@@ -722,7 +712,7 @@ describe('multiple-project HTTP API', () => {
     expect(await service.projects.list()).toEqual([]);
   });
 
-  it('creates, lists, loads, renames and revision-saves projects, including the existing preview-lab key', async () => {
+  it('creates, lists, loads and revision-saves projects, including the existing preview-lab key', async () => {
     const directory = await temp();
     const service = await serviceAt(directory);
     const firstResponse = await service.app.inject(op('create_project', { title: 'First' }));
@@ -737,15 +727,15 @@ describe('multiple-project HTTP API', () => {
     expect(second.id).not.toBe(first.id);
     expect((await service.app.inject(op('project_summaries', {}))).json().projects).toHaveLength(2);
     expect((await service.app.inject(op('load_project', { projectId: first.id }))).json().document).toEqual(first);
-    const renamed = await service.app.inject(
-      op('rename_project', { projectId: first.id, title: '  New title  ', expectedRevision: 1 }),
+    const titled = await service.app.inject(
+      op('save_project', { document: { ...first, title: 'New title' }, expectedRevision: 1 }),
     );
-    expect(renamed.statusCode).toBe(200);
-    const current = projectSchema.parse(renamed.json().document);
+    expect(titled.statusCode).toBe(200);
+    const current = projectSchema.parse(titled.json().document);
     expect(current.title).toBe('New title');
     expect(current.revision).toBe(2);
     expect(
-      (await service.app.inject(op('rename_project', { projectId: first.id, title: 'Stale', expectedRevision: 1 })))
+      (await service.app.inject(op('save_project', { document: { ...first, title: 'Stale' }, expectedRevision: 1 })))
         .statusCode,
     ).toBe(409);
     const resaved = await service.app.inject(
@@ -777,10 +767,6 @@ describe('multiple-project HTTP API', () => {
     expect((await service.app.inject(op('create_project', { title: 'X', id: 'chosen-id' }))).statusCode).toBe(400);
     expect((await service.app.inject(op('load_project', { projectId: 'bad/id' }))).statusCode).toBe(400);
     expect((await service.app.inject(op('load_project', { projectId: 'missing' }))).statusCode).toBe(404);
-    expect(
-      (await service.app.inject(op('rename_project', { projectId: 'missing', title: 'X', expectedRevision: -1 })))
-        .statusCode,
-    ).toBe(400);
     const old = JSON.stringify({ ...createProject('old', 'Old project'), schemaVersion: 1 });
     await atomicWrite(path.join(directory, 'projects', 'old.json'), old);
     expect((await service.app.inject(op('project_summaries', {}))).json().projects[0].compatible).toBe(false);
@@ -818,10 +804,6 @@ describe('multiple-project HTTP API', () => {
     expect(loaded.statusCode).toBe(422);
     expect(loaded.json().error).toContain('schema version 3');
     expect(loaded.json().error).toContain(`requires ${SUPPORTED_VERSIONS}`);
-    const renamed = await service.app.inject(
-      op('rename_project', { projectId: 'legacy-v3', title: 'Overwrite', expectedRevision: 0 }),
-    );
-    expect(renamed.statusCode).toBe(422);
     const overwritten = await service.app.inject(
       op('save_project', { document: createProject('legacy-v3', 'Overwrite'), expectedRevision: 0 }),
     );

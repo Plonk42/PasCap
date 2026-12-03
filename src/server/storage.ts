@@ -269,14 +269,6 @@ export class ProjectStore {
       }
     });
   }
-  async rename(id: string, title: string, expectedRevision: number): Promise<ProjectDocument> {
-    this.filename(id);
-    frameSchema.parse(expectedRevision);
-    return this.#writer.run(async () => {
-      const current = await this.load(id);
-      return this.write(projectSchema.parse({ ...current, title }), expectedRevision, 'user');
-    });
-  }
   async save(
     document: ProjectDocument,
     expectedRevision: number,

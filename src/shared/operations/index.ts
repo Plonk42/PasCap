@@ -23,15 +23,7 @@ import {
 } from './music-library.js';
 import { musicWaveform } from './music-waveform.js';
 import { compareRecordings, recordingSheet, referenceStill, still, timelineSheet } from './pictures.js';
-import {
-  createProject,
-  deleteProject,
-  importProject,
-  loadProject,
-  projectSummaries,
-  renameProject,
-  saveProject,
-} from './projects.js';
+import { createProject, deleteProject, importProject, loadProject, projectSummaries, saveProject } from './projects.js';
 import {
   analyzeMotion,
   importRecordingFolder,
@@ -88,7 +80,6 @@ export const operations = [
   loadProject,
   createProject,
   saveProject,
-  renameProject,
   deleteProject,
   importProject,
   browseRoots,

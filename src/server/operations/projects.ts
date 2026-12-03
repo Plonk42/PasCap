@@ -4,7 +4,6 @@ import type {
   importProject,
   loadProject,
   projectSummaries,
-  renameProject,
   saveProject,
 } from '../../shared/operations/projects.js';
 import { ServiceError } from '../errors.js';
@@ -30,11 +29,6 @@ export const runSaveProject: OperationRunner<typeof saveProject> = async (
   await assertProjectSources(document, library, audio, imageLibrary);
   return { document: await projects.save(document, expectedRevision, writerOf(caller)) };
 };
-
-export const runRenameProject: OperationRunner<typeof renameProject> = async (
-  { projects },
-  { projectId, title, expectedRevision },
-) => ({ document: await projects.rename(projectId, title, expectedRevision) });
 
 export const runDeleteProject: OperationRunner<typeof deleteProject> = async (
   { projects },

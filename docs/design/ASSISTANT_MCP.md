@@ -634,16 +634,6 @@ Write; for editor. Replaces a saved project with the document of the editor when
 | `document`         | object  | The whole project; its ID names the saved project. |
 | `expectedRevision` | integer | The saved revision this document was edited from.  |
 
-#### `rename_project`
-
-Write; for editor. Changes the title of a saved project when its saved revision is still the expected one.
-
-| Input              | Type    | Description                          |
-| ------------------ | ------- | ------------------------------------ |
-| `projectId`        | string  | ID of the saved project.             |
-| `title`            | string  | Title of the project.                |
-| `expectedRevision` | integer | The saved revision the user renamed. |
-
 #### `delete_project`
 
 Write; for editor. Deletes a saved project when its saved revision is still the expected one; recordings and caches stay registered.

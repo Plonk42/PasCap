@@ -83,9 +83,6 @@ describe.skipIf(!enabled)('current-schema storage/archive integration · generat
       await expect(store.load(id)).rejects.toThrow(
         `schema version ${version}; this build requires ${SUPPORTED_VERSIONS}`,
       );
-      await expect(store.rename(id, 'Must not rewrite an older file', 0)).rejects.toThrow(
-        'existing file was not changed',
-      );
       await expect(store.save(createProject(id, 'No migration'), 0)).rejects.toThrow('existing file was not changed');
     }
     const summaries = await store.list();
