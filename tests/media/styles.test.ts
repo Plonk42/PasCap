@@ -12,6 +12,7 @@ const enabled = process.env['PASCAP_MEDIA_TESTS'] === '1';
 const roots: string[] = [];
 const services: Awaited<ReturnType<typeof createApp>>[] = [];
 const headers = { host: '127.0.0.1:4318', 'x-pascap-client': 'preview-lab' };
+const op = (name: string, payload: object) => ({ method: 'POST' as const, url: `/api/ops/${name}`, headers, payload });
 
 async function fixture() {
   const root = await mkdtemp(path.join(os.tmpdir(), 'pascap-styles-native-'));
@@ -103,19 +104,14 @@ describe.skipIf(!enabled)('registered styles · disposable native fixture', () =
     await still(config, image);
     const before = await readFile(video);
 
-    const browse = await app.inject({ method: 'GET', url: `/api/styles/browse?rootId=root-0`, headers });
+    const browse = await app.inject(op('browse_style_references', { rootId: 'root-0' }));
     expect(browse.statusCode).toBe(200);
     expect(browse.json().entries.map((entry: { name: string; kind: string }) => [entry.name, entry.kind])).toEqual([
       ['edit.mp4', 'video'],
       ['frame.jpg', 'still'],
     ]);
 
-    const created = await app.inject({
-      method: 'POST',
-      url: '/api/styles',
-      headers,
-      payload: { name: 'Bright edits', paths: [video, image] },
-    });
+    const created = await app.inject(op('create_style', { name: 'Bright edits', paths: [video, image] }));
     expect(created.statusCode).toBe(200);
     const { style } = created.json();
     expect(style).toMatchObject({
@@ -137,7 +133,7 @@ describe.skipIf(!enabled)('registered styles · disposable native fixture', () =
     // Paths stay on the service: the list names files only.
     expect(JSON.stringify(listed.json())).not.toContain(sources);
 
-    const removed = await app.inject({ method: 'DELETE', url: `/api/styles/${style.id}`, headers });
+    const removed = await app.inject(op('delete_style', { styleId: style.id }));
     expect(removed.json()).toEqual({ deleted: true });
     expect((await app.inject({ method: 'POST', url: '/api/ops/list_styles', headers, payload: {} })).json()).toEqual({
       styles: [],
@@ -152,8 +148,7 @@ describe.skipIf(!enabled)('registered styles · disposable native fixture', () =
     await symlink(outside, linked);
     const text = path.join(sources, 'notes.txt');
     await writeFile(text, 'not a picture');
-    const register = (paths: string[]) =>
-      app.inject({ method: 'POST', url: '/api/styles', headers, payload: { name: 'Refused', paths } });
+    const register = (paths: string[]) => app.inject(op('create_style', { name: 'Refused', paths }));
     expect((await register([outside])).statusCode).toBe(403);
     expect((await register([text])).statusCode).toBe(400);
     expect((await register([linked])).statusCode).toBeGreaterThanOrEqual(400);

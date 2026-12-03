@@ -51,7 +51,8 @@ import { validateSourceRanges } from '../shared/source-range.js';
 import { calculateLayout, layerClips } from '../shared/timeline.js';
 import type { Toolchain } from '../shared/toolchain.js';
 import type { AnalysisFrame } from '../shared/white-balance.js';
-import { api, proxyUrl, type RequestOptions } from './api.js';
+import type { OperationOutput } from '../shared/operations/index.js';
+import { IMPORT_TIMEOUT_MS, proxyUrl, type RequestOptions } from './api.js';
 import { Autosave, type SaveState } from './autosave.js';
 import { AssistantEditingBanner, AssistantEndedBanner, useFollowAssistant } from './AssistantSession.js';
 import type { BestRangeChange } from './best-ranges.js';
@@ -120,6 +121,16 @@ declare global {
   interface Window {
     pascapLab?: EditorDebug;
   }
+}
+
+const IMPORT_OPTIONS: RequestOptions = { timeoutMs: IMPORT_TIMEOUT_MS };
+
+async function loadDocument(projectId: string, options?: RequestOptions): Promise<ProjectDocument> {
+  return (await callOperation('load_project', { projectId }, options)).document;
+}
+
+async function saveDocument(document: ProjectDocument, expectedRevision: number): Promise<ProjectDocument> {
+  return (await callOperation('save_project', { document, expectedRevision })).document;
 }
 
 const Projects = lazy(() => import('./Projects.js').then((module) => ({ default: module.Projects })));
@@ -552,7 +563,11 @@ export function App() {
   const refresh = useCallback(async (options?: RequestOptions) => {
     const sequence = ++refreshSequence.current;
     const generation = jobGeneration.current;
-    const [library, queue, audio] = await Promise.all([api.library(options), api.jobs(options), api.audio(options)]);
+    const [library, queue, audio] = await Promise.all([
+      callOperation('list_recordings', {}, options),
+      callOperation('list_jobs', {}, options),
+      callOperation('list_music', {}, options),
+    ]);
     if (!mounted.current || options?.signal?.aborted || sequence !== refreshSequence.current) return;
     latestAssets.current = library.assets;
     setAssets(library.assets);
@@ -1017,7 +1032,7 @@ export function App() {
       engine.current?.pause();
       autosave.current?.dispose();
       history.current = new EditHistory(loaded);
-      autosave.current = new Autosave(loaded, api.save, setSaveState);
+      autosave.current = new Autosave(loaded, saveDocument, setSaveState);
       current.current = loaded;
       lastPreview.current = '';
       requestedFrame.current = 0;
@@ -1070,14 +1085,14 @@ export function App() {
       if (editedAt !== null && duration > 0 && !engine.current?.diagnostics().playing)
         requestedFrame.current = Math.min(editedAt, duration - 1);
       publish(loaded, true);
-      autosave.current = new Autosave(loaded, api.save, setSaveState);
+      autosave.current = new Autosave(loaded, saveDocument, setSaveState);
       setSaveState({ state: 'saved', message: 'Saved on this device', revision: loaded.revision, recovery: null });
     },
     [publish],
   );
   const savedRevision = useCallback(() => autosave.current?.revision ?? null, []);
   const editorIdle = useCallback(() => !autosave.current?.dirty && !drafting.current, []);
-  const loadSaved = useCallback(async (id: string) => (await api.load(id)).document, []);
+  const loadSaved = useCallback((id: string) => loadDocument(id), []);
   const assistant = useFollowAssistant({
     projectId: project?.id ?? null,
     revision: savedRevision,
@@ -1193,7 +1208,7 @@ export function App() {
       });
       setToolchain(health.toolchain);
       await refresh({ signal: controller.signal });
-      const list = (await api.projects({ signal: controller.signal })).projects;
+      const list = (await callOperation('project_summaries', {}, { signal: controller.signal })).projects;
       if (controller.signal.aborted) return;
       setProjectList(list);
       let preferred = new URL(location.href).searchParams.get('project');
@@ -1208,7 +1223,7 @@ export function App() {
       let chosen = requested?.compatible ? requested : undefined;
       if (!preferred) chosen = list.find((item) => item.compatible);
       if (chosen) {
-        const loaded = (await api.load(chosen.id, { signal: controller.signal })).document;
+        const loaded = await loadDocument(chosen.id, { signal: controller.signal });
         if (controller.signal.aborted) return;
         installProject(loaded);
       } else {
@@ -1446,7 +1461,7 @@ export function App() {
     refreshJobs: refreshAfterAcceptance,
     open: async (id) => {
       await flushBeforeSwitch();
-      installProject((await api.load(id)).document);
+      installProject(await loadDocument(id));
       refreshProjectList();
     },
     replace: (document) => {
@@ -1596,14 +1611,13 @@ export function App() {
     (
       await act(async () => {
         await flushBeforeSwitch();
-        installProject((await api.load(id)).document);
+        installProject(await loadDocument(id));
         setError('');
       })
     ).ok;
   const refreshProjectList = (): void => {
     // A read failure cannot turn an accepted create into an invitation to retry the POST.
-    void api
-      .projects()
+    void callOperation('project_summaries', {})
       .then((result) => {
         if (mounted.current) setProjectList(result.projects);
       })
@@ -1615,7 +1629,7 @@ export function App() {
     (
       await act(async () => {
         await flushBeforeSwitch();
-        const loaded = (await api.createProject(title)).document;
+        const loaded = (await callOperation('create_project', { title })).document;
         installProject(loaded);
         setError('');
         refreshProjectList();
@@ -1627,7 +1641,7 @@ export function App() {
         const write = await chooseProjectFile(entry.title);
         if (!write) return;
         await flushBeforeSwitch();
-        await write((await api.load(entry.id)).document);
+        await write(await loadDocument(entry.id));
       })
     ).ok;
   const openProjectFile = async (file: File): Promise<boolean> =>
@@ -1635,7 +1649,7 @@ export function App() {
       await act(async () => {
         const value = await readProjectFile(file);
         await flushBeforeSwitch();
-        installProject((await api.importProject(value)).document);
+        installProject((await callOperation('import_project', { document: value })).document);
         setError('');
         refreshProjectList();
       })
@@ -1646,7 +1660,10 @@ export function App() {
         const isCurrent = current.current?.id === entry.id;
         if (isCurrent) await flushBeforeSwitch();
         const revision = isCurrent ? autosave.current!.revision : entry.revision;
-        await api.deleteProject(entry.id, entry.compatible ? revision : null);
+        await callOperation('delete_project', {
+          projectId: entry.id,
+          expectedRevision: entry.compatible ? revision : null,
+        });
         // Once deletion is accepted, a later read/storage failure must never invite a repeat DELETE.
         setProjectList((previous) => previous.filter((item) => item.id !== entry.id));
         if (isCurrent) {
@@ -1667,11 +1684,11 @@ export function App() {
         if (!current.current) throw new Error('Open and save a project before exporting.');
         receiveJob(
           (
-            await api.export(
-              { ...current.current, revision: autosave.current?.revision ?? current.current.revision },
+            await callOperation('start_export', {
+              document: { ...current.current, revision: autosave.current?.revision ?? current.current.revision },
               profile,
               outputName,
-            )
+            })
           ).job,
         );
         exportAccepted.current = true;
@@ -1689,20 +1706,21 @@ export function App() {
     setActionError('');
     setShowProjects(true);
     void act(async () => {
-      setProjectList((await api.projects()).projects);
+      setProjectList((await callOperation('project_summaries', {})).projects);
     });
   };
   const prepare = async (ids: string[], blackOutDamage = false): Promise<void> => {
     const result = await act(async () => {
       // Serial requests respect the one-heavy-job queue; no hidden preparation on hover.
+      const options = blackOutDamage ? { blackOutDamage } : {};
       await forEachSerial(new Set(ids), async (id) => {
-        receiveJob((await api.prepare(id, blackOutDamage)).job);
+        receiveJob((await callOperation('prepare_recording', { mediaId: id, ...options })).job);
       });
     });
     if (result.ok) refreshAfterAcceptance();
   };
   const prepareAudio = async (id: string): Promise<void> => {
-    const result = await act(() => api.prepareAudio(id));
+    const result = await act(() => callOperation('prepare_music', { mediaId: id }));
     if (result.ok) {
       receiveJob(result.value.job);
       refreshAfterAcceptance();
@@ -1725,11 +1743,14 @@ export function App() {
     const target = relinking?.target;
     if (!target) return Promise.resolve(false);
     return queueRelink(() =>
-      target.kind === 'video' ? api.relinkMedia(target.id, path) : api.relinkAudio(target.id, path),
+      callOperation(target.kind === 'video' ? 'relink_recording' : 'relink_music', { mediaId: target.id, path }),
     );
   };
-  const relinkFolder = (directory: string): Promise<boolean> => queueRelink(() => api.relinkFolder(directory));
-  const importOriginals = async (operation: () => ReturnType<typeof api.importFolder>): Promise<ImportResult> => {
+  const relinkFolder = (directory: string): Promise<boolean> =>
+    queueRelink(() => callOperation('relink_folder', { directory }));
+  const importOriginals = async (
+    operation: () => Promise<OperationOutput<'import_recording_folder'>>,
+  ): Promise<ImportResult> => {
     const failed: ImportResult = {
       ok: false,
       added: 0,
@@ -1772,7 +1793,7 @@ export function App() {
       ),
     };
   };
-  const importMusic = async (operation: () => ReturnType<typeof api.importAudio>): Promise<boolean> => {
+  const importMusic = async (operation: () => Promise<OperationOutput<'register_music'>>): Promise<boolean> => {
     const importingProjectId = current.current?.id;
     if (!importingProjectId) {
       setActionError('Create or open a project before importing music.');
@@ -1817,13 +1838,16 @@ export function App() {
     return imageImportResult(result.value);
   };
   const importActions: ImportActions = {
-    registerVideos: (paths) => importOriginals(() => api.registerPaths(paths)),
-    registerMusic: (path) => importMusic(() => api.importSelectedAudio(path)),
-    registerImages: (paths) => importImages(() => api.registerImagePaths(paths)),
-    importFolder: (directory) => importOriginals(() => api.importFolder(directory)),
+    registerVideos: (paths) =>
+      importOriginals(() => callOperation('register_recordings', { paths: [...paths] }, IMPORT_OPTIONS)),
+    registerMusic: (path) => importMusic(() => callOperation('register_music', { path }, IMPORT_OPTIONS)),
+    registerImages: (paths) =>
+      importImages(() => callOperation('register_images', { paths: [...paths] }, IMPORT_OPTIONS)),
+    importFolder: (directory) =>
+      importOriginals(() => callOperation('import_recording_folder', { directory }, IMPORT_OPTIONS)),
     importVideoPath: (path) =>
       importOriginals(async () => {
-        const { asset, job } = await api.registerMedia(path);
+        const { asset, job } = await callOperation('register_recording_path', { path }, IMPORT_OPTIONS);
         return {
           assets: [asset],
           errors: [],
@@ -1834,8 +1858,8 @@ export function App() {
           queueErrors: [],
         };
       }),
-    importMusicPath: (path) => importMusic(() => api.importAudio(path)),
-    importImagePath: (path) => importImages(() => api.registerImage(path)),
+    importMusicPath: (path) => importMusic(() => callOperation('register_music_path', { path }, IMPORT_OPTIONS)),
+    importImagePath: (path) => importImages(() => callOperation('register_image_path', { path }, IMPORT_OPTIONS)),
   };
   const openMedia = (): void => {
     workspace.update({ mediaOpen: true, ...(workspace.viewport.width < 980 ? { inspectorOpen: false } : {}) });
@@ -1946,7 +1970,7 @@ export function App() {
     (
       await act(async () => {
         if (!current.current) throw new Error('No project is open.');
-        const loaded = (await api.load(current.current.id)).document;
+        const loaded = await loadDocument(current.current.id);
         installProject(loaded);
         setError('');
       })
@@ -1999,7 +2023,7 @@ export function App() {
           checkpointId,
           title: `${title.slice(0, 200 - tail.length)}${tail}`,
         });
-        installProject((await api.load(copy.projectId)).document);
+        installProject(await loadDocument(copy.projectId));
         refreshProjectList();
       })
     ).ok;
@@ -2014,7 +2038,7 @@ export function App() {
           checkpointId,
           expectedRevision: autosave.current!.revision,
         });
-        adoptSaved((await api.load(projectId)).document);
+        adoptSaved(await loadDocument(projectId));
         assistant.dismiss();
       })
     ).ok;
@@ -2580,9 +2604,11 @@ export function App() {
                         if (current.current)
                           receiveJob(
                             (
-                              await api.reference({
-                                ...current.current,
-                                revision: autosave.current?.revision ?? current.current.revision,
+                              await callOperation('start_reference', {
+                                document: {
+                                  ...current.current,
+                                  revision: autosave.current?.revision ?? current.current.revision,
+                                },
                               })
                             ).job,
                           );
@@ -2743,7 +2769,7 @@ export function App() {
             void autoEdit.open(jobId);
           }}
           onCancel={async (id) => {
-            const result = await act(() => api.cancel(id), 'activity');
+            const result = await act(() => callOperation('cancel_job', { jobId: id }), 'activity');
             if (result.ok) receiveJob(result.value.job);
             return result.ok;
           }}

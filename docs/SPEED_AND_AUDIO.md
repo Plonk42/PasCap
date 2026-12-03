@@ -575,8 +575,8 @@ ignored, never deleted. Music analyzed before this
 version, or whose analysis is stale, failed or was canceled, shows
 **Tempo and beats not analyzed** with **Analyze music** under **Recording** in
 **Audio → Music**; otherwise that line shows the tempo, meter and beat count, or the job's
-progress. `GET /api/audio/<id>/analysis` returns `{ analysis, job }`;
-`POST /api/audio/<id>/analysis` queues the job. A canceled or failed analysis leaves the
+progress. The `music_analysis_status` operation returns `{ analysis, job }`;
+`analyze_music` queues the job. A canceled or failed analysis leaves the
 PCM cache and playback untouched. Beats and hits map to project frames through each music
 clip's placement, source range and loops (`musicBeatFrames`, `musicHitFrames`). Unit tests use
 synthetic click tracks, modulated noise, swing, a tempo change, a soft passage under an

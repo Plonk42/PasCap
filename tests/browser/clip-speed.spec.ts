@@ -3,7 +3,7 @@ import { clipSpeedPreset } from '../../src/shared/clip-speed.js';
 import type { MediaAsset } from '../../src/shared/media.js';
 import { createClip, createProject, projectSchema, type ProjectDocument } from '../../src/shared/model.js';
 import { calculateLayout } from '../../src/shared/timeline.js';
-import { clipAction, expandedInspectorPreferences } from './editor-helpers.js';
+import { clipAction, expandedInspectorPreferences, isRead, operationPath, serviceOperation } from './editor-helpers.js';
 import { memoryProjects, type MemoryProjects } from './memory-projects.js';
 
 let memory: MemoryProjects;
@@ -12,7 +12,7 @@ let unexpected: string[];
 
 test.beforeEach(async ({ page, request }) => {
   unexpected = [];
-  const library = (await (await request.get('/api/media')).json()) as { assets: MediaAsset[] };
+  const library = await serviceOperation(request, 'list_recordings', {});
   assets = ['pattern-a.mp4', 'pattern-b.mp4'].map((name) => {
     const asset = library.assets.find(
       (item) => item.name === name && item.status === 'ready' && item.prepared !== null,
@@ -29,13 +29,13 @@ test.beforeEach(async ({ page, request }) => {
       workerConcurrency: 1,
       toolchain: null,
     },
-    '/api/media': { assets, missing: [] },
-    '/api/audio': { assets: [], missing: [] },
-    '/api/jobs': { jobs: [] },
+    [operationPath('list_recordings')]: { assets, missing: [] },
+    [operationPath('list_music')]: { assets: [], missing: [] },
+    [operationPath('list_jobs')]: { jobs: [] },
   };
   await page.route('**/api/**', async (route) => {
     const pathname = new URL(route.request().url()).pathname;
-    if (route.request().method() === 'GET' && reads[pathname] !== undefined) {
+    if (isRead(route.request()) && reads[pathname] !== undefined) {
       await route.fulfill({ json: reads[pathname] });
       return;
     }

@@ -4,56 +4,30 @@ import { constants } from 'node:fs';
 import { access, open } from 'node:fs/promises';
 import path from 'node:path';
 import { z, ZodError } from 'zod';
-import { exportRequestSchema } from '../shared/export.js';
-import { MAX_FOOTAGE_FILES } from '../shared/footage.js';
-import { frameSchema, idSchema, projectSchema } from '../shared/model.js';
+import { idSchema } from '../shared/model.js';
 import type { Toolchain } from '../shared/toolchain.js';
 import { AudioLibrary } from './audio.js';
 import { BrowsePreviews } from './browse-previews.js';
 import { createConfig, type ServiceConfig } from './config.js';
 import { errorMessage, isNotFound, ServiceError } from './errors.js';
 import { restoreExports } from './export-archive.js';
-import { requireExportReserve } from './export-space.js';
-import { preflightExport, startExport } from './export.js';
 import { assertNoSymlinks, assertSourceIdentity, parseByteRange } from './files.js';
 import { FootageBrowser } from './footage.js';
 import { ImageLibrary } from './images.js';
 import { JobQueue } from './jobs.js';
 import { registerOperations } from './operations/index.js';
 import { AutoEditResults } from './auto-edit-results.js';
-import { assertProjectSources } from './project-sources.js';
-import { submitFolderRelink } from './relink.js';
 import { MediaLibrary, MediaQueueError } from './library.js';
 import { MCP_PATH, mcpToken, registerMcp } from './mcp.js';
 import { AssistantConnection } from './assistant-connection.js';
 import { AssistantSessions } from './sessions.js';
-import { startReference } from './reference.js';
 import { StillRenderer } from './stills.js';
 import { ensurePrivateDirectory, ProjectStore } from './storage.js';
 import { StyleLibrary } from './styles.js';
-import { MAX_STYLE_REFERENCES, styleNameSchema, styleSummary } from '../shared/styles.js';
 import { IMAGE_MIME } from '../shared/images.js';
 
 const idParams = z.object({ id: idSchema });
-const importSchema = z.object({ directory: z.string().min(1).max(4096) }).strict();
-const registerSchema = z.object({ path: z.string().min(1).max(4096) }).strict();
-const footageQuerySchema = z
-  .object({ rootId: z.string().min(1).max(128), directory: z.string().min(1).max(4096).optional() })
-  .strict();
 const previewQuerySchema = z.object({ path: z.string().min(1).max(4096) }).strict();
-const registerPathsSchema = z
-  .object({ paths: z.array(z.string().min(1).max(4096)).min(1).max(MAX_FOOTAGE_FILES) })
-  .strict();
-const saveSchema = z.object({ document: projectSchema, expectedRevision: frameSchema }).strict();
-const referenceSchema = z.object({ document: projectSchema }).strict();
-const titleSchema = z.string().trim().min(1).max(200);
-const createProjectSchema = z.object({ title: titleSchema }).strict();
-const renameProjectSchema = z.object({ title: titleSchema, expectedRevision: frameSchema }).strict();
-const deleteProjectSchema = z.object({ expectedRevision: frameSchema.nullable() }).strict();
-const importProjectSchema = z.object({ document: z.unknown() }).strict();
-const createStyleSchema = z
-  .object({ name: styleNameSchema, paths: z.array(z.string().min(1).max(4096)).min(1).max(MAX_STYLE_REFERENCES) })
-  .strict();
 
 function validateLocalRequest(request: FastifyRequest, reply: FastifyReply, config: ServiceConfig): void {
   const host = request.headers.host;
@@ -158,6 +132,7 @@ export async function createApp(config = createConfig(), toolchain: Toolchain | 
     library,
     audio,
     imageLibrary,
+    footage,
     jobs,
     stills: new StillRenderer(config, library, jobs),
     assistant: new AssistantConnection(config.port, config.dataDir),
@@ -201,14 +176,6 @@ export async function createApp(config = createConfig(), toolchain: Toolchain | 
       toolchain,
     }),
   );
-  app.get('/api/media', async (_request, reply) =>
-    reply.send({ assets: library.list(), missing: await library.missing() }),
-  );
-  app.get('/api/footage/roots', async () => ({ roots: await footage.roots() }));
-  app.get('/api/footage', async (request) => {
-    const query = footageQuerySchema.parse(request.query);
-    return footage.browse(query.rootId, query.directory);
-  });
   app.get('/api/footage/preview', async (request, reply) => {
     const filename = footage.validateVideoPath(previewQuerySchema.parse(request.query).path);
     reply.header('Cache-Control', 'private, no-cache');
@@ -221,39 +188,6 @@ export async function createApp(config = createConfig(), toolchain: Toolchain | 
     });
     const preview = await previews.get(filename, controller.signal);
     return reply.type('image/jpeg').header('ETag', `"${preview.tag}"`).send(preview.image);
-  });
-  app.post('/api/media/register-paths', async (request, reply) => {
-    const paths = footage.validatePaths(registerPathsSchema.parse(request.body).paths);
-    return reply.code(202).send(await library.addFilesForEditing(paths));
-  });
-  app.post('/api/media/import', async (request, reply) =>
-    reply
-      .code(202)
-      .send(await library.importForEditing(footage.validateManualPath(importSchema.parse(request.body).directory))),
-  );
-  app.post('/api/media/register', async (request, reply) =>
-    reply
-      .code(202)
-      .send(await library.addForEditing(footage.validateManualPath(registerSchema.parse(request.body).path))),
-  );
-  app.post('/api/media/:id/prepare', async (request) => {
-    const { blackOutDamage } = z.object({ blackOutDamage: z.boolean().optional() }).strict().parse(request.body);
-    return { job: await library.prepare(idParams.parse(request.params).id, blackOutDamage === true) };
-  });
-  app.post('/api/media/:id/relink', async (request, reply) => {
-    const { path: filename } = registerSchema.parse(request.body);
-    return reply
-      .code(202)
-      .send({ job: library.relink(idParams.parse(request.params).id, footage.validateManualPath(filename)) });
-  });
-  app.get('/api/media/:id/motion', async (request) => {
-    const asset = library.get(idParams.parse(request.params).id);
-    await assertSourceIdentity(asset.sourcePath, asset.fingerprint);
-    return { analysis: await library.motion(asset.id), job: library.motionJob(asset.id) };
-  });
-  app.post('/api/media/:id/motion', async (request, reply) => {
-    z.object({}).strict().parse(request.body);
-    return reply.code(202).send({ job: library.analyzeMotion(idParams.parse(request.params).id) });
   });
   app.route({
     method: ['GET', 'HEAD'],
@@ -283,37 +217,6 @@ export async function createApp(config = createConfig(), toolchain: Toolchain | 
       throw new ServiceError('Indexed thumbnail not found.', 404);
     await serveRegisteredFile(request, reply, library.thumbnailPath(asset, parameters.frame), 'image/jpeg');
   });
-  app.get('/api/audio', async (_request, reply) =>
-    reply.send({ assets: await audio.availableList(), missing: await audio.missing() }),
-  );
-  app.get('/api/audio/roots', async () => ({ roots: await footage.roots() }));
-  app.get('/api/audio/browse', async (request) => {
-    const query = footageQuerySchema.parse(request.query);
-    return footage.browseAudio(query.rootId, query.directory);
-  });
-  app.get('/api/styles/browse', async (request) => {
-    const query = footageQuerySchema.parse(request.query);
-    return footage.browseReferences(query.rootId, query.directory);
-  });
-  app.post('/api/styles', async (request) => {
-    const { name, paths } = createStyleSchema.parse(request.body);
-    return { style: styleSummary(await styles.create(name, paths)) };
-  });
-  app.delete('/api/styles/:id', async (request) => {
-    await styles.remove(idParams.parse(request.params).id);
-    return { deleted: true };
-  });
-  app.get('/api/images', async (_request, reply) =>
-    reply.send({ images: imageLibrary.list(), missing: await imageLibrary.missing() }),
-  );
-  app.post('/api/images/register-paths', async (request) => {
-    const { paths } = registerPathsSchema.parse(request.body);
-    return imageLibrary.register(paths.map((filename) => footage.validateImagePath(filename)));
-  });
-  app.post('/api/images/register', async (request) => {
-    const filename = footage.validateManualPath(registerSchema.parse(request.body).path);
-    return imageLibrary.register([filename]);
-  });
   app.route({
     method: ['GET', 'HEAD'],
     url: '/api/images/:id/file',
@@ -321,27 +224,6 @@ export async function createApp(config = createConfig(), toolchain: Toolchain | 
       const image = await imageLibrary.original(idParams.parse(request.params).id);
       await serveRegisteredFile(request, reply, image.sourcePath, IMAGE_MIME[image.format]);
     },
-  });
-  app.post('/api/audio/register-selected', async (request, reply) => {
-    const selected = footage.validateAudioPath(registerSchema.parse(request.body).path);
-    return reply.code(202).send(await audio.register(selected));
-  });
-  app.post('/api/audio/register', async (request, reply) =>
-    reply.code(202).send(await audio.register(registerSchema.parse(request.body).path)),
-  );
-  app.post('/api/audio/:id/prepare', async (request, reply) => {
-    z.object({}).strict().parse(request.body);
-    return reply.code(202).send({ job: await audio.prepare(idParams.parse(request.params).id) });
-  });
-  app.post('/api/audio/:id/relink', async (request, reply) => {
-    const { path: filename } = registerSchema.parse(request.body);
-    const job = await audio.relink(idParams.parse(request.params).id, footage.validateManualPath(filename));
-    return reply.code(202).send({ job });
-  });
-  app.post('/api/relink-folder', async (request, reply) => {
-    const directory = footage.validateManualPath(importSchema.parse(request.body).directory);
-    const job = await submitFolderRelink(jobs, config.dataDir, [library, audio], directory);
-    return reply.code(202).send({ job });
   });
   app.route({
     method: ['GET', 'HEAD'],
@@ -351,77 +233,8 @@ export async function createApp(config = createConfig(), toolchain: Toolchain | 
       await serveRegisteredFile(request, reply, audio.playbackPath(asset), 'application/octet-stream');
     },
   });
-  app.get('/api/audio/:id/waveform', async (request) => ({
-    waveform: (await audio.assertReady(idParams.parse(request.params).id)).waveform,
-  }));
-  app.get('/api/audio/:id/analysis', async (request) => {
-    const asset = audio.get(idParams.parse(request.params).id);
-    await assertSourceIdentity(asset.sourcePath, asset.fingerprint);
-    return { analysis: await audio.analysis(asset.id), job: audio.analysisJob(asset.id) };
-  });
-  app.post('/api/audio/:id/analysis', async (request, reply) => {
-    z.object({}).strict().parse(request.body);
-    return reply.code(202).send({ job: audio.analyze(idParams.parse(request.params).id) });
-  });
-  app.get('/api/projects', async () => ({ projects: await projects.list() }));
-  app.post('/api/projects', async (request, reply) =>
-    reply.code(201).send({ document: await projects.create(createProjectSchema.parse(request.body).title) }),
-  );
-  app.get('/api/projects/:id', async (request) => ({
-    document: await projects.load(idParams.parse(request.params).id),
-  }));
-  app.post('/api/projects/:id/rename', async (request) => {
-    const body = renameProjectSchema.parse(request.body);
-    return { document: await projects.rename(idParams.parse(request.params).id, body.title, body.expectedRevision) };
-  });
-  app.delete('/api/projects/:id', async (request) => {
-    const body = deleteProjectSchema.parse(request.body);
-    await projects.delete(idParams.parse(request.params).id, body.expectedRevision);
-    return { deleted: true };
-  });
-  app.put('/api/projects/:id', async (request) => {
-    const body = saveSchema.parse(request.body);
-    if (body.document.id !== idParams.parse(request.params).id)
-      throw new ServiceError('Project ID must match its route.');
-    await assertProjectSources(body.document, library, audio, imageLibrary);
-    return { document: await projects.save(body.document, body.expectedRevision) };
-  });
-  app.post('/api/projects/import', async (request, reply) => {
-    const document = projects.decodeFile(importProjectSchema.parse(request.body).document);
-    try {
-      await assertProjectSources(document, library, audio, imageLibrary);
-    } catch (error) {
-      if (!(error instanceof ServiceError && error.statusCode === 404)) throw error;
-      throw new ServiceError(
-        'This project file uses recordings, music or images that are not imported in this PasCap service. Nothing was created.',
-        422,
-      );
-    }
-    return reply.code(201).send({ document: await projects.save(document, 0) });
-  });
   registerOperations(app, operationContext);
   registerMcp(app, operationContext, mcp);
-  app.get('/api/jobs', (_request, reply) => reply.send({ jobs: jobs.list() }));
-  app.get('/api/jobs/:id', (request, reply) => reply.send({ job: jobs.get(idParams.parse(request.params).id) }));
-  app.post('/api/jobs/:id/cancel', (request, reply) => {
-    z.object({}).strict().parse(request.body);
-    jobs.cancel(idParams.parse(request.params).id);
-    return reply.send({ job: jobs.get(idParams.parse(request.params).id) });
-  });
-  app.post('/api/reference', (request, reply) =>
-    reply.send({ job: startReference(referenceSchema.parse(request.body).document, library) }),
-  );
-  app.post('/api/exports/preflight', async (request) => {
-    const body = exportRequestSchema.parse(request.body);
-    return { space: await preflightExport(body.document, body.profile, library, (id) => audio.get(id)) };
-  });
-  app.post('/api/exports', async (request, reply) => {
-    const body = exportRequestSchema.parse(request.body);
-    requireExportReserve(await preflightExport(body.document, body.profile, library, (id) => audio.get(id)));
-    return reply
-      .code(202)
-      .send({ job: startExport(body.document, body.profile, library, (id) => audio.get(id), body.outputName) });
-  });
   for (const type of ['reference', 'export', 'receipt'] as const) {
     app.route({
       method: ['GET', 'HEAD'],

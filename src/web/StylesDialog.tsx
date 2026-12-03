@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from 'react';
 import type { FootageRoot, ReferenceDirectory } from '../shared/footage.js';
 import { MAX_STYLE_REFERENCES, MAX_STYLE_NAME } from '../shared/styles.js';
-import { api } from './api.js';
+import { callOperation } from './operations.js';
 import { Icon } from './icons.js';
 import { Modal } from './Modal.js';
 import { browseReferences, deleteStyle, referencesLabel, registerStyle, useStyles } from './styles.js';
@@ -31,7 +31,7 @@ export function StylesDialog({ onClose }: Readonly<{ onClose: () => void }>) {
     );
   };
   useEffect(() => {
-    api.footageRoots().then(
+    callOperation('browse_roots', {}).then(
       ({ roots: found }) => {
         setRoots(found);
         const first = found.find((root) => root.available);

@@ -3,6 +3,7 @@ import type { AudioAsset } from '../../src/shared/audio.js';
 import type { MediaAsset, MediaJob } from '../../src/shared/media.js';
 import { createProject, PROJECT_SCHEMA_VERSION } from '../../src/shared/model.js';
 import { EARLIER_SCHEMA_VERSIONS } from '../unit/project-fixtures.js';
+import { serviceOperation } from './editor-helpers.js';
 import { memoryProjects, type MemoryProjects } from './memory-projects.js';
 
 let memory: MemoryProjects;
@@ -13,8 +14,8 @@ const initialId = 'project-bin-first';
 const initialTitle = 'First flight · memory-only';
 
 test.beforeEach(async ({ page, request }) => {
-  const library = (await (await request.get('/api/media')).json()) as { assets: MediaAsset[] };
-  const audio = (await (await request.get('/api/audio')).json()) as { assets: AudioAsset[] };
+  const library = await serviceOperation(request, 'list_recordings', {});
+  const audio = await serviceOperation(request, 'list_music', {});
   video = library.assets.find((asset) => asset.name === 'pattern-a.mp4')!;
   reused = library.assets.find((asset) => asset.name === 'pattern-b.mp4')!;
   music = audio.assets[0]!;
@@ -69,12 +70,11 @@ test('reimporting prepared media associates it only with the current project and
   let imports = 0;
   let preparations = 0;
   page.on('request', (request) => {
-    if (request.method() === 'POST' && request.url().includes('/prepare')) preparations++;
+    if (/^\/api\/ops\/prepare_(recording|music)$/.test(new URL(request.url()).pathname)) preparations++;
   });
-  await page.route('**/api/media/import', async (route) => {
+  await page.route('**/api/ops/import_recording_folder', async (route) => {
     imports++;
     await route.fulfill({
-      status: 202,
       json: { assets: [reused], errors: [], ignored: 0, added: 0, existing: 1, jobs: [], queueErrors: [] },
     });
   });
@@ -113,7 +113,7 @@ test('audio imports persist in the new project bin without assigning a music tra
     outputUrl: null,
     receiptUrl: null,
   };
-  await page.route('**/api/audio/register', (route) => route.fulfill({ status: 202, json: { asset: music, job } }));
+  await page.route('**/api/ops/register_music_path', (route) => route.fulfill({ json: { asset: music, job } }));
   const id = await create(page);
   await page.getByRole('tab', { name: 'Audio', exact: true }).click();
   const trigger = page.getByRole('button', { name: 'Import music', exact: true });
@@ -156,7 +156,7 @@ test('deleting another project requires confirmation, supports cancel, and leave
   await expect(page.getByRole('searchbox', { name: 'Search projects' })).toBeFocused();
   expect(() => memory.snapshot(other.id)).toThrow('Unknown memory-only project');
   expect(await page.evaluate(() => window.pascapLab!.project()!.id)).toBe(initialId);
-  const remaining = (await (await request.get('/api/media')).json()) as { assets: MediaAsset[] };
+  const remaining = await serviceOperation(request, 'list_recordings', {});
   expect(remaining.assets.some((asset) => asset.id === video.id)).toBe(true);
 });
 
@@ -198,8 +198,8 @@ test('a failed or stale deletion keeps the confirmation and current project with
 }) => {
   let deletes = 0;
   await page.getByRole('button', { name: 'Open projects', exact: true }).click();
-  await page.route(`**/api/projects/${initialId}`, async (route) => {
-    if (route.request().method() !== 'DELETE') {
+  await page.route('**/api/ops/delete_project', async (route) => {
+    if ((route.request().postDataJSON() as { projectId: string }).projectId !== initialId) {
       await route.fallback();
       return;
     }
@@ -226,11 +226,7 @@ for (const oldVersion of EARLIER_SCHEMA_VERSIONS)
   }) => {
     let deleted = false;
     let reads = 0;
-    await page.route('**/api/projects', async (route) => {
-      if (route.request().method() !== 'GET') {
-        await route.fallback();
-        return;
-      }
+    await page.route('**/api/ops/project_summaries', async (route) => {
       await route.fulfill({
         json: {
           projects: deleted
@@ -250,13 +246,22 @@ for (const oldVersion of EARLIER_SCHEMA_VERSIONS)
         },
       });
     });
-    await page.route('**/api/projects/old-v6', async (route) => {
-      if (route.request().method() !== 'DELETE') {
-        reads++;
-        await route.abort('blockedbyclient');
+    await page.route(/\/api\/ops\/(load_project|save_project)$/, async (route) => {
+      const body = route.request().postDataJSON() as { projectId?: string; document?: { id?: string } };
+      if ((body.projectId ?? body.document?.id) !== 'old-v6') {
+        await route.fallback();
         return;
       }
-      expect(route.request().postDataJSON()).toEqual({ expectedRevision: null });
+      reads++;
+      await route.abort('blockedbyclient');
+    });
+    await page.route('**/api/ops/delete_project', async (route) => {
+      const body = route.request().postDataJSON() as { projectId: string };
+      if (body.projectId !== 'old-v6') {
+        await route.fallback();
+        return;
+      }
+      expect(body).toEqual({ projectId: 'old-v6', expectedRevision: null });
       deleted = true;
       await route.fulfill({ json: { deleted: true } });
     });

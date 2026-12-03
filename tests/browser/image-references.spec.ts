@@ -10,7 +10,13 @@ import { matchFrame, towardsMatch } from '../../src/shared/look-match.js';
 import type { MediaAsset } from '../../src/shared/media.js';
 import { createClip, createProject, projectSchema, type ProjectDocument } from '../../src/shared/model.js';
 import type { AnalysisFrame } from '../../src/shared/white-balance.js';
-import { expandedInspectorPreferences, inspectorTab } from './editor-helpers.js';
+import {
+  expandedInspectorPreferences,
+  inspectorTab,
+  isRead,
+  operationPath,
+  serviceOperation,
+} from './editor-helpers.js';
 import { memoryProjects, type MemoryProjects } from './memory-projects.js';
 
 let memory: MemoryProjects;
@@ -69,9 +75,7 @@ const LISTING: FootageDirectory = {
 async function open(page: Page, imageIds: string[]): Promise<void> {
   unexpected = [];
   registered = [];
-  const response = await page.request.get('/api/media');
-  expect(response.ok()).toBe(true);
-  const library = (await response.json()) as { assets: MediaAsset[] };
+  const library = await serviceOperation(page.request, 'list_recordings', {});
   assets = ['pattern-a.mp4', 'pattern-b.mp4'].map((name) => {
     const asset = library.assets.find(
       (item) => item.name === name && item.status === 'ready' && item.prepared !== null,
@@ -88,18 +92,18 @@ async function open(page: Page, imageIds: string[]): Promise<void> {
       workerConcurrency: 1,
       toolchain: null,
     },
-    '/api/media': { assets, missing: [] },
-    '/api/audio': { assets: [], missing: [] },
-    '/api/jobs': { jobs: [] },
-    '/api/images': { images: [IMAGE], missing: [] },
-    '/api/footage/roots': { roots: [ROOT] },
-    '/api/footage': LISTING,
-    '/api/audio/browse': { ...LISTING, entries: [] },
+    [operationPath('list_recordings')]: { assets, missing: [] },
+    [operationPath('list_music')]: { assets: [], missing: [] },
+    [operationPath('list_jobs')]: { jobs: [] },
+    [operationPath('list_images')]: { images: [IMAGE], missing: [] },
+    [operationPath('browse_roots')]: { roots: [ROOT] },
+    [operationPath('browse_footage')]: LISTING,
+    [operationPath('browse_music')]: { ...LISTING, entries: [] },
   };
   await page.route('**/api/**', async (route) => {
     const pathname = new URL(route.request().url()).pathname;
     const method = route.request().method();
-    if (method === 'GET' && reads[pathname] !== undefined) {
+    if (isRead(route.request()) && reads[pathname] !== undefined) {
       await route.fulfill({ json: reads[pathname] });
       return;
     }
@@ -112,13 +116,20 @@ async function open(page: Page, imageIds: string[]): Promise<void> {
       await route.fulfill({ status: 404, json: { error: 'No preview in this mocked folder.' } }).catch(() => {});
       return;
     }
-    if (method === 'POST' && pathname === '/api/images/register-paths') {
+    if (pathname === operationPath('register_images')) {
       registered.push((route.request().postDataJSON() as { paths: string[] }).paths);
       await route.fulfill({ json: { images: [IMAGE], errors: [] } });
       return;
     }
-    const media = /^\/api\/media\/([^/]+)\/(?:proxy|motion|thumbnail\/\d+)$/.exec(pathname);
+    const media = /^\/api\/media\/([^/]+)\/(?:proxy|thumbnail\/\d+)$/.exec(pathname);
     if (method === 'GET' && media && assets.some((asset) => asset.id === media[1])) {
+      await route.continue();
+      return;
+    }
+    if (
+      pathname === operationPath('motion_analysis_status') &&
+      assets.some((asset) => asset.id === (route.request().postDataJSON() as { mediaId: string }).mediaId)
+    ) {
       await route.continue();
       return;
     }

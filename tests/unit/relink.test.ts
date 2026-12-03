@@ -15,6 +15,7 @@ import { runProcess } from '../../src/server/process.js';
 import * as storage from '../../src/server/storage.js';
 import { audioAssetSchema } from '../../src/shared/audio.js';
 import { registrySchema, type VideoMetadata } from '../../src/shared/media.js';
+import type { OperationName } from '../../src/shared/operations/index.js';
 import { framesToSeconds, PROJECT_FPS } from '../../src/shared/timing.js';
 
 // FFmpeg/FFprobe never run; hashing, identity, persistence and the job queue are real.
@@ -28,6 +29,10 @@ const roots: string[] = [];
 const queues: JobQueue[] = [];
 const services: Awaited<ReturnType<typeof createApp>>[] = [];
 const headers = { host: '127.0.0.1:4318', 'x-pascap-client': 'preview-lab' };
+
+function op(name: OperationName, payload: object) {
+  return { method: 'POST' as const, url: `/api/ops/${name}`, headers, payload };
+}
 
 function metadata(): VideoMetadata {
   return {
@@ -225,7 +230,7 @@ describe('video relink', () => {
     expect(library.list()).toHaveLength(1);
   });
 
-  it('is offered through the HTTP service', async () => {
+  it('is offered through the service operations', async () => {
     const { card, drive, config } = await setup();
     const service = await createApp(config);
     services.push(service);
@@ -234,17 +239,12 @@ describe('video relink', () => {
     const accepted = await service.library.addForEditing(original);
     await service.jobs.wait(accepted.job!.id);
     const moved = await moveToDrive(original, drive);
-    const listed = await service.app.inject({ url: '/api/media', headers });
+    const listed = await service.app.inject(op('list_recordings', {}));
     expect(listed.json().missing).toEqual([accepted.asset.id]);
-    const response = await service.app.inject({
-      method: 'POST',
-      url: `/api/media/${accepted.asset.id}/relink`,
-      headers: { ...headers, 'content-type': 'application/json' },
-      payload: { path: moved },
-    });
-    expect(response.statusCode).toBe(202);
+    const response = await service.app.inject(op('relink_recording', { mediaId: accepted.asset.id, path: moved }));
+    expect(response.statusCode).toBe(200);
     expect((await service.jobs.wait(response.json().job.id)).state).toBe('completed');
-    expect((await service.app.inject({ url: '/api/media', headers })).json().missing).toEqual([]);
+    expect((await service.app.inject(op('list_recordings', {}))).json().missing).toEqual([]);
   });
 });
 
@@ -321,13 +321,8 @@ describe('folder relink', () => {
     return { ...directories, service, ids, musicId: music.id };
   }
   async function relinkFolder(service: Awaited<ReturnType<typeof createApp>>, directory: string) {
-    const response = await service.app.inject({
-      method: 'POST',
-      url: '/api/relink-folder',
-      headers: { ...headers, 'content-type': 'application/json' },
-      payload: { directory },
-    });
-    expect(response.statusCode, response.body).toBe(202);
+    const response = await service.app.inject(op('relink_folder', { directory }));
+    expect(response.statusCode, response.body).toBe(200);
     return service.jobs.wait(response.json().job.id);
   }
 
@@ -380,12 +375,7 @@ describe('folder relink', () => {
 
   it('refuses a folder that does not exist', async () => {
     const { drive, service } = await folderFixture({});
-    const response = await service.app.inject({
-      method: 'POST',
-      url: '/api/relink-folder',
-      headers: { ...headers, 'content-type': 'application/json' },
-      payload: { directory: path.join(drive, 'absent') },
-    });
+    const response = await service.app.inject(op('relink_folder', { directory: path.join(drive, 'absent') }));
     expect(response.statusCode).toBe(404);
     expect(service.jobs.list()).toEqual([]);
   });

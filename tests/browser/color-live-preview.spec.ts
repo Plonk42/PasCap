@@ -1,10 +1,17 @@
 import { expect, test, type Page } from '@playwright/test';
 import path from 'node:path';
 import { applyCommand } from '../../src/shared/commands.js';
-import type { MediaAsset } from '../../src/shared/media.js';
 import { createClip, createProject, projectSchema, type ProjectDocument } from '../../src/shared/model.js';
 import { calculateLayout } from '../../src/shared/timeline.js';
-import { adjustmentFrom0, expandedInspectorPreferences, gradePoint, inspectorTab } from './editor-helpers.js';
+import {
+  adjustmentFrom0,
+  expandedInspectorPreferences,
+  gradePoint,
+  inspectorTab,
+  isRead,
+  operationPath,
+  serviceOperation,
+} from './editor-helpers.js';
 import { memoryProjects, type MemoryProjects } from './memory-projects.js';
 
 let memory: MemoryProjects;
@@ -13,7 +20,7 @@ let unexpected: string[];
 test.beforeEach(async ({ page, request }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   unexpected = [];
-  const { assets } = (await (await request.get('/api/media')).json()) as { assets: MediaAsset[] };
+  const { assets } = await serviceOperation(request, 'list_recordings', {});
   const asset = assets.find((item) => item.name === 'pattern-a.mp4' && item.status === 'ready' && item.prepared);
   if (!asset || asset.sourcePath !== path.resolve('.pascap/browser-tests/synthetic-sources/pattern-a.mp4'))
     throw new Error('Live preview tests require the prepared synthetic pattern; no real-media work.');
@@ -25,14 +32,14 @@ test.beforeEach(async ({ page, request }) => {
       workerConcurrency: 1,
       toolchain: null,
     },
-    '/api/media': { assets: [asset], missing: [] },
-    '/api/audio': { assets: [], missing: [] },
-    '/api/jobs': { jobs: [] },
+    [operationPath('list_recordings')]: { assets: [asset], missing: [] },
+    [operationPath('list_music')]: { assets: [], missing: [] },
+    [operationPath('list_jobs')]: { jobs: [] },
   };
   await page.route('**/api/**', async (route) => {
     const pathname = new URL(route.request().url()).pathname;
     const method = route.request().method();
-    if (method === 'GET' && reads[pathname] !== undefined) return route.fulfill({ json: reads[pathname] });
+    if (isRead(route.request()) && reads[pathname] !== undefined) return route.fulfill({ json: reads[pathname] });
     if (method === 'GET' && new RegExp(`^/api/media/${asset.id}/(proxy|thumbnail/\\d+)$`).test(pathname))
       return route.continue();
     unexpected.push(`${method} ${pathname}`);

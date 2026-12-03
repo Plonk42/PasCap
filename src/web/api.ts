@@ -1,14 +1,4 @@
 import { z } from 'zod';
-import { audioAssetSchema } from '../shared/audio.js';
-import { exportPreflightSchema } from '../shared/export-space.js';
-import type { ExportProfile } from '../shared/export.js';
-import { audioDirectorySchema, footageDirectorySchema, footageRootSchema } from '../shared/footage.js';
-import { imageAssetSchema, imageRegistrationSchema } from '../shared/images.js';
-import { jobSchema, mediaAssetSchema } from '../shared/media.js';
-import { motionAnalysisSchema } from '../shared/motion-analysis.js';
-import { idSchema, projectSchema, type ProjectDocument } from '../shared/model.js';
-import { musicAnalysisSchema } from '../shared/music-analysis.js';
-import { projectSummarySchema } from '../shared/projects.js';
 import { toolchainSchema } from '../shared/toolchain.js';
 
 export type ApiErrorKind = 'http' | 'network' | 'timeout' | 'response' | 'aborted' | 'request';
@@ -39,16 +29,7 @@ export interface RequestOptions {
 const READ_TIMEOUT_MS = 15_000;
 const WRITE_TIMEOUT_MS = 120_000;
 // Folder registration probes every source serially; audio registration also probes before replying.
-const IMPORT_TIMEOUT_MS = 600_000;
-const importResultSchema = z.object({
-  assets: z.array(mediaAssetSchema),
-  errors: z.array(z.object({ path: z.string(), message: z.string() })),
-  ignored: z.number().int().nonnegative(),
-  added: z.number().int().nonnegative(),
-  existing: z.number().int().nonnegative(),
-  jobs: z.array(jobSchema),
-  queueErrors: z.array(z.object({ mediaId: z.string(), message: z.string() })),
-});
+export const IMPORT_TIMEOUT_MS = 600_000;
 const errorSchema = z.object({ error: z.string().refine((message) => message.trim().length > 0) });
 const healthSchema = z
   .object({
@@ -192,31 +173,6 @@ export async function request<T>(
 export const api = {
   // A validated response is readiness: the actual service has no separate "ready" field.
   health: (options?: RequestOptions) => request('/api/health', healthSchema, 'GET', undefined, options),
-  library: (options?: RequestOptions) =>
-    request(
-      '/api/media',
-      z.object({ assets: z.array(mediaAssetSchema), missing: z.array(idSchema) }),
-      'GET',
-      undefined,
-      options,
-    ),
-  jobs: (options?: RequestOptions) =>
-    request('/api/jobs', z.object({ jobs: z.array(jobSchema) }), 'GET', undefined, options),
-  importFolder: (directory: string) =>
-    request('/api/media/import', importResultSchema, 'POST', { directory }, { timeoutMs: IMPORT_TIMEOUT_MS }),
-  footageRoots: (options?: RequestOptions) =>
-    request(
-      '/api/footage/roots',
-      z.object({ roots: z.array(footageRootSchema).max(32) }).strict(),
-      'GET',
-      undefined,
-      options,
-    ),
-  browseFootage: (rootId: string, directory?: string, options?: RequestOptions) => {
-    const query = new URLSearchParams({ rootId });
-    if (directory !== undefined) query.set('directory', directory);
-    return request(`/api/footage?${query}`, footageDirectorySchema, 'GET', undefined, options);
-  },
   /** A small JPEG of a browsed recording; the original itself is never sent. */
   footagePreview: async (path: string, signal: AbortSignal): Promise<Blob> => {
     let response: Response;
@@ -236,129 +192,4 @@ export const api = {
     if (image.type !== 'image/jpeg') throw responseFailure(response.status, true);
     return image;
   },
-  registerPaths: (paths: readonly string[]) =>
-    request('/api/media/register-paths', importResultSchema, 'POST', { paths }, { timeoutMs: IMPORT_TIMEOUT_MS }),
-  registerMedia: (path: string) =>
-    request(
-      '/api/media/register',
-      z.object({ asset: mediaAssetSchema, job: jobSchema.nullable() }).strict(),
-      'POST',
-      { path },
-      { timeoutMs: IMPORT_TIMEOUT_MS },
-    ),
-  prepare: (id: string, blackOutDamage = false) =>
-    request(
-      `/api/media/${id}/prepare`,
-      z.object({ job: jobSchema }),
-      'POST',
-      blackOutDamage ? { blackOutDamage: true } : {},
-    ),
-  /** The cached camera-motion analysis of the current proxy, or null, and its queued or running job. */
-  motion: (id: string, options?: RequestOptions) =>
-    request(
-      `/api/media/${id}/motion`,
-      z.object({ analysis: motionAnalysisSchema.nullable(), job: jobSchema.nullable() }),
-      'GET',
-      undefined,
-      options,
-    ),
-  /** Queues the camera-motion analysis that steady-range suggestions need. */
-  analyzeMotion: (id: string) => request(`/api/media/${id}/motion`, z.object({ job: jobSchema }), 'POST', {}),
-  /** The tempo, beat and section analysis of the current music cache, or null, and its queued or running job. */
-  musicAnalysis: (id: string, options?: RequestOptions) =>
-    request(
-      `/api/audio/${id}/analysis`,
-      z.object({ analysis: musicAnalysisSchema.nullable(), job: jobSchema.nullable() }),
-      'GET',
-      undefined,
-      options,
-    ),
-  analyzeMusic: (id: string) => request(`/api/audio/${id}/analysis`, z.object({ job: jobSchema }), 'POST', {}),
-  /** Queues a full-content check of the moved copy; the job's outcome is the answer. */
-  relinkMedia: (id: string, path: string) =>
-    request(`/api/media/${id}/relink`, z.object({ job: jobSchema }), 'POST', { path }),
-  /** Queues one search below the folder for every missing video and music original. */
-  relinkFolder: (directory: string) =>
-    request('/api/relink-folder', z.object({ job: jobSchema }), 'POST', { directory }),
-  cancel: (id: string) => request(`/api/jobs/${id}/cancel`, z.object({ job: jobSchema }), 'POST', {}),
-  projects: (options?: RequestOptions) =>
-    request('/api/projects', z.object({ projects: z.array(projectSummarySchema) }), 'GET', undefined, options),
-  createProject: (title: string) => request('/api/projects', z.object({ document: projectSchema }), 'POST', { title }),
-  importProject: (document: unknown) =>
-    request('/api/projects/import', z.object({ document: projectSchema }), 'POST', { document }),
-  deleteProject: (id: string, expectedRevision: number | null) =>
-    request(`/api/projects/${id}`, z.object({ deleted: z.literal(true) }), 'DELETE', { expectedRevision }),
-  load: (id: string, options?: RequestOptions) =>
-    request(`/api/projects/${id}`, z.object({ document: projectSchema }), 'GET', undefined, options),
-  save: (document: ProjectDocument, expectedRevision: number) =>
-    request(`/api/projects/${document.id}`, z.object({ document: projectSchema }), 'PUT', {
-      document,
-      expectedRevision,
-    }).then((result) => result.document),
-  audio: (options?: RequestOptions) =>
-    request(
-      '/api/audio',
-      z.object({ assets: z.array(audioAssetSchema), missing: z.array(idSchema) }),
-      'GET',
-      undefined,
-      options,
-    ),
-  audioRoots: (options?: RequestOptions) =>
-    request(
-      '/api/audio/roots',
-      z.object({ roots: z.array(footageRootSchema).max(32) }).strict(),
-      'GET',
-      undefined,
-      options,
-    ),
-  browseAudio: (rootId: string, directory?: string, options?: RequestOptions) => {
-    const query = new URLSearchParams({ rootId });
-    if (directory !== undefined) query.set('directory', directory);
-    return request(`/api/audio/browse?${query}`, audioDirectorySchema, 'GET', undefined, options);
-  },
-  importSelectedAudio: (path: string, options?: RequestOptions) =>
-    request(
-      '/api/audio/register-selected',
-      z.object({ asset: audioAssetSchema, job: jobSchema }).strict(),
-      'POST',
-      { path },
-      { ...options, timeoutMs: options?.timeoutMs ?? IMPORT_TIMEOUT_MS },
-    ),
-  importAudio: (path: string) =>
-    request(
-      '/api/audio/register',
-      z.object({ asset: audioAssetSchema, job: jobSchema }),
-      'POST',
-      { path },
-      { timeoutMs: IMPORT_TIMEOUT_MS },
-    ),
-  prepareAudio: (id: string) => request(`/api/audio/${id}/prepare`, z.object({ job: jobSchema }), 'POST', {}),
-  relinkAudio: (id: string, path: string) =>
-    request(`/api/audio/${id}/relink`, z.object({ job: jobSchema }), 'POST', { path }),
-  images: (options?: RequestOptions) =>
-    request(
-      '/api/images',
-      z.object({ images: z.array(imageAssetSchema), missing: z.array(idSchema) }),
-      'GET',
-      undefined,
-      options,
-    ),
-  /** Root-scoped images chosen in the browser, read in place. */
-  registerImagePaths: (paths: readonly string[]) =>
-    request('/api/images/register-paths', imageRegistrationSchema, 'POST', { paths }, { timeoutMs: IMPORT_TIMEOUT_MS }),
-  /** A typed image path, anywhere on this machine. */
-  registerImage: (path: string) =>
-    request('/api/images/register', imageRegistrationSchema, 'POST', { path }, { timeoutMs: IMPORT_TIMEOUT_MS }),
-  exportPreflight: (document: ProjectDocument, profile: ExportProfile, options?: RequestOptions) =>
-    request(
-      '/api/exports/preflight',
-      z.object({ space: exportPreflightSchema }).strict(),
-      'POST',
-      { document, profile },
-      { ...options, readOnly: true },
-    ),
-  export: (document: ProjectDocument, profile: ExportProfile, outputName: string) =>
-    request('/api/exports', z.object({ job: jobSchema }), 'POST', { document, profile, outputName }),
-  reference: (document: ProjectDocument) =>
-    request('/api/reference', z.object({ job: jobSchema }), 'POST', { document }),
 };

@@ -1,11 +1,11 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page, type Request } from '@playwright/test';
 import { readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 import type { AudioAsset } from '../../src/shared/audio.js';
 import type { AudioDirectory, FootageDirectory, FootageRoot } from '../../src/shared/footage.js';
 import type { MediaAsset, MediaJob } from '../../src/shared/media.js';
 import { createProject } from '../../src/shared/model.js';
-import { isWritePost } from './editor-helpers.js';
+import { isWritePost, operationPath, serviceOperation } from './editor-helpers.js';
 import { memoryProjects, type MemoryProjects } from './memory-projects.js';
 
 let memory: MemoryProjects;
@@ -34,9 +34,9 @@ const audioJob: MediaJob = {
 };
 
 test.beforeEach(async ({ page, request }) => {
-  const { assets } = (await (await request.get('/api/media')).json()) as { assets: MediaAsset[] };
+  const { assets } = await serviceOperation(request, 'list_recordings', {});
   ready = assets.find((asset) => asset.name === 'pattern-a.mp4')!;
-  const audio = (await (await request.get('/api/audio')).json()) as { assets: AudioAsset[] };
+  const audio = await serviceOperation(request, 'list_music', {});
   song = audio.assets.find((asset) => asset.name === 'test-music.wav')!;
   memory = await memoryProjects(page, {
     ...createProject('no-copy-browser', 'Originals in place · memory-only'),
@@ -68,28 +68,32 @@ function directory(
   return { rootId, directory: selected, parent, entries, ignored: 0, truncated: false, warnings: [] };
 }
 
-type Listing = (url: URL) => FootageDirectory | Promise<FootageDirectory>;
+interface BrowseInput {
+  rootId: string;
+  directory?: string;
+}
+type Listing = (input: BrowseInput) => FootageDirectory | Promise<FootageDirectory>;
 
 /** Mocks both metadata listings the dialog merges; music entries default to none. */
 async function mockBrowsing(
   page: Page,
   videos: FootageDirectory | Listing,
   roots: readonly FootageRoot[] = [root],
-  music: (url: URL) => AudioDirectory['entries'] = () => [],
+  music: (input: BrowseInput) => AudioDirectory['entries'] = () => [],
 ): Promise<void> {
   const list = typeof videos === 'function' ? videos : () => videos;
-  await page.route('**/api/footage/roots', (route) => route.fulfill({ json: { roots } }));
-  await page.route(/\/api\/footage\?/, async (route) => {
-    const listing = await list(new URL(route.request().url()));
+  await page.route('**/api/ops/browse_roots', (route) => route.fulfill({ json: { roots } }));
+  await page.route('**/api/ops/browse_footage', async (route) => {
+    const listing = await list(route.request().postDataJSON() as BrowseInput);
     await route.fulfill({ json: listing }).catch(() => {
       /* An aborted read may no longer have a route. */
     });
   });
-  await page.route(/\/api\/audio\/browse\?/, (route) => {
-    const url = new URL(route.request().url());
+  await page.route('**/api/ops/browse_music', (route) => {
+    const input = route.request().postDataJSON() as BrowseInput;
     const audio: AudioDirectory = {
-      ...directory([], url.searchParams.get('directory') ?? '/approved', null, url.searchParams.get('rootId')!),
-      entries: music(url),
+      ...directory([], input.directory ?? '/approved', null, input.rootId),
+      entries: music(input),
     };
     return route.fulfill({ json: audio });
   });
@@ -99,10 +103,15 @@ async function mockBrowsing(
   );
 }
 
+/** A POST that changes the service's state; project saves are counted by memory.saves. */
+function isServiceWrite(request: Request): boolean {
+  return isWritePost(request) && new URL(request.url()).pathname !== operationPath('save_project');
+}
+
 function postCount(page: Page): () => number {
   let posts = 0;
   page.on('request', (request) => {
-    if (isWritePost(request)) posts++;
+    if (isServiceWrite(request)) posts++;
   });
   return () => posts;
 }
@@ -124,7 +133,7 @@ test('browse and import original paths, prepare verified proxies, persist projec
   const sourceNames = await readdir(path.dirname(originalPath));
   const writes: { url: string; body: unknown; type: string | undefined }[] = [];
   page.on('request', (request) => {
-    if (isWritePost(request))
+    if (isServiceWrite(request))
       writes.push({
         url: new URL(request.url()).pathname,
         body: request.postDataJSON(),
@@ -139,15 +148,15 @@ test('browse and import original paths, prepare verified proxies, persist projec
   await checkbox.check();
   await expect(dialog.locator('.import-selection')).toHaveText('1 video recording selected');
   expect(writes).toEqual([]);
-  const accepted = page.waitForResponse((response) => response.url().endsWith('/api/media/register-paths'));
+  const accepted = page.waitForResponse((response) => response.url().endsWith(operationPath('register_recordings')));
   await dialog.getByRole('button', { name: 'Import selected recordings', exact: true }).click();
   const response = await accepted;
-  expect(response.status()).toBe(202);
+  expect(response.status()).toBe(200);
   const result = (await response.json()) as { assets: MediaAsset[]; jobs: unknown[]; added: number; existing: number };
   const asset = result.assets[0]!;
   expect(asset.sourcePath).toBe(originalPath);
   expect(writes).toEqual([
-    { url: '/api/media/register-paths', body: { paths: [originalPath] }, type: 'application/json' },
+    { url: operationPath('register_recordings'), body: { paths: [originalPath] }, type: 'application/json' },
   ]);
   expect(result.added + result.existing).toBe(1);
   // A complete import closes the dialog and returns focus to its trigger.
@@ -162,7 +171,7 @@ test('browse and import original paths, prepare verified proxies, persist projec
   await page.reload();
   await expect(page.locator('.media-item')).toHaveCount(1);
   dialog = await openImport(page);
-  const repeated = page.waitForResponse((reply) => reply.url().endsWith('/api/media/register-paths'));
+  const repeated = page.waitForResponse((reply) => reply.url().endsWith(operationPath('register_recordings')));
   // Double-clicking a recording imports just that one, like a native file dialog.
   await dialog.getByText('browse-camera-1.mp4', { exact: true }).dblclick();
   expect(await (await repeated).json()).toMatchObject({ added: 0, existing: 1, jobs: [] });
@@ -193,25 +202,23 @@ test('one folder view lists folders, video and music recordings; filters and sel
   );
   await mockBrowsing(
     page,
-    (url) => (url.searchParams.get('directory') === nested.directory ? nested : initial),
+    (input) => (input.directory === nested.directory ? nested : initial),
     [root],
-    (url) =>
-      url.searchParams.get('directory') === nested.directory
+    (input) =>
+      input.directory === nested.directory
         ? []
         : [{ kind: 'audio', name: 'Theme.mp3', path: '/approved/Theme.mp3', size: 5 * 1024 ** 2 }],
   );
   page.on('request', (request) => {
-    if (isWritePost(request)) posts.push({ pathname: new URL(request.url()).pathname, body: request.postDataJSON() });
+    if (isServiceWrite(request))
+      posts.push({ pathname: new URL(request.url()).pathname, body: request.postDataJSON() });
   });
-  await page.route('**/api/media/register-paths', (route) =>
+  await page.route('**/api/ops/register_recordings', (route) =>
     route.fulfill({
-      status: 202,
       json: { assets: [ready], errors: [], ignored: 0, added: 0, existing: 1, jobs: [], queueErrors: [] },
     }),
   );
-  await page.route('**/api/audio/register-selected', (route) =>
-    route.fulfill({ status: 202, json: { asset: song, job: audioJob } }),
-  );
+  await page.route('**/api/ops/register_music', (route) => route.fulfill({ json: { asset: song, job: audioJob } }));
   const dialog = await openImport(page);
   const entries = dialog.getByRole('list', { name: 'Folders and recordings' }).locator('li');
   await expect(dialog.getByRole('button', { name: 'Up one folder' })).toBeDisabled();
@@ -245,10 +252,10 @@ test('one folder view lists folders, video and music recordings; filters and sel
   await expect(dialog).toHaveCount(0);
   expect(posts).toEqual([
     {
-      pathname: '/api/media/register-paths',
+      pathname: operationPath('register_recordings'),
       body: { paths: ['/approved/Clip 2.mp4', '/approved/Flight 2/Other.MP4'] },
     },
-    { pathname: '/api/audio/register-selected', body: { path: '/approved/Theme.mp3' } },
+    { pathname: operationPath('register_music'), body: { path: '/approved/Theme.mp3' } },
   ]);
   await page.evaluate(() => window.pascapLab!.flush());
   expect(memory.snapshot().media).toEqual({ videoIds: [ready.id], audioIds: [song.id], imageIds: [] });
@@ -359,10 +366,9 @@ test('partial registration and queue failures keep accepted sources, report the 
       { kind: 'video', name: 'Missing.mov', path: '/approved/Missing.mov', size: 300 },
     ]),
   );
-  await page.route('**/api/media/register-paths', async (route) => {
+  await page.route('**/api/ops/register_recordings', async (route) => {
     posts++;
     await route.fulfill({
-      status: 202,
       json: {
         assets: [ready],
         errors: [{ path: '/approved/Missing.mov', message: 'Original is disconnected.' }],
@@ -398,7 +404,7 @@ test('failed registration keeps selections and the current project without retry
     page,
     directory([{ kind: 'video', name: 'Original.mp4', path: '/approved/Original.mp4', size: 300 }]),
   );
-  await page.route('**/api/media/register-paths', async (route) => {
+  await page.route('**/api/ops/register_recordings', async (route) => {
     posts++;
     await route.fulfill({
       status: 503,
@@ -424,14 +430,14 @@ test('a typed path imports a recording or a folder outside the locations, throug
 }) => {
   const posts: { pathname: string; body: unknown }[] = [];
   page.on('request', (request) => {
-    if (isWritePost(request)) posts.push({ pathname: new URL(request.url()).pathname, body: request.postDataJSON() });
+    if (isServiceWrite(request))
+      posts.push({ pathname: new URL(request.url()).pathname, body: request.postDataJSON() });
   });
-  await page.route('**/api/media/register', (route) =>
-    route.fulfill({ status: 202, json: { asset: ready, job: null } }),
+  await page.route('**/api/ops/register_recording_path', (route) =>
+    route.fulfill({ json: { asset: ready, job: null } }),
   );
-  await page.route('**/api/media/import', (route) =>
+  await page.route('**/api/ops/import_recording_folder', (route) =>
     route.fulfill({
-      status: 202,
       json: { assets: [], errors: [], ignored: 4, added: 0, existing: 0, jobs: [], queueErrors: [] },
     }),
   );
@@ -448,8 +454,8 @@ test('a typed path imports a recording or a folder outside the locations, throug
     'No video recordings found in /outside/Empty folder',
   );
   expect(posts).toEqual([
-    { pathname: '/api/media/register', body: { path: '/outside/Flight/DJI_0001.MP4' } },
-    { pathname: '/api/media/import', body: { directory: '/outside/Empty folder' } },
+    { pathname: operationPath('register_recording_path'), body: { path: '/outside/Flight/DJI_0001.MP4' } },
+    { pathname: operationPath('import_recording_folder'), body: { directory: '/outside/Empty folder' } },
   ]);
   await page.evaluate(() => window.pascapLab!.flush());
   expect(memory.snapshot().media.videoIds).toEqual([ready.id]);
@@ -477,7 +483,7 @@ test('read failures refresh only metadata and can recover without starting an im
     page,
     directory([{ kind: 'video', name: 'Recovered.mp4', path: '/approved/Recovered.mp4', size: 50 }]),
   );
-  await page.route('**/api/footage/roots', async (route) => {
+  await page.route('**/api/ops/browse_roots', async (route) => {
     reads++;
     if (reads === 1)
       await route.fulfill({ status: 503, json: { error: 'Footage service is temporarily unavailable.' } });
@@ -504,8 +510,8 @@ test('changing locations discards stale reads and clears selections from the pre
   });
   await mockBrowsing(
     page,
-    async (url) => {
-      if (url.searchParams.get('rootId') === 'root-0') {
+    async (input) => {
+      if (input.rootId === 'root-0') {
         started();
         await delayed;
         return directory([{ kind: 'video', name: 'Stale.mp4', path: '/approved/Stale.mp4', size: 20 }]);

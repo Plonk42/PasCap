@@ -1,12 +1,19 @@
 import { test as browserTest, expect, type Locator, type Page } from '@playwright/test';
 import type { PreviewDiagnostics } from '../../src/preview/engine.js';
-import type { AudioAsset } from '../../src/shared/audio.js';
 import { createColorSettings } from '../../src/shared/color.js';
 import { createAdjustment, createClipGrade } from '../../src/shared/grade.js';
 import type { MediaAsset } from '../../src/shared/media.js';
 import { createClip, createLayer, createProject, projectSchema, type ProjectDocument } from '../../src/shared/model.js';
 import { calculateLayout, sampleTimeline } from '../../src/shared/timeline.js';
-import { expandedInspectorPreferences, gradePoint, inspectorTab, transformPoint } from './editor-helpers.js';
+import {
+  expandedInspectorPreferences,
+  gradePoint,
+  inspectorTab,
+  isRead,
+  operationPath,
+  serviceOperation,
+  transformPoint,
+} from './editor-helpers.js';
 import { memoryProjects, type MemoryProjects } from './memory-projects.js';
 import { installMusicEvidence, observeMusicPlayback, observeRealtimeHeadroom } from './music-evidence.js';
 import { singleClipLane } from '../music-lanes.js';
@@ -207,9 +214,7 @@ const test = browserTest.extend<{ comparison: ComparisonFixture }>({
     // Metadata reads only. Never reset fixtures, import, prepare or touch the
     // service's real project store. Only these existing synthetic proxies/PCM
     // may subsequently reach the service through the page's deny-by-default API.
-    const mediaResponse = await request.get('/api/media');
-    expect(mediaResponse.ok()).toBe(true);
-    const library = (await mediaResponse.json()) as { assets: MediaAsset[] };
+    const library = await serviceOperation(request, 'list_recordings', {});
     const videos = ['pattern-a.mp4', 'pattern-b.mp4'].map((name) => {
       const asset = library.assets.find((candidate) => candidate.name === name && candidate.status === 'ready');
       expect(asset, `Existing prepared synthetic ${name} is required.`).toBeDefined();
@@ -217,9 +222,7 @@ const test = browserTest.extend<{ comparison: ComparisonFixture }>({
       expect(asset!.metadata.frameCount).toBe(120);
       return asset!;
     });
-    const audioResponse = await request.get('/api/audio');
-    expect(audioResponse.ok()).toBe(true);
-    const audio = (await audioResponse.json()) as { assets: AudioAsset[] };
+    const audio = await serviceOperation(request, 'list_music', {});
     const song = audio.assets.find((asset) => asset.name === 'test-music.wav' && asset.status === 'ready');
     expect(song, 'Existing prepared synthetic test-music.wav is required.').toBeDefined();
 
@@ -265,15 +268,15 @@ const test = browserTest.extend<{ comparison: ComparisonFixture }>({
       const request = route.request();
       const path = new URL(request.url()).pathname;
       const method = request.method();
-      if (method === 'GET' && path === '/api/media') {
+      if (isRead(request) && path === operationPath('list_recordings')) {
         await route.fulfill({ json: { assets: videos, missing: [] } });
         return;
       }
-      if (method === 'GET' && path === '/api/audio') {
+      if (isRead(request) && path === operationPath('list_music')) {
         await route.fulfill({ json: { assets: [song!], missing: [] } });
         return;
       }
-      if (method === 'GET' && path === '/api/jobs') {
+      if (isRead(request) && path === operationPath('list_jobs')) {
         await route.fulfill({ json: { jobs: [] } });
         return;
       }
@@ -291,7 +294,11 @@ const test = browserTest.extend<{ comparison: ComparisonFixture }>({
         await route.continue();
         return;
       }
-      if (method === 'GET' && song && path === `/api/audio/${song.id}/analysis`) {
+      if (
+        song &&
+        path === operationPath('music_analysis_status') &&
+        (request.postDataJSON() as { mediaId?: unknown }).mediaId === song.id
+      ) {
         await route.continue();
         return;
       }
@@ -319,23 +326,29 @@ const test = browserTest.extend<{ comparison: ComparisonFixture }>({
     const memory = await memoryProjects(page, single);
     const documents = [single, layered, neutral, other, playback];
     for (const document of documents) memory.seed(document);
-    await page.route(/\/api\/projects(?:\/[^/?]+)?(?:\?.*)?$/, async (route) => {
-      const request = route.request();
-      const path = new URL(request.url()).pathname;
-      const known = path === '/api/projects' || documents.some((document) => path === `/api/projects/${document.id}`);
-      if (known && request.method() === 'GET') {
-        await route.fallback();
-        return;
-      }
-      if (path === `/api/projects/${single.id}` && request.method() === 'PUT' && guard.permittedSaves > 0) {
-        guard.permittedSaves--;
-        guard.writes++;
-        await route.fallback();
-        return;
-      }
-      guard.blocked.push(`${request.method()} ${path}`);
-      await route.abort('blockedbyclient');
-    });
+    await page.route(
+      /\/api\/ops\/(project_summaries|create_project|load_project|save_project|delete_project|import_project)$/,
+      async (route) => {
+        const request = route.request();
+        const path = new URL(request.url()).pathname;
+        const body = request.postDataJSON() as { projectId?: string; document?: { id?: unknown } };
+        const known =
+          path === operationPath('project_summaries') ||
+          (path === operationPath('load_project') && documents.some((document) => body.projectId === document.id));
+        if (known) {
+          await route.fallback();
+          return;
+        }
+        if (path === operationPath('save_project') && body.document?.id === single.id && guard.permittedSaves > 0) {
+          guard.permittedSaves--;
+          guard.writes++;
+          await route.fallback();
+          return;
+        }
+        guard.blocked.push(`${request.method()} ${path}`);
+        await route.abort('blockedbyclient');
+      },
+    );
     await expandedInspectorPreferences(page);
     await page.addInitScript(() => {
       Reflect.set(globalThis, '__name', (fn: unknown) => fn);

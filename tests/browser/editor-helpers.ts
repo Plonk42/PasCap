@@ -15,7 +15,13 @@ import {
   uniformKeyframe,
 } from '../../src/shared/keyframes.js';
 import { jobSchema, type MediaJob } from '../../src/shared/media.js';
-import { operations } from '../../src/shared/operations/index.js';
+import {
+  operationNamed,
+  operations,
+  type OperationInput,
+  type OperationName,
+  type OperationOutput,
+} from '../../src/shared/operations/index.js';
 import { forEachSerial } from '../../src/shared/serial.js';
 import { SPATIAL_CHANNELS, type SpatialKeyframe, type SpatialKeyValues } from '../../src/shared/spatial.js';
 import { calculateLayout } from '../../src/shared/timeline.js';
@@ -30,6 +36,30 @@ export function isWrite(request: Request): boolean {
 /** A POST that can change state, such as an import or a preparation. */
 export function isWritePost(request: Request): boolean {
   return request.method() === 'POST' && isWrite(request);
+}
+
+/** A request that only reads: a GET, or the POST of a read operation. */
+export function isRead(request: Request): boolean {
+  return !isWrite(request);
+}
+
+/** The path of an operation's route, `/api/ops/<name>`. */
+export function operationPath(name: OperationName): string {
+  return `/api/ops/${name}`;
+}
+
+/** Calls an operation of the test service as the editor does, and validates its result. */
+export async function serviceOperation<N extends OperationName>(
+  request: APIRequestContext,
+  name: N,
+  input: OperationInput<N>,
+): Promise<OperationOutput<N>> {
+  const response = await request.post(operationPath(name), {
+    data: input,
+    headers: { 'X-PasCap-Client': 'preview-lab' },
+  });
+  expect(response.ok(), `${name}: ${await response.text()}`).toBe(true);
+  return operationNamed(name).output.parse(await response.json()) as OperationOutput<N>;
 }
 
 export async function openOptions(page: Page, label: string): Promise<void> {
@@ -260,7 +290,8 @@ export async function editAdjustmentPoint(page: Page, frame: number): Promise<Lo
 /** Capture the POST's own job, not whichever older render is currently in the footer. */
 export async function submitExport(page: Page): Promise<MediaJob> {
   const accepted = page.waitForResponse(
-    (response) => new URL(response.url()).pathname === '/api/exports' && response.request().method() === 'POST',
+    (response) =>
+      new URL(response.url()).pathname === operationPath('start_export') && response.request().method() === 'POST',
   );
   await page.getByRole('button', { name: 'Start export', exact: true }).click();
   const response = await accepted;
@@ -278,10 +309,7 @@ export async function freshExportLinks(
   await expect
     .poll(
       async () => {
-        const response = await request.get('/api/jobs');
-        expect(response.ok()).toBe(true);
-        const body = (await response.json()) as { jobs: unknown[] };
-        completed = body.jobs.map((job) => jobSchema.parse(job)).find((job) => job.id === accepted.id);
+        completed = (await serviceOperation(request, 'list_jobs', {})).jobs.find((job) => job.id === accepted.id);
         return completed?.state;
       },
       { timeout, message: `Wait for the newly accepted export ${accepted.id}` },

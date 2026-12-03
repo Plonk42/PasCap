@@ -164,13 +164,13 @@ there is no whole-filesystem search or hidden reassociation.
 
 ## Issue #3: export storage and recovery
 
-`POST /api/exports/preflight` validates the submitted strict document and registered
+The `export_preflight` operation validates the submitted strict document and registered
 metadata, then reads filesystem metadata only. It neither reads source bytes nor
 probes, prepares, saves or admits a job. It uses the existing renders volume when
 present, otherwise the data directory, rejecting symlinked locations. Outputs and
 the job's work directory share that volume.
 
-`POST /api/exports` accepts an optional `outputName` (trimmed, 1–100 characters, no
+`start_export` accepts an optional `outputName` (trimmed, 1–100 characters, no
 slashes or control characters). It becomes the job label, is stored as
 `outputName` in new receipts and names the served MP4 through `Content-Disposition`
 (it is never a filesystem path; the file stays `export.mp4` in its job directory).

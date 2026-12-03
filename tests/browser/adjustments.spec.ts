@@ -1,8 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { createAdjustment } from '../../src/shared/grade.js';
-import type { MediaAsset } from '../../src/shared/media.js';
 import { createClip, createProject, type ProjectDocument } from '../../src/shared/model.js';
-import { expandedInspectorPreferences, inspectorTab } from './editor-helpers.js';
+import { expandedInspectorPreferences, inspectorTab, serviceOperation } from './editor-helpers.js';
 import { memoryProjects, type MemoryProjects } from './memory-projects.js';
 
 let memory: MemoryProjects;
@@ -29,7 +28,7 @@ async function checksum(page: Page, frame: number): Promise<number> {
 }
 
 test.beforeEach(async ({ page, request }) => {
-  const assets = ((await (await request.get('/api/media')).json()) as { assets: MediaAsset[] }).assets;
+  const { assets } = await serviceOperation(request, 'list_recordings', {});
   const asset = assets.find((item) => item.name === 'pattern-a.mp4' && item.status === 'ready');
   if (!asset) throw new Error('Prepared synthetic video required.');
   document = createProject('adjustments-memory', 'Adjustments · memory only');

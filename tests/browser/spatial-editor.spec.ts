@@ -16,6 +16,9 @@ import {
   currentKeyframeRow,
   editTransformKeyframe,
   expandedInspectorPreferences,
+  isRead,
+  operationPath,
+  serviceOperation,
   transformKeyframes,
 } from './editor-helpers.js';
 import { memoryProjects, type MemoryProjects } from './memory-projects.js';
@@ -26,7 +29,7 @@ let unexpected: string[];
 
 test.beforeEach(async ({ page, request }) => {
   unexpected = [];
-  const library = (await (await request.get('/api/media')).json()) as { assets: MediaAsset[] };
+  const library = await serviceOperation(request, 'list_recordings', {});
   const asset = library.assets.find(
     (item) => item.name === 'pattern-a.mp4' && item.status === 'ready' && item.prepared !== null,
   );
@@ -43,13 +46,13 @@ test.beforeEach(async ({ page, request }) => {
       workerConcurrency: 1,
       toolchain: null,
     },
-    '/api/media': { assets, missing: [] },
-    '/api/audio': { assets: [], missing: [] },
-    '/api/jobs': { jobs: [] },
+    [operationPath('list_recordings')]: { assets, missing: [] },
+    [operationPath('list_music')]: { assets: [], missing: [] },
+    [operationPath('list_jobs')]: { jobs: [] },
   };
   await page.route('**/api/**', async (route) => {
     const pathname = new URL(route.request().url()).pathname;
-    if (route.request().method() === 'GET' && reads[pathname] !== undefined) {
+    if (isRead(route.request()) && reads[pathname] !== undefined) {
       await route.fulfill({ json: reads[pathname] });
       return;
     }

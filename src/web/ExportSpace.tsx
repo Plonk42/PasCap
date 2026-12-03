@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { formatStorageBytes, MIN_EXPORT_FREE_BYTES, type ExportPreflight } from '../shared/export-space.js';
 import { EXPORT_RESOURCES, LAYERED_EXPORT_RESOURCES, type ExportProfile } from '../shared/export.js';
 import type { ProjectDocument } from '../shared/model.js';
-import { api } from './api.js';
+import { callOperation } from './operations.js';
 import './export-space.css';
 import { Icon } from './icons.js';
 
@@ -43,8 +43,7 @@ export function useExportSpace(project: ProjectDocument, profile: ExportProfile)
     }
     const controller = new AbortController();
     setSnapshot({ ...context, phase: 'checking', data: null, error: '' });
-    void api
-      .exportPreflight(project, profile, { signal: controller.signal })
+    void callOperation('export_preflight', { document: project, profile }, { signal: controller.signal })
       .then(({ space }) => {
         if (!controller.signal.aborted) setSnapshot({ ...context, phase: 'ready', data: space, error: '' });
       })

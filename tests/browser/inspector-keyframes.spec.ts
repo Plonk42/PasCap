@@ -1,7 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { COLOR_CONTROLS } from '../../src/shared/color.js';
 import { applyCommand } from '../../src/shared/commands.js';
-import type { MediaAsset } from '../../src/shared/media.js';
 import { createClip, createLayer, createProject, projectSchema, type ProjectDocument } from '../../src/shared/model.js';
 import { calculateLayout } from '../../src/shared/timeline.js';
 import {
@@ -12,6 +11,7 @@ import {
   gradePoint,
   inspectorTab,
   resetSetting,
+  serviceOperation,
 } from './editor-helpers.js';
 import { memoryProjects, type MemoryProjects } from './memory-projects.js';
 
@@ -19,7 +19,7 @@ let initial: ProjectDocument;
 let memory: MemoryProjects;
 
 test.beforeEach(async ({ page, request }) => {
-  const library = (await (await request.get('/api/media')).json()) as { assets: MediaAsset[] };
+  const library = await serviceOperation(request, 'list_recordings', {});
   const asset = library.assets.find((item) => item.name === 'pattern-a.mp4' && item.status === 'ready');
   if (!asset) throw new Error('Dedicated prepared synthetic fixture required.');
   initial = createProject('inspector-keyframes', 'Inspector points · memory-only');

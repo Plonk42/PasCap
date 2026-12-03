@@ -1,10 +1,17 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { applyCommand } from '../../src/shared/commands.js';
-import { mediaAssetSchema, type MediaAsset } from '../../src/shared/media.js';
+import type { MediaAsset } from '../../src/shared/media.js';
 import { createClip, createProject, projectSchema, type ProjectDocument } from '../../src/shared/model.js';
 import { calculateLayout } from '../../src/shared/timeline.js';
 import { formatTimecode } from '../../src/shared/timing.js';
-import { adjustmentFrom0, expandedInspectorPreferences, gradePoint, inspectorTab } from './editor-helpers.js';
+import {
+  adjustmentFrom0,
+  expandedInspectorPreferences,
+  gradePoint,
+  inspectorTab,
+  isRead,
+  serviceOperation,
+} from './editor-helpers.js';
 import { memoryProjects, type MemoryProjects } from './memory-projects.js';
 import { uniformKeyframe } from '../../src/shared/keyframes.js';
 
@@ -15,13 +22,11 @@ let unexpected: string[];
 
 test.beforeEach(async ({ page, request }) => {
   unexpected = [];
-  const response = await request.get('/api/media');
-  expect(response.ok()).toBe(true);
-  const library = (await response.json()) as { assets: unknown[] };
+  const library = await serviceOperation(request, 'list_recordings', {});
   assets = ['pattern-a.mp4', 'pattern-b.mp4'].map((name) => {
-    const matches = library.assets
-      .map((item) => mediaAssetSchema.parse(item))
-      .filter((asset) => asset.name === name && asset.sourcePath.endsWith(`/synthetic-sources/${name}`));
+    const matches = library.assets.filter(
+      (asset) => asset.name === name && asset.sourcePath.endsWith(`/synthetic-sources/${name}`),
+    );
     expect(matches, `Exactly one existing synthetic fixture ${name}`).toHaveLength(1);
     const asset = matches[0]!;
     expect(asset.status).toBe('ready');
@@ -43,11 +48,11 @@ test.beforeEach(async ({ page, request }) => {
         workerConcurrency: 1,
         toolchain: null,
       },
-      '/api/media': { assets, missing: [] },
-      '/api/audio': { assets: [], missing: [] },
-      '/api/jobs': { jobs: [] },
+      '/api/ops/list_recordings': { assets, missing: [] },
+      '/api/ops/list_music': { assets: [], missing: [] },
+      '/api/ops/list_jobs': { jobs: [] },
     };
-    if (method === 'GET' && reads[pathname] !== undefined) {
+    if (isRead(route.request()) && reads[pathname] !== undefined) {
       await route.fulfill({ json: reads[pathname] });
       return;
     }

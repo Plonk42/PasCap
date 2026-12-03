@@ -1,7 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import type { MediaAsset } from '../../src/shared/media.js';
 import { createClip, createLayer, createProject, projectSchema, type ProjectDocument } from '../../src/shared/model.js';
-import { openOptions, transformPoint } from './editor-helpers.js';
+import { isRead, openOptions, operationPath, serviceOperation, transformPoint } from './editor-helpers.js';
 import { memoryProjects, type MemoryProjects } from './memory-projects.js';
 
 // Headless Chrome hides scrollbars by default. These cases exercise the real thumb
@@ -15,7 +14,7 @@ let unexpected: string[];
 
 test.beforeEach(async ({ page, request }) => {
   unexpected = [];
-  const library = (await (await request.get('/api/media')).json()) as { assets: MediaAsset[] };
+  const library = await serviceOperation(request, 'list_recordings', {});
   const assets = ['pattern-a.mp4', 'pattern-b.mp4'].map((name) => {
     const asset = library.assets.find(
       (item) => item.name === name && item.status === 'ready' && item.prepared !== null,
@@ -34,11 +33,11 @@ test.beforeEach(async ({ page, request }) => {
         workerConcurrency: 1,
         toolchain: null,
       },
-      '/api/media': { assets, missing: [] },
-      '/api/audio': { assets: [], missing: [] },
-      '/api/jobs': { jobs: [] },
+      [operationPath('list_recordings')]: { assets, missing: [] },
+      [operationPath('list_music')]: { assets: [], missing: [] },
+      [operationPath('list_jobs')]: { jobs: [] },
     };
-    if (method === 'GET' && reads[pathname] !== undefined) {
+    if (isRead(route.request()) && reads[pathname] !== undefined) {
       await route.fulfill({ json: reads[pathname] });
       return;
     }

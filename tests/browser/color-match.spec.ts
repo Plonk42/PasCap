@@ -8,7 +8,13 @@ import type { MediaAsset } from '../../src/shared/media.js';
 import { createClip, createProject, projectSchema, type ProjectDocument } from '../../src/shared/model.js';
 import type { StyleSummary } from '../../src/shared/styles.js';
 import type { AnalysisFrame } from '../../src/shared/white-balance.js';
-import { expandedInspectorPreferences, inspectorTab } from './editor-helpers.js';
+import {
+  expandedInspectorPreferences,
+  inspectorTab,
+  isRead,
+  operationPath,
+  serviceOperation,
+} from './editor-helpers.js';
 import { memoryProjects, type MemoryProjects } from './memory-projects.js';
 
 let memory: MemoryProjects;
@@ -24,9 +30,7 @@ test.beforeEach(async ({ page, request }) => {
   unexpected = [];
   styleRequests = 0;
   styles = [];
-  const response = await request.get('/api/media');
-  expect(response.ok()).toBe(true);
-  const library = (await response.json()) as { assets: MediaAsset[] };
+  const library = await serviceOperation(request, 'list_recordings', {});
   assets = ['pattern-a.mp4', 'pattern-b.mp4'].map((name) => {
     const asset = library.assets.find(
       (item) => item.name === name && item.status === 'ready' && item.prepared !== null,
@@ -43,19 +47,21 @@ test.beforeEach(async ({ page, request }) => {
       workerConcurrency: 1,
       toolchain: null,
     },
-    '/api/media': { assets, missing: [] },
-    '/api/audio': { assets: [], missing: [] },
-    '/api/jobs': { jobs: [] },
+    [operationPath('list_recordings')]: { assets, missing: [] },
+    [operationPath('list_music')]: { assets: [], missing: [] },
+    [operationPath('list_jobs')]: { jobs: [] },
   };
   await page.route('**/api/**', async (route) => {
     const pathname = new URL(route.request().url()).pathname;
     const method = route.request().method();
-    if (method === 'GET' && reads[pathname] !== undefined) {
+    if (isRead(route.request()) && reads[pathname] !== undefined) {
       await route.fulfill({ json: reads[pathname] });
       return;
     }
-    const media = /^\/api\/media\/([^/]+)\/(?:proxy|motion|thumbnail\/\d+)$/.exec(pathname);
-    if (method === 'GET' && media && assets.some((asset) => asset.id === media[1])) {
+    const media = /^\/api\/media\/([^/]+)\/(?:proxy|thumbnail\/\d+)$/.exec(pathname);
+    const motion = pathname === operationPath('motion_analysis_status');
+    const mediaId = motion ? (route.request().postDataJSON() as { mediaId: string }).mediaId : media?.[1];
+    if ((motion || (method === 'GET' && media)) && assets.some((asset) => asset.id === mediaId)) {
       await route.continue();
       return;
     }

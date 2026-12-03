@@ -1,11 +1,17 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
-import type { AudioAsset } from '../../src/shared/audio.js';
 import { estimateExportSpace } from '../../src/shared/export-space.js';
 import type { ExportProfile } from '../../src/shared/export.js';
-import type { MediaAsset } from '../../src/shared/media.js';
 import { createClip, createProject, projectSchema, type ProjectDocument } from '../../src/shared/model.js';
-import { adjustmentFrom0, expandedInspectorPreferences, gradePoint, inspectorTab } from './editor-helpers.js';
+import {
+  adjustmentFrom0,
+  expandedInspectorPreferences,
+  gradePoint,
+  inspectorTab,
+  isRead,
+  operationPath,
+  serviceOperation,
+} from './editor-helpers.js';
 import { memoryProjects, type MemoryProjects } from './memory-projects.js';
 import { singleClipLane } from '../music-lanes.js';
 
@@ -14,7 +20,7 @@ let unexpected: string[];
 
 test.beforeEach(async ({ page, request }) => {
   unexpected = [];
-  const library = (await (await request.get('/api/media')).json()) as { assets: MediaAsset[] };
+  const library = await serviceOperation(request, 'list_recordings', {});
   const assets = ['pattern-a.mp4', 'pattern-b.mp4'].map((name) => {
     const asset = library.assets.find(
       (item) => item.name === name && item.status === 'ready' && item.prepared !== null,
@@ -22,9 +28,7 @@ test.beforeEach(async ({ page, request }) => {
     if (!asset) throw new Error('Help checks require existing prepared synthetic fixtures, never owner media.');
     return asset;
   });
-  const audio = ((await (await request.get('/api/audio')).json()) as { assets: AudioAsset[] }).assets.filter(
-    (asset) => asset.status === 'ready',
-  );
+  const audio = (await serviceOperation(request, 'list_music', {})).assets.filter((asset) => asset.status === 'ready');
   await page.route('**/api/**', async (route) => {
     const pathname = new URL(route.request().url()).pathname;
     const method = route.request().method();
@@ -36,15 +40,15 @@ test.beforeEach(async ({ page, request }) => {
         workerConcurrency: 1,
         toolchain: null,
       },
-      '/api/media': { assets, missing: [] },
-      '/api/audio': { assets: audio, missing: [] },
-      '/api/jobs': { jobs: [] },
+      [operationPath('list_recordings')]: { assets, missing: [] },
+      [operationPath('list_music')]: { assets: audio, missing: [] },
+      [operationPath('list_jobs')]: { jobs: [] },
     };
-    if (method === 'GET' && reads[pathname] !== undefined) {
+    if (isRead(route.request()) && reads[pathname] !== undefined) {
       await route.fulfill({ json: reads[pathname] });
       return;
     }
-    if (method === 'POST' && pathname === '/api/exports/preflight') {
+    if (pathname === operationPath('export_preflight')) {
       const body = route.request().postDataJSON() as { document: ProjectDocument; profile: ExportProfile };
       await route.fulfill({
         json: {
@@ -60,7 +64,7 @@ test.beforeEach(async ({ page, request }) => {
       return;
     }
     const video = /^\/api\/media\/([^/]+)\/(?:proxy|thumbnail\/\d+)$/.exec(pathname);
-    const music = /^\/api\/audio\/([^/]+)\/(?:playback|waveform|analysis)$/.exec(pathname);
+    const music = /^\/api\/audio\/([^/]+)\/playback$/.exec(pathname);
     if (
       method === 'GET' &&
       ((video && assets.some((asset) => asset.id === video[1])) ||
@@ -69,7 +73,14 @@ test.beforeEach(async ({ page, request }) => {
       await route.continue();
       return;
     }
-    if (method === 'HEAD' && music && pathname.endsWith('/playback') && audio.some((asset) => asset.id === music[1])) {
+    if (method === 'HEAD' && music && audio.some((asset) => asset.id === music[1])) {
+      await route.continue();
+      return;
+    }
+    if (
+      pathname === operationPath('music_analysis_status') &&
+      audio.some((asset) => asset.id === (route.request().postDataJSON() as { mediaId: string }).mediaId)
+    ) {
       await route.continue();
       return;
     }

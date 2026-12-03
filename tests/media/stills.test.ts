@@ -131,7 +131,12 @@ describe.skipIf(!enabled)('project stills · disposable native fixture', () => {
       expect(seeked.equals(reference), `frame ${frame}`).toBe(true);
     }
 
-    const created = await app.inject({ method: 'POST', url: '/api/projects', headers, payload: { title: 'Stills' } });
+    const created = await app.inject({
+      method: 'POST',
+      url: '/api/ops/create_project',
+      headers,
+      payload: { title: 'Stills' },
+    });
     const project = projectSchema.parse(created.json<{ document: unknown }>().document);
     const { grade: _grade, ...clip } = createClip('clip-1', asset.id, 0, 60);
     const inserted = await app.inject({

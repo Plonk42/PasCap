@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ImageAsset } from '../shared/images.js';
-import { api } from './api.js';
+import { callOperation } from './operations.js';
 
 interface Registry {
   images: readonly ImageAsset[];
@@ -24,7 +24,7 @@ export function useProjectImages(imageIds: readonly string[] | undefined): {
   useEffect(() => {
     if (!unknown) return;
     const controller = new AbortController();
-    api.images({ signal: controller.signal }).then(
+    callOperation('list_images', {}, { signal: controller.signal }).then(
       ({ images, missing }) => setRegistry({ images, missing: new Set(missing) }),
       () => undefined,
     );

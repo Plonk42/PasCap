@@ -45,9 +45,18 @@ try {
     timeout: 15_000,
   });
   const original = projectSchema.parse(await page.evaluate(() => window.pascapLab!.project()));
-  const library = z
-    .object({ assets: z.array(mediaAssetSchema) })
-    .parse(await page.evaluate(async () => (await fetch('/api/media')).json() as Promise<unknown>));
+  const library = z.object({ assets: z.array(mediaAssetSchema) }).parse(
+    await page.evaluate(
+      async () =>
+        (
+          await fetch('/api/ops/list_recordings', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-PasCap-Client': 'preview-lab' },
+            body: '{}',
+          })
+        ).json() as Promise<unknown>,
+    ),
+  );
   const dimensions = Object.fromEntries(
     library.assets.map((asset) => [asset.id, { width: asset.metadata.width, height: asset.metadata.height }]),
   );
@@ -230,7 +239,7 @@ try {
     });
     console.log('Rendering an immutable graded reference for browser/native comparison.');
     const response = await page.evaluate(async (document) => {
-      const result = await fetch('/api/reference', {
+      const result = await fetch('/api/ops/start_reference', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-PasCap-Client': 'preview-lab' },
         body: JSON.stringify({ document }),
@@ -248,7 +257,11 @@ try {
           }, 120_000);
           const check = async (): Promise<void> => {
             try {
-              const response = await fetch(`/api/jobs/${id}`, { cache: 'no-store' });
+              const response = await fetch('/api/ops/get_job', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-PasCap-Client': 'preview-lab' },
+                body: JSON.stringify({ jobId: id }),
+              });
               const result = (await response.json()) as { job: { state: string } };
               if (!['queued', 'running'].includes(result.job.state)) {
                 finished = true;

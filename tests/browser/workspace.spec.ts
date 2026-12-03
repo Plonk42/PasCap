@@ -1,9 +1,16 @@
-import { expect, test, type Page } from '@playwright/test';
-import type { MediaAsset, MediaJob } from '../../src/shared/media.js';
+import { expect, test, type Page, type Route } from '@playwright/test';
+import type { MediaJob } from '../../src/shared/media.js';
 import { createClip, createProject, projectSchema, type ProjectDocument } from '../../src/shared/model.js';
 import { calculateLayout } from '../../src/shared/timeline.js';
 import { DEFAULT_LAYOUT } from '../../src/web/workspace.js';
-import { closeOptions, collapsePanel, inspectorTab, openOptions } from './editor-helpers.js';
+import {
+  closeOptions,
+  collapsePanel,
+  inspectorTab,
+  openOptions,
+  operationPath,
+  serviceOperation,
+} from './editor-helpers.js';
 
 let saved: ProjectDocument;
 let writes: number;
@@ -11,8 +18,17 @@ let failure: number;
 let reads: number;
 let held: Promise<void> | null;
 
+const PROJECT_OPERATIONS = /\/api\/ops\/(load_project|save_project|delete_project)$/;
+
+/** The operation of a request on this test's project, or null for another project's. */
+function projectOperation(route: Route): string | null {
+  const operation = new URL(route.request().url()).pathname.slice('/api/ops/'.length);
+  const body = route.request().postDataJSON() as { projectId?: string; document?: { id?: unknown } };
+  return (operation === 'save_project' ? body.document?.id : body.projectId) === 'preview-lab' ? operation : null;
+}
+
 test.beforeEach(async ({ page, request }) => {
-  const library = (await (await request.get('/api/media')).json()) as { assets: MediaAsset[] };
+  const library = await serviceOperation(request, 'list_recordings', {});
   saved = createProject('preview-lab', 'Workspace test · memory-only');
   saved.media.videoIds = library.assets.map((asset) => asset.id);
   saved.clips = ['pattern-a.mp4', 'pattern-b.mp4'].map((name, index) => ({
@@ -25,11 +41,8 @@ test.beforeEach(async ({ page, request }) => {
   failure = 0;
   reads = 0;
   held = null;
-  await page.route('**/api/projects', async (route) => {
-    if (route.request().method() !== 'GET') {
-      await route.abort('blockedbyclient');
-      return;
-    }
+  await page.route('**/api/ops/create_project', (route) => route.abort('blockedbyclient'));
+  await page.route('**/api/ops/project_summaries', async (route) => {
     await route.fulfill({
       json: {
         projects: [
@@ -47,13 +60,18 @@ test.beforeEach(async ({ page, request }) => {
       },
     });
   });
-  await page.route('**/api/projects/preview-lab', async (route) => {
-    if (route.request().method() === 'GET') {
+  await page.route(PROJECT_OPERATIONS, async (route) => {
+    const operation = projectOperation(route);
+    if (!operation) {
+      await route.fallback();
+      return;
+    }
+    if (operation === 'load_project') {
       reads++;
       await route.fulfill({ json: { document: saved } });
       return;
     }
-    if (route.request().method() === 'PUT') {
+    if (operation === 'save_project') {
       writes++;
       await held;
       if (failure) {
@@ -317,8 +335,10 @@ test('conflicts never overwrite or auto-rebase: download and confirmed reload pr
 
 test('failed project opens stay in the dialog and do not discard the current editor', async ({ page }) => {
   await page.getByRole('button', { name: 'Open projects' }).click();
-  await page.route('**/api/projects/preview-lab', (route) =>
-    route.fulfill({ status: 503, json: { error: 'Cannot read the saved project right now.' } }),
+  await page.route(PROJECT_OPERATIONS, (route) =>
+    projectOperation(route)
+      ? route.fulfill({ status: 503, json: { error: 'Cannot read the saved project right now.' } })
+      : route.fallback(),
   );
   await page.getByRole('button', { name: `Open ${saved.title}`, exact: true }).click();
   await expect(page.getByRole('dialog', { name: 'Projects' })).toBeVisible();
@@ -358,8 +378,8 @@ test('no-project startup performs no hidden create and unavailable service has a
   page,
 }) => {
   let creates = 0;
-  await page.route('**/api/projects', async (route) => {
-    if (route.request().method() === 'POST') creates++;
+  await page.route(/\/api\/ops\/(project_summaries|create_project)$/, async (route) => {
+    if (new URL(route.request().url()).pathname === operationPath('create_project')) creates++;
     await route.fulfill({ json: { projects: [] } });
   });
   await page.goto('/');
@@ -405,11 +425,11 @@ test('automatic proxy import reports accepted jobs and rejected files without du
   let preparations = 0;
   let imports = 0;
   page.on('request', (request) => {
-    if (request.method() === 'POST' && request.url().includes('/prepare')) preparations++;
+    if (request.method() === 'POST' && request.url().includes('/api/ops/prepare_')) preparations++;
   });
-  await page.route('**/api/media/import', async (route) => {
+  await page.route('**/api/ops/import_recording_folder', async (route) => {
     imports++;
-    const { assets } = (await (await page.request.get('/api/media')).json()) as { assets: MediaAsset[] };
+    const { assets } = await serviceOperation(page.request, 'list_recordings', {});
     const job: MediaJob = {
       id: 'queued-import-test',
       kind: 'prepare',
@@ -423,7 +443,6 @@ test('automatic proxy import reports accepted jobs and rejected files without du
       receiptUrl: null,
     };
     await route.fulfill({
-      status: 202,
       json: {
         assets: [assets[0]],
         ignored: 2,
@@ -469,11 +488,11 @@ test('an accepted export remains in Activity when status refresh fails, without 
     receiptUrl: null,
   };
   let submissions = 0;
-  await page.route('**/api/exports', async (route) => {
+  await page.route('**/api/ops/start_export', async (route) => {
     submissions++;
-    await route.fulfill({ status: 202, json: { job: accepted } });
+    await route.fulfill({ json: { job: accepted } });
   });
-  await page.route('**/api/jobs', (route) =>
+  await page.route('**/api/ops/list_jobs', (route) =>
     route.fulfill({ status: 503, json: { error: 'Status refresh temporarily unavailable.' } }),
   );
   await page.getByRole('button', { name: 'Export video', exact: true }).click();
@@ -482,7 +501,7 @@ test('an accepted export remains in Activity when status refresh fails, without 
   await expect(page.getByRole('region', { name: 'Active jobs' })).toContainText('Workspace test · 720p');
   await expect(page.locator('.activity-drawer').getByRole('alert')).toContainText('Status refresh');
   expect(submissions).toBe(1);
-  await page.route('**/api/jobs', (route) => route.fulfill({ json: { jobs: [accepted] } }));
+  await page.route('**/api/ops/list_jobs', (route) => route.fulfill({ json: { jobs: [accepted] } }));
   await page.getByRole('button', { name: 'Refresh activity' }).click();
   await expect(page.locator('.activity-drawer').getByRole('alert')).toHaveCount(0);
   expect(submissions).toBe(1);
@@ -508,7 +527,7 @@ test('only a running export shows a time-remaining line, a placeholder before en
     job('queued-export', 'queued', 'export'),
     job('running-prepare', 'running', 'prepare'),
   ];
-  await page.route('**/api/jobs', (route) => route.fulfill({ json: { jobs } }));
+  await page.route('**/api/ops/list_jobs', (route) => route.fulfill({ json: { jobs } }));
   await page.getByRole('button', { name: 'Open activity' }).click();
   const row = (id: string) => page.locator('.activity-job').filter({ hasText: `${id} label` });
   await expect(row('running-export').locator('.activity-job-eta')).toHaveText('Estimating time left…');
@@ -521,7 +540,7 @@ test('rejected exports stay in their dialog with an explicit recovery action and
   page,
 }) => {
   let submissions = 0;
-  await page.route('**/api/exports', async (route) => {
+  await page.route('**/api/ops/start_export', async (route) => {
     submissions++;
     await route.fulfill({
       status: 422,

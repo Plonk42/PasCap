@@ -288,7 +288,7 @@ describe('read-only preflight and safe reserve enforcement', () => {
     expect(await readdir(cache)).toEqual([]);
     expect(retimeRawVideo).not.toHaveBeenCalled();
   });
-  it('guards the preflight route and rejects low-space submission before a job is admitted', async () => {
+  it('guards the preflight operation and rejects low-space submission before a job is admitted', async () => {
     const { cache, document, asset } = await fixture();
     const service = await createApp(createConfig({ dataDir: cache, webDir: '/nonexistent-space-assets' }));
     vi.spyOn(service.library, 'get').mockReturnValue(asset);
@@ -299,7 +299,7 @@ describe('read-only preflight and safe reserve enforcement', () => {
         (
           await service.app.inject({
             method: 'POST',
-            url: '/api/exports/preflight',
+            url: '/api/ops/export_preflight',
             headers: { host: headers.host },
             payload,
           })
@@ -309,17 +309,17 @@ describe('read-only preflight and safe reserve enforcement', () => {
         (
           await service.app.inject({
             method: 'POST',
-            url: '/api/exports/preflight',
+            url: '/api/ops/export_preflight',
             headers: { ...headers, origin: 'https://evil.example' },
             payload,
           })
         ).statusCode,
       ).toBe(403);
       await setFree(cache, 0);
-      const read = await service.app.inject({ method: 'POST', url: '/api/exports/preflight', headers, payload });
+      const read = await service.app.inject({ method: 'POST', url: '/api/ops/export_preflight', headers, payload });
       expect(read.statusCode).toBe(200);
       expect(read.json().space.status).toBe('blocked');
-      const submit = await service.app.inject({ method: 'POST', url: '/api/exports', headers, payload });
+      const submit = await service.app.inject({ method: 'POST', url: '/api/ops/start_export', headers, payload });
       expect(submit.statusCode).toBe(507);
       expect(submit.json().error).toContain('Free at least');
       expect(service.jobs.list()).toEqual([]);
@@ -328,7 +328,7 @@ describe('read-only preflight and safe reserve enforcement', () => {
         (
           await service.app.inject({
             method: 'POST',
-            url: '/api/exports/preflight',
+            url: '/api/ops/export_preflight',
             headers,
             payload: { ...payload, ignoreSafety: true },
           })

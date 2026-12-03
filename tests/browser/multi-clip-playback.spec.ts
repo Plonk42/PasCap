@@ -4,6 +4,7 @@ import { applyCommand } from '../../src/shared/commands.js';
 import type { MediaAsset } from '../../src/shared/media.js';
 import { createClip, createLayer, createProject, type ProjectDocument } from '../../src/shared/model.js';
 import { calculateLayout, sampleTimeline } from '../../src/shared/timeline.js';
+import { serviceOperation } from './editor-helpers.js';
 import { memoryProjects } from './memory-projects.js';
 import { installMusicEvidence, observeRealtimeHeadroom } from './music-evidence.js';
 import { singleClipLane } from '../music-lanes.js';
@@ -170,12 +171,12 @@ function buildProject(
 }
 
 async function fixtureMedia(request: APIRequestContext): Promise<{ recordings: MediaAsset[]; music: AudioAsset }> {
-  const assets = ((await (await request.get('/api/media')).json()) as { assets: MediaAsset[] }).assets;
+  const { assets } = await serviceOperation(request, 'list_recordings', {});
   const recordings = ['pattern-a.mp4', 'pattern-b.mp4', 'recording-03.mp4'].map((name) =>
     assets.find((asset) => asset.name === name && asset.status === 'ready'),
   );
   expect(recordings.every(Boolean), 'The three prepared synthetic recordings are required.').toBe(true);
-  const audio = ((await (await request.get('/api/audio')).json()) as { assets: AudioAsset[] }).assets.find(
+  const audio = (await serviceOperation(request, 'list_music', {})).assets.find(
     (asset) => asset.name === 'test-music.wav' && asset.status === 'ready',
   );
   expect(audio, 'The prepared synthetic WAV is required.').toBeDefined();

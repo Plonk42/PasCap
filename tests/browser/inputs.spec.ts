@@ -1,8 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import type { AudioAsset } from '../../src/shared/audio.js';
 import { NEUTRAL_COLOR } from '../../src/shared/color.js';
 import { applyCommand } from '../../src/shared/commands.js';
-import type { MediaAsset } from '../../src/shared/media.js';
 import { createClip, createLayer, createProject, projectSchema, type ProjectDocument } from '../../src/shared/model.js';
 import { calculateLayout } from '../../src/shared/timeline.js';
 import {
@@ -15,13 +13,14 @@ import {
   gradePoint,
   inspectorTab,
   resetSetting,
+  serviceOperation,
   transformPoint,
 } from './editor-helpers.js';
 import { memoryProjects } from './memory-projects.js';
 
 test.beforeEach(async ({ page, request }) => {
-  const library = (await (await request.get('/api/media')).json()) as { assets: MediaAsset[] };
-  const audio = (await (await request.get('/api/audio')).json()) as { assets: AudioAsset[] };
+  const library = await serviceOperation(request, 'list_recordings', {});
+  const audio = await serviceOperation(request, 'list_music', {});
   let document = createProject('preview-lab', 'Numeric controls · memory-only');
   document.media = {
     videoIds: library.assets.map((asset) => asset.id),
@@ -360,7 +359,7 @@ test('music commits preserve source/timeline units and validate range, duration,
   request,
 }) => {
   await inspectorTab(page, 'Audio');
-  const audio = (await (await request.get('/api/audio')).json()) as { assets: AudioAsset[] };
+  const audio = await serviceOperation(request, 'list_music', {});
   const asset = audio.assets.find((item) => item.status === 'ready');
   if (!asset) throw new Error('Expected prepared synthetic music.');
   await addMusicTrack(page, asset.name);

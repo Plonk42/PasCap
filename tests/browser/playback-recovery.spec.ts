@@ -1,8 +1,7 @@
 import { expect, test, type APIRequestContext, type Browser, type Page } from '@playwright/test';
 import type { PreviewDiagnostics } from '../../src/preview/engine.js';
-import type { AudioAsset } from '../../src/shared/audio.js';
-import type { MediaAsset } from '../../src/shared/media.js';
 import { createClip, createProject, type ProjectDocument } from '../../src/shared/model.js';
+import { serviceOperation } from './editor-helpers.js';
 import { memoryProjects, type MemoryProjects } from './memory-projects.js';
 import { installMusicEvidence, observeRealtimeHeadroom } from './music-evidence.js';
 import { installVideoFrameGate } from './video-frame-gate.js';
@@ -49,9 +48,7 @@ async function openRecoveryProject(
   withMusic: boolean,
   slow = false,
 ): Promise<RecoveryFixture> {
-  const mediaResponse = await request.get('/api/media');
-  expect(mediaResponse.ok()).toBe(true);
-  const assets = ((await mediaResponse.json()) as { assets: MediaAsset[] }).assets;
+  const { assets } = await serviceOperation(request, 'list_recordings', {});
   const source = assets.find((asset) => asset.name === 'pattern-a.mp4' && asset.status === 'ready');
   expect(source, 'The existing prepared synthetic video is required.').toBeDefined();
   const project = createProject(`recovery-${withMusic}-${slow}`, 'Synthetic playback recovery');
@@ -59,9 +56,7 @@ async function openRecoveryProject(
   project.clips = [createClip('recovery-clip', source!.id, 0, slow ? 9 : 90)];
   if (slow) project.clips[0]!.speed = { mode: 'constant', rate: 0.1 };
   if (withMusic) {
-    const audioResponse = await request.get('/api/audio');
-    expect(audioResponse.ok()).toBe(true);
-    const audio = ((await audioResponse.json()) as { assets: AudioAsset[] }).assets.find(
+    const audio = (await serviceOperation(request, 'list_music', {})).assets.find(
       (asset) => asset.name === 'test-music.wav' && asset.status === 'ready',
     );
     expect(audio, 'The existing prepared synthetic WAV is required.').toBeDefined();

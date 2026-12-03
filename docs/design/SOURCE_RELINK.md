@@ -50,7 +50,7 @@ Export receipts keep format 1: their captured music sources omit `content`.
 
 ## Missing originals
 
-`GET /api/media` and `GET /api/audio` return `missing`: the IDs whose original is not
+`list_recordings` and `list_music` return `missing`: the IDs whose original is not
 at its registered path or no longer matches its fingerprint (a metadata check, no
 read). The Media panel marks those recordings and music files **Original missing**,
 hides their add and prepare actions, and shows a **Relink** button (link icon) in
@@ -64,8 +64,8 @@ an explicit error naming relinking as one remedy.
    chosen, and the footer shows the chosen new location. **Other location** accepts
    a typed path anywhere on the machine (outside the PasCap cache), like a deliberate
    import.
-2. **Relink** (or double-click) submits `POST /api/media/:id/relink` or
-   `POST /api/audio/:id/relink` with `{ path }`. A recording without `content`, or one
+2. **Relink** (or double-click) calls the `relink_recording` or `relink_music`
+   operation with `{ mediaId, path }`. A recording without `content`, or one
    already preparing or relinking, is refused at once. Otherwise the service queues a
    **Recording relink** job and the dialog closes onto Activity.
 3. The job runs on the one-heavy-job queue, so it never overlaps a preparation or an
@@ -88,7 +88,7 @@ missing, Media shows **N originals are missing** with **Relink folder…**, whic
 the dialog without a target (**Relink missing recordings**; files are listed but not
 selectable). A single recording's relink dialog also offers **Search this folder**.
 Either searches the open folder; a typed folder path under **Other location** does
-the same. `POST /api/relink-folder` with `{ directory }` (outside the PasCap cache,
+the same. The `relink_folder` operation with `{ directory }` (outside the PasCap cache,
 existing, not a symlink) queues one **Recording relink** job that:
 
 1. Takes every missing video and music recording of the service, in any project, that

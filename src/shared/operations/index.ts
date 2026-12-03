@@ -1,15 +1,48 @@
 import type { z } from 'zod';
 import { autoEdit, autoEditResult, autoEditStart } from './auto-edit.js';
+import { browseFootage, browseMusic, browseRoots, browseStyleReferences } from './browse.js';
 import { describeProject } from './describe-project.js';
 import { describeRecording } from './describe-recording.js';
 import { describeTrack } from './describe-track.js';
 import { edit } from './edit.js';
 import { estimate } from './estimate.js';
+import { exportPreflight, startExport, startReference } from './exports.js';
 import { handOffReadiness } from './hand-off.js';
+import { listImages, registerImagePath, registerImages } from './images.js';
+import { cancelJob, getJob, listJobs } from './jobs.js';
 import { listProjects } from './list-projects.js';
 import { checkAlignment, musicAnalysis, snapCutsToBeats } from './music.js';
+import {
+  analyzeMusic,
+  listMusic,
+  musicAnalysisStatus,
+  prepareMusic,
+  registerMusic,
+  registerMusicPath,
+  relinkMusic,
+} from './music-library.js';
 import { musicWaveform } from './music-waveform.js';
 import { compareRecordings, recordingSheet, referenceStill, still, timelineSheet } from './pictures.js';
+import {
+  createProject,
+  deleteProject,
+  importProject,
+  loadProject,
+  projectSummaries,
+  renameProject,
+  saveProject,
+} from './projects.js';
+import {
+  analyzeMotion,
+  importRecordingFolder,
+  listRecordings,
+  motionAnalysisStatus,
+  prepareRecording,
+  registerRecordingPath,
+  registerRecordings,
+  relinkFolder,
+  relinkRecording,
+} from './recordings.js';
 import {
   checkpoint,
   checkpointCopy,
@@ -19,7 +52,7 @@ import {
   sessionStart,
   sessionStatus,
 } from './sessions.js';
-import { listStyles } from './styles.js';
+import { createStyle, deleteStyle, listStyles } from './styles.js';
 
 /** Every operation of the service; one that is not listed here does not exist. */
 export const operations = [
@@ -50,6 +83,45 @@ export const operations = [
   autoEdit,
   autoEditStart,
   autoEditResult,
+  // The editor's own calls: projects, libraries, jobs and renders.
+  projectSummaries,
+  loadProject,
+  createProject,
+  saveProject,
+  renameProject,
+  deleteProject,
+  importProject,
+  browseRoots,
+  browseFootage,
+  browseMusic,
+  browseStyleReferences,
+  listRecordings,
+  registerRecordings,
+  registerRecordingPath,
+  importRecordingFolder,
+  prepareRecording,
+  relinkRecording,
+  relinkFolder,
+  motionAnalysisStatus,
+  analyzeMotion,
+  listMusic,
+  registerMusic,
+  registerMusicPath,
+  prepareMusic,
+  relinkMusic,
+  musicAnalysisStatus,
+  analyzeMusic,
+  listImages,
+  registerImages,
+  registerImagePath,
+  createStyle,
+  deleteStyle,
+  listJobs,
+  getJob,
+  cancelJob,
+  exportPreflight,
+  startExport,
+  startReference,
 ] as const;
 
 export type Operation = (typeof operations)[number];

@@ -28,6 +28,7 @@ import { musicAnalysisSchema, type MusicAnalysis } from '../../src/shared/music-
 
 const enabled = process.env['PASCAP_MEDIA_TESTS'] === '1';
 const headers = { host: '127.0.0.1:4318', 'x-pascap-client': 'preview-lab' };
+const op = (name: string, payload: object) => ({ method: 'POST' as const, url: `/api/ops/${name}`, headers, payload });
 
 describe.skipIf(!enabled)('registered music · disposable lavfi audio only', () => {
   let directory: string;
@@ -100,13 +101,8 @@ describe.skipIf(!enabled)('registered music · disposable lavfi audio only', () 
   });
 
   async function registerReady(filename: string): Promise<AudioAsset> {
-    const response = await service.app.inject({
-      method: 'POST',
-      url: '/api/audio/register',
-      headers,
-      payload: { path: filename },
-    });
-    expect(response.statusCode, response.body).toBe(202);
+    const response = await service.app.inject(op('register_music_path', { path: filename }));
+    expect(response.statusCode, response.body).toBe(200);
     const registered = audioAssetSchema.parse(response.json().asset);
     const job = jobSchema.parse(response.json().job);
     expect(job.kind).toBe('audio');
@@ -171,9 +167,8 @@ describe.skipIf(!enabled)('registered music · disposable lavfi audio only', () 
     const invalid = await service.app.inject({ url, headers: { ...headers, range: 'bytes=0-1,4-5' } });
     expect(invalid.statusCode).toBe(416);
     expect(invalid.headers['content-range']).toBe(`bytes */${bytes.length}`);
-    expect((await service.app.inject({ url: `/api/audio/${asset.id}/waveform`, headers })).json()).toEqual({
-      waveform: asset.waveform,
-    });
+    const listed = (await service.app.inject(op('list_music', {}))).json<{ assets: AudioAsset[] }>().assets;
+    expect(listed.find((item) => item.id === asset.id)?.waveform).toEqual(asset.waveform);
     expect(
       (await service.app.inject({ url, headers: { ...headers, origin: 'https://hostile.example' } })).statusCode,
     ).toBe(403);
@@ -271,13 +266,8 @@ describe.skipIf(!enabled)('registered music · disposable lavfi audio only', () 
     expect((await service.jobs.wait(queuedId)).state).toBe('canceled');
     expect(service.audio.get(asset.id).status).toBe('error');
     expect(service.audio.get(asset.id).waveform).toEqual([]);
-    const retry = await service.app.inject({
-      method: 'POST',
-      url: `/api/audio/${asset.id}/prepare`,
-      headers,
-      payload: {},
-    });
-    expect(retry.statusCode, retry.body).toBe(202);
+    const retry = await service.app.inject(op('prepare_music', { mediaId: asset.id }));
+    expect(retry.statusCode, retry.body).toBe(200);
     const result = await service.jobs.wait(jobSchema.parse(retry.json().job).id);
     expect(result.state, result.message).toBe('completed');
     tone = service.audio.get(asset.id);
@@ -492,26 +482,13 @@ describe.skipIf(!enabled)('registered music · disposable lavfi audio only', () 
     ]);
     const before = service.audio.list();
     const jobs = service.jobs.list();
-    const response = await service.app.inject({
-      method: 'POST',
-      url: '/api/audio/register',
-      headers,
-      payload: { path: multiple },
-    });
+    const response = await service.app.inject(op('register_music_path', { path: multiple }));
     expect(response.statusCode).toBe(422);
     expect(response.json().error).toContain('exactly one audio stream');
-    const videoResponse = await service.app.inject({
-      method: 'POST',
-      url: '/api/audio/register',
-      headers,
-      payload: { path: video },
-    });
+    const videoResponse = await service.app.inject(op('register_music_path', { path: video }));
     expect(videoResponse.statusCode).toBe(422);
     expect(videoResponse.json().error).toContain('no video footage');
-    expect(
-      (await service.app.inject({ method: 'POST', url: '/api/audio/register', headers, payload: { path: short } }))
-        .statusCode,
-    ).toBe(422);
+    expect((await service.app.inject(op('register_music_path', { path: short }))).statusCode).toBe(422);
     expect(service.audio.list()).toEqual(before);
     expect(service.jobs.list()).toEqual(jobs);
   });
@@ -581,7 +558,7 @@ describe.skipIf(!enabled)('registered music · disposable lavfi audio only', () 
     await rm(playback);
     const registry = await readFile(path.join(config.dataDir, 'music.json'));
     const jobs = service.jobs.list();
-    const response = await service.app.inject({ url: '/api/audio', headers });
+    const response = await service.app.inject(op('list_music', {}));
     expect(response.statusCode).toBe(200);
     expect(response.json().assets.find((item: AudioAsset) => item.id === asset.id)).toMatchObject({
       status: 'error',
@@ -617,13 +594,8 @@ describe.skipIf(!enabled)('registered music · disposable lavfi audio only', () 
     const native = vi.spyOn(processes, 'runProcess');
     let imported: AudioAsset;
     try {
-      const response = await service.app.inject({
-        method: 'POST',
-        url: '/api/audio/register-selected',
-        headers,
-        payload: { path: selectedPath },
-      });
-      expect(response.statusCode, response.body).toBe(202);
+      const response = await service.app.inject(op('register_music', { path: selectedPath }));
+      expect(response.statusCode, response.body).toBe(200);
       imported = audioAssetSchema.parse(response.json().asset);
       expect(imported.id).not.toBe(previous.id);
       expect(imported.sourcePath).toBe(selectedPath);
@@ -633,7 +605,7 @@ describe.skipIf(!enabled)('registered music · disposable lavfi audio only', () 
       expect(await service.audio.assertReady(imported.id)).toEqual(imported);
       expect(service.audio.get(previous.id)).toEqual(previous);
       await expect(service.audio.assertReady(previous.id)).rejects.toThrow('original recording is missing');
-      const listed = (await service.app.inject({ url: '/api/audio', headers })).json().assets as AudioAsset[];
+      const listed = (await service.app.inject(op('list_music', {}))).json().assets as AudioAsset[];
       expect(listed.find((asset) => asset.id === previous.id)).toMatchObject({
         status: 'error',
         error: expect.stringContaining('original recording is missing'),
@@ -710,7 +682,7 @@ describe.skipIf(!enabled)('registered music · disposable lavfi audio only', () 
     expect(await readFile(secondPath)).toEqual(original);
   });
 
-  it('rejects changed source identities for playback, waveform and retry without mutating registered metadata', async () => {
+  it('rejects changed source identities for playback and retry without mutating registered metadata', async () => {
     const asset = await registerReady(changedPath);
     await appendFile(changedPath, '\0changed disposable source');
     const before = service.jobs.list();
@@ -718,11 +690,7 @@ describe.skipIf(!enabled)('registered music · disposable lavfi audio only', () 
     expect(
       (await service.app.inject({ method: 'HEAD', url: `/api/audio/${asset.id}/playback`, headers })).statusCode,
     ).toBe(409);
-    expect((await service.app.inject({ url: `/api/audio/${asset.id}/waveform`, headers })).statusCode).toBe(409);
-    expect(
-      (await service.app.inject({ method: 'POST', url: `/api/audio/${asset.id}/prepare`, headers, payload: {} }))
-        .statusCode,
-    ).toBe(409);
+    expect((await service.app.inject(op('prepare_music', { mediaId: asset.id }))).statusCode).toBe(409);
     expect(service.audio.get(asset.id)).toEqual(asset);
     expect(service.jobs.list()).toEqual(before);
   });
@@ -754,9 +722,8 @@ describe.skipIf(!enabled)('registered music · disposable lavfi audio only', () 
     const asset = await registerReady(clicksPath);
     const queued = service.jobs.list().filter((job) => job.kind === 'music-analysis' && job.label === 'clicks.wav');
     expect(queued.map((job) => job.state)).toEqual(['completed']);
-    const url = `/api/audio/${asset.id}/analysis`;
     const read = async (): Promise<{ analysis: MusicAnalysis | null; job: unknown }> => {
-      const response = await service.app.inject({ url, headers });
+      const response = await service.app.inject(op('music_analysis_status', { mediaId: asset.id }));
       expect(response.statusCode, response.body).toBe(200);
       return response.json();
     };
@@ -778,8 +745,8 @@ describe.skipIf(!enabled)('registered music · disposable lavfi audio only', () 
     await utimes(service.audio.playbackPath(asset), later, later);
     expect((await read()).analysis).toBeNull();
 
-    const started = await service.app.inject({ method: 'POST', url, headers, payload: {} });
-    expect(started.statusCode, started.body).toBe(202);
+    const started = await service.app.inject(op('analyze_music', { mediaId: asset.id }));
+    expect(started.statusCode, started.body).toBe(200);
     const running = jobSchema.parse(started.json().job);
     await vi.waitUntil(() => service.jobs.get(running.id).state !== 'queued', { timeout: 5_000, interval: 5 });
     service.jobs.cancel(running.id);
@@ -788,13 +755,10 @@ describe.skipIf(!enabled)('registered music · disposable lavfi audio only', () 
     await expect(service.audio.assertReady(asset.id)).resolves.toMatchObject({ status: 'ready' });
     expect((await service.app.inject({ url: `/api/audio/${asset.id}/playback`, headers })).statusCode).toBe(200);
 
-    const again = await service.app.inject({ method: 'POST', url, headers, payload: {} });
+    const again = await service.app.inject(op('analyze_music', { mediaId: asset.id }));
     const finished = await service.jobs.wait(jobSchema.parse(again.json().job).id);
     expect(finished.state, finished.message).toBe('completed');
     expect((await read()).analysis?.beats).toEqual(analysis!.beats);
-    expect(
-      (await service.app.inject({ method: 'POST', url: '/api/audio/unregistered/analysis', headers, payload: {} }))
-        .statusCode,
-    ).toBe(404);
+    expect((await service.app.inject(op('analyze_music', { mediaId: 'unregistered' }))).statusCode).toBe(404);
   });
 });

@@ -1,8 +1,14 @@
 import { expect, test, type Page } from '@playwright/test';
 import path from 'node:path';
-import type { MediaAsset } from '../../src/shared/media.js';
 import { createClip, createProject, type ProjectDocument } from '../../src/shared/model.js';
-import { adjustmentFrom0, expandedInspectorPreferences, gradePoint, inspectorTab } from './editor-helpers.js';
+import {
+  adjustmentFrom0,
+  expandedInspectorPreferences,
+  gradePoint,
+  inspectorTab,
+  isRead,
+  serviceOperation,
+} from './editor-helpers.js';
 import { memoryProjects, type MemoryProjects } from './memory-projects.js';
 
 let memory: MemoryProjects;
@@ -12,12 +18,12 @@ async function current(page: Page): Promise<ProjectDocument> {
 }
 test.beforeEach(async ({ page, request }) => {
   unexpected = [];
-  const assets = ((await (await request.get('/api/media')).json()) as { assets: MediaAsset[] }).assets;
+  const { assets } = await serviceOperation(request, 'list_recordings', {});
   const asset = assets.find((item) => item.name === 'pattern-a.mp4' && item.status === 'ready');
   expect(asset?.sourcePath).toBe(path.resolve('.pascap/browser-tests/synthetic-sources/pattern-a.mp4'));
   if (!asset) throw new Error('Prepared synthetic video required.');
   await page.route('**/api/**', async (route) => {
-    if (route.request().method() === 'GET') return route.continue();
+    if (isRead(route.request())) return route.continue();
     unexpected.push(`${route.request().method()} ${new URL(route.request().url()).pathname}`);
     await route.abort('blockedbyclient');
   });

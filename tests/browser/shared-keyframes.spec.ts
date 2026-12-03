@@ -20,7 +20,10 @@ import {
   expandedInspectorPreferences,
   gradePoint,
   inspectorTab,
+  isRead,
   openOptions,
+  operationPath,
+  serviceOperation,
   settingTab,
   transformPoint,
 } from './editor-helpers.js';
@@ -34,9 +37,7 @@ const sliderInstructions =
 
 test.beforeEach(async ({ page, request }) => {
   unexpectedApi = [];
-  const response = await request.get('/api/media');
-  expect(response.ok()).toBe(true);
-  const library = (await response.json()) as { assets: MediaAsset[] };
+  const library = await serviceOperation(request, 'list_recordings', {});
   assets = ['pattern-a.mp4', 'pattern-b.mp4'].map((name) => {
     const asset = library.assets.find(
       (item) => item.name === name && item.status === 'ready' && item.prepared !== null,
@@ -54,14 +55,14 @@ test.beforeEach(async ({ page, request }) => {
       workerConcurrency: 1,
       toolchain: null,
     },
-    '/api/media': { assets, missing: [] },
-    '/api/audio': { assets: [], missing: [] },
-    '/api/jobs': { jobs: [] },
+    [operationPath('list_recordings')]: { assets, missing: [] },
+    [operationPath('list_music')]: { assets: [], missing: [] },
+    [operationPath('list_jobs')]: { jobs: [] },
   };
   await page.route('**/api/**', async (route) => {
     const pathname = new URL(route.request().url()).pathname;
     const method = route.request().method();
-    if (method === 'GET' && payloads[pathname] !== undefined) {
+    if (isRead(route.request()) && payloads[pathname] !== undefined) {
       await route.fulfill({ json: payloads[pathname] });
       return;
     }

@@ -19,7 +19,10 @@ import {
   expandedInspectorPreferences,
   expandPanel,
   inspectorTab,
+  isRead,
   openOptions,
+  operationPath,
+  serviceOperation,
   transformPoint,
 } from './editor-helpers.js';
 import { memoryProjects, type MemoryProjects } from './memory-projects.js';
@@ -34,9 +37,7 @@ let unexpected: string[];
 
 test.beforeEach(async ({ page, request }) => {
   unexpected = [];
-  const videoResponse = await request.get('/api/media');
-  expect(videoResponse.ok()).toBe(true);
-  const library = (await videoResponse.json()) as { assets: MediaAsset[] };
+  const library = await serviceOperation(request, 'list_recordings', {});
   assets = ['pattern-a.mp4', 'pattern-b.mp4'].map((name) => {
     const asset = library.assets.find(
       (item) => item.name === name && item.status === 'ready' && item.prepared !== null,
@@ -46,9 +47,7 @@ test.beforeEach(async ({ page, request }) => {
     expect(asset.metadata.frameCount).toBe(120);
     return asset;
   });
-  const audioResponse = await request.get('/api/audio');
-  expect(audioResponse.ok()).toBe(true);
-  const audio = (await audioResponse.json()) as { assets: AudioAsset[] };
+  const audio = await serviceOperation(request, 'list_music', {});
   const track = audio.assets.find((item) => item.name === 'test-music.wav' && item.status === 'ready');
   if (!track || !track.sourcePath.endsWith('/synthetic-sources/test-music.wav'))
     throw new Error('Track parity uses only the existing synthetic music fixture.');
@@ -65,15 +64,15 @@ test.beforeEach(async ({ page, request }) => {
         workerConcurrency: 1,
         toolchain: null,
       },
-      '/api/media': { assets, missing: [] },
-      '/api/audio': { assets: [music], missing: [] },
-      '/api/jobs': { jobs: [] },
+      [operationPath('list_recordings')]: { assets, missing: [] },
+      [operationPath('list_music')]: { assets: [music], missing: [] },
+      [operationPath('list_jobs')]: { jobs: [] },
     };
-    if (method === 'GET' && reads[pathname] !== undefined) {
+    if (isRead(route.request()) && reads[pathname] !== undefined) {
       await route.fulfill({ json: reads[pathname] });
       return;
     }
-    if (method === 'POST' && pathname === '/api/exports/preflight') {
+    if (pathname === operationPath('export_preflight')) {
       const body = route.request().postDataJSON() as { document: unknown; profile: ExportProfile };
       await route.fulfill({
         json: {
@@ -89,7 +88,7 @@ test.beforeEach(async ({ page, request }) => {
       return;
     }
     const video = /^\/api\/media\/([^/]+)\/(?:proxy|thumbnail\/\d+)$/.exec(pathname);
-    const audioPlayback = /^\/api\/audio\/([^/]+)\/(?:playback|waveform|analysis)$/.exec(pathname);
+    const audioPlayback = /^\/api\/audio\/([^/]+)\/playback$/.exec(pathname);
     if (
       method === 'GET' &&
       ((video && assets.some((asset) => asset.id === video[1])) || (audioPlayback && audioPlayback[1] === music.id))
@@ -97,11 +96,18 @@ test.beforeEach(async ({ page, request }) => {
       await route.continue();
       return;
     }
-    if (method === 'HEAD' && audioPlayback && pathname.endsWith('/playback') && audioPlayback[1] === music.id) {
+    if (method === 'HEAD' && audioPlayback && audioPlayback[1] === music.id) {
       await route.continue();
       return;
     }
-    if (method === 'POST' && pathname === '/api/ops/music_waveform') {
+    if (
+      pathname === operationPath('music_analysis_status') &&
+      (route.request().postDataJSON() as { mediaId: string }).mediaId === music.id
+    ) {
+      await route.continue();
+      return;
+    }
+    if (pathname === operationPath('music_waveform')) {
       await route.continue();
       return;
     }

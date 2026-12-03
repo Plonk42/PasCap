@@ -1,12 +1,14 @@
 import { expect, test } from '@playwright/test';
-import type { MediaAsset } from '../../src/shared/media.js';
 import { createClip, createProject } from '../../src/shared/model.js';
 import {
   adjustmentFrom0,
   expandedInspectorPreferences,
   gradePoint,
   inspectorTab,
+  isRead,
   openOptions,
+  operationPath,
+  serviceOperation,
 } from './editor-helpers.js';
 import { memoryProjects } from './memory-projects.js';
 
@@ -19,9 +21,7 @@ for (const viewport of [
     request,
   }) => {
     await page.setViewportSize(viewport);
-    const response = await request.get('/api/media');
-    expect(response.ok()).toBe(true);
-    const { assets } = (await response.json()) as { assets: MediaAsset[] };
+    const { assets } = await serviceOperation(request, 'list_recordings', {});
     const recording = assets.find((asset) => asset.name === 'pattern-a.mp4' && asset.status === 'ready');
     expect(recording?.prepared).not.toBeNull();
     if (!recording?.prepared) throw new Error('The glossary check requires the prepared synthetic recording.');
@@ -40,13 +40,18 @@ for (const viewport of [
           workerConcurrency: 1,
           toolchain: null,
         },
-        '/api/media': { assets: [recording], missing: [] },
-        '/api/audio': { assets: [], missing: [] },
-        '/api/jobs': { jobs: [] },
+        [operationPath('list_recordings')]: { assets: [recording], missing: [] },
+        [operationPath('list_music')]: { assets: [], missing: [] },
+        [operationPath('list_jobs')]: { jobs: [] },
       };
-      if (route.request().method() === 'GET' && payloads[pathname]) {
+      if (isRead(route.request()) && payloads[pathname]) {
         await route.fulfill({ json: payloads[pathname] });
       } else if (route.request().method() === 'GET' && pathname.startsWith(`/api/media/${recording.id}/`)) {
+        await route.continue();
+      } else if (
+        pathname === operationPath('motion_analysis_status') &&
+        (route.request().postDataJSON() as { mediaId: string }).mediaId === recording.id
+      ) {
         await route.continue();
       } else {
         unexpected.push(`${route.request().method()} ${pathname}`);

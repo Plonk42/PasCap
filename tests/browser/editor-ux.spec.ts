@@ -17,7 +17,10 @@ import {
   expectDecoders,
   gradePoint,
   inspectorTab,
+  isRead,
   openOptions,
+  operationPath,
+  serviceOperation,
   collapsePanel,
   expandPanel,
 } from './editor-helpers.js';
@@ -59,7 +62,7 @@ test.beforeEach(async ({ page, request }) => {
   toolchain = null;
   storageError = '';
   freeBytes = 64 * 1024 ** 3;
-  const library = (await (await request.get('/api/media')).json()) as { assets: MediaAsset[] };
+  const library = await serviceOperation(request, 'list_recordings', {});
   assets = ['pattern-a.mp4', 'pattern-b.mp4'].map((name) => {
     const asset = library.assets.find(
       (item) => item.name === name && item.status === 'ready' && item.prepared !== null,
@@ -68,9 +71,7 @@ test.beforeEach(async ({ page, request }) => {
       throw new Error('Editor UX checks require existing prepared synthetic fixtures; never prepare user media.');
     return asset;
   });
-  audio = ((await (await request.get('/api/audio')).json()) as { assets: AudioAsset[] }).assets.filter(
-    (asset) => asset.status === 'ready',
-  );
+  audio = (await serviceOperation(request, 'list_music', {})).assets.filter((asset) => asset.status === 'ready');
   await page.route('**/api/**', async (route) => {
     const pathname = new URL(route.request().url()).pathname;
     const method = route.request().method();
@@ -82,15 +83,15 @@ test.beforeEach(async ({ page, request }) => {
         workerConcurrency: 1,
         toolchain,
       },
-      '/api/media': { assets, missing: [] },
-      '/api/audio': { assets: audio, missing: [] },
-      '/api/jobs': { jobs },
+      [operationPath('list_recordings')]: { assets, missing: [] },
+      [operationPath('list_music')]: { assets: audio, missing: [] },
+      [operationPath('list_jobs')]: { jobs },
     };
-    if (method === 'GET' && reads[pathname] !== undefined) {
+    if (isRead(route.request()) && reads[pathname] !== undefined) {
       await route.fulfill({ json: reads[pathname] });
       return;
     }
-    if (method === 'POST' && pathname === '/api/exports/preflight') {
+    if (pathname === operationPath('export_preflight')) {
       const body = route.request().postDataJSON() as { document: ProjectDocument; profile: ExportProfile };
       checks.push(body.profile);
       if (storageError) {
@@ -100,7 +101,7 @@ test.beforeEach(async ({ page, request }) => {
       await route.fulfill({ json: { space: spaceFor(projectSchema.parse(body.document), body.profile) } });
       return;
     }
-    if (method === 'POST' && pathname === '/api/exports') {
+    if (pathname === operationPath('start_export')) {
       const body = route.request().postDataJSON() as { profile: ExportProfile; outputName?: string };
       submissions.push(body.profile);
       submittedNames.push(body.outputName);
@@ -117,11 +118,11 @@ test.beforeEach(async ({ page, request }) => {
         receiptUrl: null,
       };
       jobs = [job];
-      await route.fulfill({ status: 202, json: { job } });
+      await route.fulfill({ json: { job } });
       return;
     }
-    const video = /^\/api\/media\/([^/]+)\/(?:proxy|thumbnail\/\d+|motion)$/.exec(pathname);
-    const music = /^\/api\/audio\/([^/]+)\/(?:playback|waveform|analysis)$/.exec(pathname);
+    const video = /^\/api\/media\/([^/]+)\/(?:proxy|thumbnail\/\d+)$/.exec(pathname);
+    const music = /^\/api\/audio\/([^/]+)\/playback$/.exec(pathname);
     if (
       method === 'GET' &&
       ((video && assets.some((asset) => asset.id === video[1])) ||
@@ -130,11 +131,19 @@ test.beforeEach(async ({ page, request }) => {
       await route.continue();
       return;
     }
-    if (method === 'HEAD' && music && pathname.endsWith('/playback') && audio.some((asset) => asset.id === music[1])) {
+    if (method === 'HEAD' && music && audio.some((asset) => asset.id === music[1])) {
       await route.continue();
       return;
     }
-    if (method === 'POST' && pathname === '/api/ops/music_waveform') {
+    const mediaId = (): string => (route.request().postDataJSON() as { mediaId: string }).mediaId;
+    if (
+      (pathname === operationPath('motion_analysis_status') && assets.some((asset) => asset.id === mediaId())) ||
+      (pathname === operationPath('music_analysis_status') && audio.some((asset) => asset.id === mediaId()))
+    ) {
+      await route.continue();
+      return;
+    }
+    if (pathname === operationPath('music_waveform')) {
       await route.continue();
       return;
     }
@@ -550,7 +559,7 @@ test('a canceled stale quality check cannot overwrite the current quality or sto
   });
   let draftReceived = false;
   let draftReleased = false;
-  await page.route('**/api/exports/preflight', async (route) => {
+  await page.route('**/api/ops/export_preflight', async (route) => {
     const body = route.request().postDataJSON() as { document: ProjectDocument; profile: ExportProfile };
     if (body.profile === 'draft720') {
       draftReceived = true;
@@ -638,8 +647,8 @@ test('failed saving blocks module-recovery reload and the exact in-memory draft 
   await page.reload();
   await expect(page.getByRole('button', { name: 'Reload editor', exact: true })).toBeVisible();
   let writes = 0;
-  await page.route(`**/api/projects/${before.id}`, async (route) => {
-    if (route.request().method() !== 'PUT') {
+  await page.route('**/api/ops/save_project', async (route) => {
+    if ((route.request().postDataJSON() as { document: { id: string } }).document.id !== before.id) {
       await route.fallback();
       return;
     }

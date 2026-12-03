@@ -3,7 +3,7 @@ import type { MediaAsset } from '../shared/media.js';
 import type { ProjectDocument, SelectRange } from '../shared/model.js';
 import { bestSteadyRange } from '../shared/recording-shots.js';
 import { forEachSerial } from '../shared/serial.js';
-import { api } from './api.js';
+import { callOperation } from './operations.js';
 import { mediaReady } from './display.js';
 import { knownMotion, motionKey, rememberMotion, useSteadyLimits } from './SmoothRange.js';
 
@@ -65,7 +65,11 @@ export function useBestRanges(
     void forEachSerial(unread, async (asset) => {
       if (abort.signal.aborted) return;
       try {
-        const { analysis, job } = await api.motion(asset.id, { signal: abort.signal });
+        const { analysis, job } = await callOperation(
+          'motion_analysis_status',
+          { mediaId: asset.id },
+          { signal: abort.signal },
+        );
         if (analysis) rememberMotion(asset, analysis);
         if (analysis) settle(asset, 'read');
         else settle(asset, job && ['queued', 'running'].includes(job.state) ? 'pending' : 'missing');

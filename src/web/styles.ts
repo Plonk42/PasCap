@@ -1,8 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react';
-import { referenceDirectorySchema } from '../shared/footage.js';
-import { styleSummarySchema, type StyleSummary } from '../shared/styles.js';
-import { z } from 'zod';
-import { request } from './api.js';
+import type { StyleSummary } from '../shared/styles.js';
+import { IMPORT_TIMEOUT_MS } from './api.js';
 import { callOperation } from './operations.js';
 
 /** The styles registered on the service (#314), loaded once per page and after each change. */
@@ -41,26 +39,18 @@ export function useStyles(active = true): readonly StyleSummary[] {
 
 /** Registers a style from reference files read in place; measuring them can take a while. */
 export async function registerStyle(name: string, paths: readonly string[]): Promise<StyleSummary> {
-  const { style } = await request(
-    '/api/styles',
-    z.object({ style: styleSummarySchema }).strict(),
-    'POST',
-    { name, paths },
-    { timeoutMs: 600_000 },
-  );
+  const { style } = await callOperation('create_style', { name, paths: [...paths] }, { timeoutMs: IMPORT_TIMEOUT_MS });
   await reloadStyles();
   return style;
 }
 
 export async function deleteStyle(id: string): Promise<void> {
-  await request(`/api/styles/${id}`, z.object({ deleted: z.literal(true) }).strict(), 'DELETE');
+  await callOperation('delete_style', { styleId: id });
   await reloadStyles();
 }
 
 export function browseReferences(rootId: string, directory?: string) {
-  const query = new URLSearchParams({ rootId });
-  if (directory !== undefined) query.set('directory', directory);
-  return request(`/api/styles/browse?${query}`, referenceDirectorySchema);
+  return callOperation('browse_style_references', { rootId, directory });
 }
 
 /** "2 videos, 1 still". */

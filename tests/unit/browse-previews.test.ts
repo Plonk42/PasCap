@@ -143,11 +143,16 @@ describe('Import dialog recording previews', () => {
     expect((await listFiles(path.join(dataDir, 'browse-previews'))).filter((name) => name.endsWith('.jpg'))).toEqual([
       `${String(first.headers['etag']).slice(1, -1)}.jpg`,
     ]);
-    expect((await app.inject({ method: 'GET', url: '/api/media', headers: host })).json()).toEqual({
-      assets: [],
-      missing: [],
+    const client = { ...host, 'x-pascap-client': 'preview-lab' };
+    const recordings = await app.inject({
+      method: 'POST',
+      url: '/api/ops/list_recordings',
+      headers: client,
+      payload: {},
     });
-    expect((await app.inject({ method: 'GET', url: '/api/jobs', headers: host })).json()).toEqual({ jobs: [] });
+    expect(recordings.json()).toEqual({ assets: [], missing: [] });
+    const jobs = await app.inject({ method: 'POST', url: '/api/ops/list_jobs', headers: client, payload: {} });
+    expect(jobs.json()).toEqual({ jobs: [] });
 
     await fs.appendFile(filename, ' replaced');
     const replaced = await app.inject({

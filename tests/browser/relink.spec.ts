@@ -3,6 +3,7 @@ import type { AudioAsset } from '../../src/shared/audio.js';
 import type { FootageDirectory, FootageRoot } from '../../src/shared/footage.js';
 import type { MediaAsset, MediaJob } from '../../src/shared/media.js';
 import { createProject } from '../../src/shared/model.js';
+import { operationPath, serviceOperation } from './editor-helpers.js';
 import { memoryProjects } from './memory-projects.js';
 
 const root: FootageRoot = { id: 'root-0', name: 'New drive', path: '/drive', available: true, error: null };
@@ -25,32 +26,30 @@ function relinkJob(label: string): MediaJob {
 /** Real fixture assets, reported missing until the service accepts their relink. */
 async function mockMissing(page: Page, video: MediaAsset, music: AudioAsset) {
   const relinked = new Set<string>();
-  const bodies: { url: string; path: string }[] = [];
+  const bodies: { url: string; body: unknown }[] = [];
   for (const [list, id] of [
-    ['/api/media', video.id],
-    ['/api/audio', music.id],
+    ['list_recordings', video.id],
+    ['list_music', music.id],
   ] as const)
-    await page.route(new RegExp(`${list}$`), async (route) => {
+    await page.route(`**${operationPath(list)}`, async (route) => {
       const response = await route.fetch();
       const json = (await response.json()) as { assets: unknown[] };
       await route.fulfill({ response, json: { ...json, missing: relinked.has(id) ? [] : [id] } });
     });
-  await page.route(/\/api\/(media|audio)\/[^/]+\/relink$/, async (route) => {
+  await page.route(/\/api\/ops\/relink_(recording|music)$/, async (route) => {
     const url = new URL(route.request().url()).pathname;
-    const { path } = route.request().postDataJSON() as { path: string };
-    bodies.push({ url, path });
-    const id = url.split('/')[3]!;
-    relinked.add(id);
-    await route.fulfill({ status: 202, json: { job: relinkJob(id) } });
+    const body = route.request().postDataJSON() as { mediaId: string; path: string };
+    bodies.push({ url, body });
+    relinked.add(body.mediaId);
+    await route.fulfill({ json: { job: relinkJob(body.mediaId) } });
   });
-  await page.route('**/api/relink-folder', async (route) => {
-    const { directory } = route.request().postDataJSON() as { directory: string };
-    bodies.push({ url: '/api/relink-folder', path: directory });
+  await page.route('**/api/ops/relink_folder', async (route) => {
+    bodies.push({ url: operationPath('relink_folder'), body: route.request().postDataJSON() });
     relinked.add(video.id).add(music.id);
-    await route.fulfill({ status: 202, json: { job: relinkJob('folder') } });
+    await route.fulfill({ json: { job: relinkJob('folder') } });
   });
-  await page.route('**/api/footage/roots', (route) => route.fulfill({ json: { roots: [root] } }));
-  await page.route(/\/api\/footage\?/, (route) => {
+  await page.route('**/api/ops/browse_roots', (route) => route.fulfill({ json: { roots: [root] } }));
+  await page.route('**/api/ops/browse_footage', (route) => {
     const listing: FootageDirectory = {
       rootId: root.id,
       directory: '/drive',
@@ -65,7 +64,7 @@ async function mockMissing(page: Page, video: MediaAsset, music: AudioAsset) {
     };
     return route.fulfill({ json: listing });
   });
-  await page.route(/\/api\/audio\/browse\?/, (route) =>
+  await page.route('**/api/ops/browse_music', (route) =>
     route.fulfill({
       json: {
         rootId: root.id,
@@ -83,10 +82,10 @@ async function mockMissing(page: Page, video: MediaAsset, music: AudioAsset) {
 }
 
 async function missingProject(page: Page, request: APIRequestContext) {
-  const video = ((await (await request.get('/api/media')).json()) as { assets: MediaAsset[] }).assets.find(
+  const video = (await serviceOperation(request, 'list_recordings', {})).assets.find(
     (asset) => asset.name === 'pattern-a.mp4',
   )!;
-  const music = ((await (await request.get('/api/audio')).json()) as { assets: AudioAsset[] }).assets.find(
+  const music = (await serviceOperation(request, 'list_music', {})).assets.find(
     (asset) => asset.name === 'test-music.wav',
   )!;
   const project = createProject('relink-browser', 'Relink · memory-only');
@@ -124,7 +123,9 @@ test('a missing original is flagged and relinked to a chosen moved copy, for vid
   await relinkButton.click();
 
   await expect(dialog).toBeHidden();
-  expect(bodies).toEqual([{ url: `/api/media/${video.id}/relink`, path: `/drive/${video.name}` }]);
+  expect(bodies).toEqual([
+    { url: operationPath('relink_recording'), body: { mediaId: video.id, path: `/drive/${video.name}` } },
+  ]);
   await expect(page.getByRole('region', { name: 'Activity' })).toBeVisible();
   await page.getByRole('button', { name: 'Close activity' }).click();
   await expect(card.getByRole('button', { name: `Add ${video.name} to timeline` })).toBeVisible();
@@ -136,7 +137,10 @@ test('a missing original is flagged and relinked to a chosen moved copy, for vid
   await musicDialog.getByRole('textbox', { name: 'File or folder path' }).fill('/elsewhere/test-music.wav');
   await musicDialog.getByRole('button', { name: 'Relink path' }).click();
   await expect(musicDialog).toBeHidden();
-  expect(bodies.at(-1)).toEqual({ url: `/api/audio/${music.id}/relink`, path: '/elsewhere/test-music.wav' });
+  expect(bodies.at(-1)).toEqual({
+    url: operationPath('relink_music'),
+    body: { mediaId: music.id, path: '/elsewhere/test-music.wav' },
+  });
   await expect(song.getByRole('button', { name: `Relink ${music.name}` })).toHaveCount(0);
 });
 
@@ -153,7 +157,7 @@ test('Relink folder searches the open folder for every missing recording in one 
   await dialog.getByRole('button', { name: 'Search this folder for missing recordings' }).click();
 
   await expect(dialog).toBeHidden();
-  expect(bodies).toEqual([{ url: '/api/relink-folder', path: '/drive' }]);
+  expect(bodies).toEqual([{ url: operationPath('relink_folder'), body: { directory: '/drive' } }]);
   await expect(page.getByRole('region', { name: 'Activity' })).toBeVisible();
   await expect(bar).toBeHidden();
   await expect(page.locator(`[data-media-id="${video.id}"]`).getByLabel(`${video.name}: Original missing`)).toHaveCount(
@@ -176,5 +180,5 @@ test('a typed folder in a recording relink searches that folder', async ({ page,
   await dialog.getByRole('textbox', { name: 'File or folder path' }).fill('/media/new-drive');
   await dialog.getByRole('button', { name: 'Relink path' }).click();
   await expect(dialog).toBeHidden();
-  expect(bodies).toEqual([{ url: '/api/relink-folder', path: '/media/new-drive' }]);
+  expect(bodies).toEqual([{ url: operationPath('relink_folder'), body: { directory: '/media/new-drive' } }]);
 });

@@ -154,7 +154,7 @@ describe('loopback API boundary', () => {
         (
           await service.app.inject({
             method: 'POST',
-            url: '/api/media/import',
+            url: '/api/ops/import_recording_folder',
             headers: { host: '127.0.0.1:4318' },
             payload: { directory: '/tmp' },
           })
@@ -164,7 +164,7 @@ describe('loopback API boundary', () => {
         (
           await service.app.inject({
             method: 'POST',
-            url: '/api/media/import',
+            url: '/api/ops/import_recording_folder',
             headers: { host: '127.0.0.1:4318', 'x-pascap-client': 'preview-lab' },
             payload: { directory: 42 },
           })

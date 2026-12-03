@@ -2,7 +2,6 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import path from 'node:path';
 import { COLOR_CONTROLS } from '../../src/shared/color.js';
 import { KEYFRAME_SETTINGS, uniformKeyframe } from '../../src/shared/keyframes.js';
-import type { MediaAsset } from '../../src/shared/media.js';
 import {
   createClip,
   createLayer,
@@ -21,6 +20,8 @@ import {
   editTransformKeyframe,
   gradePoint,
   inspectorTab,
+  isRead,
+  serviceOperation,
   settingTab,
   transformKeyframes,
   transformPoint,
@@ -180,9 +181,7 @@ for (const viewport of [
     test.beforeEach(async ({ page, request }) => {
       await page.setViewportSize(viewport);
       unexpected = [];
-      const response = await request.get('/api/media');
-      expect(response.ok()).toBe(true);
-      const { assets } = (await response.json()) as { assets: MediaAsset[] };
+      const { assets } = await serviceOperation(request, 'list_recordings', {});
       const asset = assets.find((item) => item.name === 'pattern-a.mp4' && item.status === 'ready' && item.prepared);
       if (!asset || asset.sourcePath !== path.resolve('.pascap/browser-tests/synthetic-sources/pattern-a.mp4'))
         throw new Error('Animation tests require the existing prepared synthetic pattern; no real-media work.');
@@ -195,15 +194,15 @@ for (const viewport of [
           workerConcurrency: 1,
           toolchain: null,
         },
-        '/api/media': { assets: [asset], missing: [] },
-        '/api/audio': { assets: [], missing: [] },
-        '/api/jobs': { jobs: [] },
+        '/api/ops/list_recordings': { assets: [asset], missing: [] },
+        '/api/ops/list_music': { assets: [], missing: [] },
+        '/api/ops/list_jobs': { jobs: [] },
       };
       // Install first: memoryProjects owns every project write, never the real store.
       await page.route('**/api/**', async (route) => {
         const pathname = new URL(route.request().url()).pathname;
         const method = route.request().method();
-        if (method === 'GET' && reads[pathname] !== undefined) {
+        if (isRead(route.request()) && reads[pathname] !== undefined) {
           await route.fulfill({ json: reads[pathname] });
           return;
         }

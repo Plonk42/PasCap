@@ -8,6 +8,7 @@ import {
 } from '../shared/footage.js';
 import { forEachSerial } from '../shared/serial.js';
 import { api } from './api.js';
+import { callOperation } from './operations.js';
 import { Icon } from './icons.js';
 import { PreviewLoader, previewKey, type PreviewState } from './import-previews.js';
 import './media-import.css';
@@ -112,8 +113,8 @@ function compareEntries(left: Entry, right: Entry): number {
 /** One folder view holding videos, images and music, from the two metadata-only listings. */
 async function readFolder(rootId: string, directory: string | undefined, signal: AbortSignal): Promise<Listing> {
   const [videos, music] = await Promise.all([
-    api.browseFootage(rootId, directory, { signal }),
-    api.browseAudio(rootId, directory, { signal }),
+    callOperation('browse_footage', { rootId, directory }, { signal }),
+    callOperation('browse_music', { rootId, directory }, { signal }),
   ]);
   return {
     directory: videos.directory,
@@ -308,8 +309,7 @@ export function ImportDialog({ initialKind, busy, error, actions, relink, onClos
     const controller = new AbortController();
     setLoadingRoots(true);
     setReadError('');
-    void api
-      .footageRoots({ signal: controller.signal })
+    void callOperation('browse_roots', {}, { signal: controller.signal })
       .then(({ roots: next }) => {
         if (controller.signal.aborted) return;
         setRoots(next);
