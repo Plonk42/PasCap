@@ -26,7 +26,7 @@ import { calculateLayout, sampleTimeline } from '../../src/shared/timeline.js';
 import { EARLIER_SCHEMA_VERSIONS } from './project-fixtures.js';
 
 function key(frame: number, values: SpatialPose, curve: 'smooth' | 'hold' | 'linear'): SpatialKeyframe {
-  return { ...uniformKeyframe(frame, values, curve), reset: false };
+  return uniformKeyframe(frame, values, curve);
 }
 
 function settings(): SpatialSettings {
@@ -136,7 +136,7 @@ describe('strict current-schema track Transform persistence', () => {
       change: (value) => Reflect.deleteProperty(value.keyframes[0]!.values, 'cropLeft'),
     },
     { name: 'missing key easing', change: (value) => Reflect.deleteProperty(value.keyframes[0]!, 'easing') },
-    { name: 'missing default flag', change: (value) => Reflect.deleteProperty(value.keyframes[0]!, 'reset') },
+    { name: 'removed default flag', change: (value) => Object.assign(value.keyframes[0]!, { reset: false }) },
     {
       name: 'a legacy shared key easing',
       change: (value) => Object.assign(value.keyframes[0]!, { interpolation: 'linear' }),

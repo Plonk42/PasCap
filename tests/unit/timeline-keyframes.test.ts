@@ -34,9 +34,8 @@ function fixture() {
   project.clips = [createClip('first', 'video', 10, 110)];
   const point: SpatialKeyframe = {
     ...uniformKeyframe(20, { ...NEUTRAL_SPATIAL_POSE, opacity: 0.7 }, 'ease-in'),
-    reset: false,
   };
-  const other: SpatialKeyframe = { ...uniformKeyframe(80, { ...NO_SETTINGS, scale: 2 }, 'hold'), reset: false };
+  const other: SpatialKeyframe = uniformKeyframe(80, { ...NO_SETTINGS, scale: 2 }, 'hold');
   project.layers[0]!.transform.keyframes = [point, other];
   return { project, point, other };
 }

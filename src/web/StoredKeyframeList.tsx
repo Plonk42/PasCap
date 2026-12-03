@@ -11,7 +11,6 @@ import { NumberField } from './NumberField.js';
 
 export interface StoredKeyframe<S extends string> {
   frame: number;
-  reset: boolean;
   easing: Readonly<Record<S, Interpolation | null>>;
 }
 
@@ -141,15 +140,6 @@ function StoredKeyframeRow<S extends string, K extends StoredKeyframe<S>>({
         >
           {formatTimecode(point.frame)}
         </button>
-        {point.reset && (
-          <span
-            className="keyframe-row-default"
-            title="Default keyframe: its settings return to their defaults here and hold until their next keyframes; earlier frames keep their own values."
-          >
-            <Icon name="default-key" size={14} />
-            Default
-          </span>
-        )}
         {point.frame >= duration && (
           <span
             className="keyframe-row-skipped"
@@ -169,33 +159,30 @@ function StoredKeyframeRow<S extends string, K extends StoredKeyframe<S>>({
           <Icon name="trash" size={14} />
         </button>
       </div>
-      {/* A complete default keyframe's badge already says every setting is enabled. */}
-      {!(point.reset && settings.length === kind.settings.length) && (
-        <div
-          className="layer-keyframe-dependencies"
-          title="Moving this keyframe moves all these settings together; each keeps its own Easing."
-        >
-          <div className="layer-keyframe-chips" aria-label="Animated settings">
-            {settings.map((setting) => {
-              const { previous, next } = kind.neighbors(point, setting.key);
-              return (
-                <span className="layer-keyframe-chip" key={setting.key}>
-                  {setting.label}
-                  <ChannelSteps
-                    label={setting.label}
-                    previous={previous}
-                    next={next}
-                    duration={duration}
-                    frameNoun={FRAME_LABELS[kind.frameNoun ?? 'timeline'].toLowerCase()}
-                    disabled={disabled}
-                    onSeek={kind.seek}
-                  />
-                </span>
-              );
-            })}
-          </div>
+      <div
+        className="layer-keyframe-dependencies"
+        title="Moving this keyframe moves all these settings together; each keeps its own Easing."
+      >
+        <div className="layer-keyframe-chips" aria-label="Animated settings">
+          {settings.map((setting) => {
+            const { previous, next } = kind.neighbors(point, setting.key);
+            return (
+              <span className="layer-keyframe-chip" key={setting.key}>
+                {setting.label}
+                <ChannelSteps
+                  label={setting.label}
+                  previous={previous}
+                  next={next}
+                  duration={duration}
+                  frameNoun={FRAME_LABELS[kind.frameNoun ?? 'timeline'].toLowerCase()}
+                  disabled={disabled}
+                  onSeek={kind.seek}
+                />
+              </span>
+            );
+          })}
         </div>
-      )}
+      </div>
       <details className="layer-keyframe-point-details">
         <summary aria-label={`Edit ${kind.noun} keyframe ${point.frame}`}>Edit</summary>
         <div className="layer-keyframe-point-fields">

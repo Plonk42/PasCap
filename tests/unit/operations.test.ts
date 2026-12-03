@@ -436,8 +436,8 @@ describe('operation routes', () => {
       keyed: { transform: ['opacity'] },
       keyframes: {
         transform: [
-          { frame: 30, timecode: '00:01:00', values: { opacity: 1 }, easing: { opacity: 'linear' }, reset: false },
-          { frame: 90, timecode: '00:03:00', values: { opacity: 0.5 }, easing: { opacity: 'linear' }, reset: false },
+          { frame: 30, timecode: '00:01:00', values: { opacity: 1 }, easing: { opacity: 'linear' } },
+          { frame: 90, timecode: '00:03:00', values: { opacity: 0.5 }, easing: { opacity: 'linear' } },
         ],
         clips: [],
         // The track has no clips, so no adjustment lies over it.

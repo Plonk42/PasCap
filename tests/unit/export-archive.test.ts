@@ -153,8 +153,8 @@ describe('durable export receipts', () => {
     snapshot.layers[0]!.transform = {
       base: { ...NEUTRAL_SPATIAL_POSE, cropLeft: 0.125, scale: 1.23456789, opacity: 0.5 },
       keyframes: [
-        { ...uniformKeyframe(0, { ...NEUTRAL_SPATIAL_POSE, rotation: -90 }, 'smooth'), reset: false },
-        { ...uniformKeyframe(100, { ...NEUTRAL_SPATIAL_POSE, translateX: 0.5 }, 'hold'), reset: true },
+        uniformKeyframe(0, { ...NEUTRAL_SPATIAL_POSE, rotation: -90 }, 'smooth'),
+        uniformKeyframe(100, { ...NEUTRAL_SPATIAL_POSE, translateX: 0.5 }, 'hold'),
       ],
     };
     snapshot.adjustments = [

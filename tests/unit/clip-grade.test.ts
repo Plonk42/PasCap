@@ -76,7 +76,7 @@ describe('clip grade data', () => {
     expect(layerKeyAsGradeKey(gradeKeyAsLayerKey(key))).toEqual(key);
   });
 
-  it('evaluates keyframes at source frames, holding endpoints, with a default keyframe never reaching back', () => {
+  it('evaluates keyframes at source frames, holding endpoints both ways', () => {
     const grade = {
       color: { ...createColorSettings(), exposure: 0.5, contrast: 1.2 },
       keyframes: [gradeKey(10, { exposure: 0 }), gradeKey(30, { exposure: 1 })],
@@ -85,12 +85,9 @@ describe('clip grade data', () => {
     expect(gradeColorAt(grade, 20).exposure).toBeCloseTo(0.5);
     expect(gradeColorAt(grade, 40).exposure).toBe(1);
     expect(gradeColorAt(grade, 20).contrast).toBe(1.2);
-    const reset = layerKeyAsGradeKey({
-      ...layerKeyframe(10, { ...EMPTY_KEY_VALUES, contrast: 1 }, 'hold'),
-      reset: true,
-    });
-    expect(gradeColorAt({ ...grade, keyframes: [reset] }, 5).contrast).toBe(1.2);
-    expect(gradeColorAt({ ...grade, keyframes: [reset] }, 10).contrast).toBe(1);
+    const held = layerKeyAsGradeKey(layerKeyframe(10, { ...EMPTY_KEY_VALUES, contrast: 1 }, 'hold'));
+    expect(gradeColorAt({ ...grade, keyframes: [held] }, 5).contrast).toBe(1);
+    expect(gradeColorAt({ ...grade, keyframes: [held] }, 10).contrast).toBe(1);
   });
 
   it('refuses grade keyframes beyond the recording', () => {
@@ -252,8 +249,11 @@ describe('clip grade commands', () => {
       easing: 'hold',
     });
     expect(next.clips[1]!.grade.keyframes).toEqual([gradeKey(130, { exposure: 1 }, 'hold')]);
-    next = applyCommand(next, { type: 'layer-key-set', clipId: 'b', frame: 150, reset: true });
-    expect(next.clips[1]!.grade.keyframes[1]).toMatchObject({ frame: 150, reset: true, values: { exposure: 0 } });
+    next = applyCommand(next, { type: 'layer-key-set', clipId: 'b', frame: 150, values: { exposure: 0 } });
+    expect(next.clips[1]!.grade.keyframes[1]).toMatchObject({ frame: 150, values: { exposure: 0 } });
+    expect(() => applyCommand(next, { type: 'layer-key-set', clipId: 'b', frame: 160, easing: 'hold' })).toThrow(
+      'No keyframe at frame 160: list values to create one.',
+    );
     next = applyCommand(next, { type: 'layer-key-remove', clipId: 'b', frame: 130 });
     expect(next.clips[1]!.grade.keyframes.map((key) => key.frame)).toEqual([150]);
     let full = project();
@@ -356,18 +356,14 @@ describe('clip grades for the assistant', () => {
       clips: [
         {
           clipId: 'a',
-          keyframes: [
-            { frame: 10, timecode: '00:00:10', values: { tint: 0.2 }, easing: { tint: 'linear' }, reset: false },
-          ],
+          keyframes: [{ frame: 10, timecode: '00:00:10', values: { tint: 0.2 }, easing: { tint: 'linear' } }],
         },
       ],
       // Counted from the adjustment's start, with the timecode of its project frame.
       adjustments: [
         {
           adjustmentId: 'look',
-          keyframes: [
-            { frame: 5, timecode: '00:02:05', values: { exposure: 0.2 }, easing: { exposure: 'linear' }, reset: false },
-          ],
+          keyframes: [{ frame: 5, timecode: '00:02:05', values: { exposure: 0.2 }, easing: { exposure: 'linear' } }],
         },
       ],
     });

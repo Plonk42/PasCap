@@ -11,8 +11,8 @@ import { createClip, createProject, projectSchema } from '../../src/shared/model
 import { adjustmentColorOwner, clipColorOwner, withoutColorSetting } from '../../src/web/color-owner.js';
 
 const NONE = Object.fromEntries(KEYFRAME_SETTINGS.map(({ key }) => [key, null])) as LayerKeyValues;
-const point = (frame: number, values: Partial<LayerKeyValues>, curve: Interpolation = 'linear', reset = false) =>
-  layerKeyAsGradeKey({ ...uniformKeyframe(frame, { ...NONE, ...values }, curve), reset });
+const point = (frame: number, values: Partial<LayerKeyValues>, curve: Interpolation = 'linear') =>
+  layerKeyAsGradeKey(uniformKeyframe(frame, { ...NONE, ...values }, curve));
 
 function project() {
   const document = createProject('bypass', 'Bypass');
@@ -20,11 +20,11 @@ function project() {
   const clip = createClip('clip', 'recording', 10, 90);
   clip.grade.color.exposure = 0.4;
   clip.grade.color.saturation = 1.4;
-  // A default keyframe at 80 holds neutral values from its frame on.
+  // A Hold keyframe at 80 returns to neutral values from its frame on.
   clip.grade.keyframes = [
     point(20, { exposure: 1 }),
     point(60, { exposure: -0.5, saturation: 0.8 }),
-    point(80, { exposure: 0, saturation: 1 }, 'hold', true),
+    point(80, { exposure: 0, saturation: 1 }, 'hold'),
   ];
   document.clips = [clip];
   const adjustment = createAdjustment('adjustment', 0, 80);

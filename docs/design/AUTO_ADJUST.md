@@ -20,7 +20,7 @@ To make clips look like a reference frame or a registered style instead of Auto'
 ## Editing
 
 **Auto** (accessible name **Auto adjust**, wand icon) ends the Color keyframe line of a
-**clip grade** (Color tab, **Clip** target), after **Reset** and the default keyframe toggle;
+**clip grade** (Color tab, **Clip** target), after **Reset**;
 adjustments have no Auto. When that line is narrower than 280 px, as with the Properties panel
 at its 270 px minimum, Auto takes its own row at the right so the keyframe count stays
 readable. It is unavailable, with the reason in its tooltip and description, when Color

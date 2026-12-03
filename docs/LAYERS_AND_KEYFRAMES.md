@@ -113,7 +113,7 @@ its project-time range ([adjustments](design/ROW_APPEARANCE.md#adjustments)). Cl
 have their own original-source keyframes; track [Transform](design/SPATIAL_TRANSFORMS.md),
 Opacity included, has its own project-frame keyframe list.
 
-Each grade requires `keyframes` as ordered `{ frame, values, easing, reset }` keyframes, with
+Each grade requires `keyframes` as ordered `{ frame, values, easing }` keyframes, with
 **at most 64 keyframes per clip grade or adjustment**. Frames are unique and strictly ascending:
 a clip grade's from 0 to its recording's frame count; an adjustment's counted from its start,
 negative before it, while start + frame stays within 0–2,147,483,647. Every keyframe's `values`
@@ -121,8 +121,7 @@ object requires **all fourteen nullable fields** below: a number enables that se
 leaves it disabled. Its `easing` object has the same fourteen fields: each enabled setting has
 its own Easing (`hold`, `linear`, `ease-in`, `ease-out` or `smooth`) and each disabled setting
 `null`. Omitted/unknown fields, an `opacity` field, a mismatched Easing and all-null keyframes
-are invalid, not repaired with defaults. The required boolean `reset` marks a **default
-keyframe** (below); ordinary keyframes have `false`.
+are invalid, not repaired with defaults.
 
 | Channel                          | Value          | Value when this channel has no keyframes |
 | -------------------------------- | -------------- | ---------------------------------------- |
@@ -199,32 +198,21 @@ compiled into its own `PlacedClip.retiming`, used by layout, preview and native
 export; see [SPEED_AND_AUDIO.md](SPEED_AND_AUDIO.md) for its source-frame curves and
 repeat/drop sampling without optical flow.
 
-### Default keyframes
+### Before the first keyframe
 
-A **default keyframe** returns a clip grade or adjustment to its default Color at one frame
-without working out which settings changed. It is a stored keyframe with `reset: true`,
-created with all fourteen settings enabled at their neutral creation values
-(Temperature/Tint/Exposure/Brightness/Hue/Vibrance/Highlights/Shadows/Whites/Blacks/HDR/Local contrast 0, Contrast/Saturation 1)
-and every Easing **Hold**. It evaluates like any keyframe with one difference: it never
-reaches back. Before a default keyframe that is a setting's first keyframe, that setting
-keeps the grade's unkeyed value instead of holding the keyframe's value. A setting keyed earlier
-eases into the default with its own Easing at the previous keyframe, then holds the default until
-its next keyframe. Static HSL/curves, track Transform, speed, Detail and music are unaffected.
-Transform keyframes carry the same `reset` flag: **Add default Transform keyframe** in Track →
-Transform's keyframe line returns the pose, Opacity included, to neutral the same way,
-independently of Color.
+Every setting holds its first keyframe's value before it, as it holds its last keyframe's value
+after it; a setting without keyframes holds the grade's unkeyed value, and deleting its last
+keyframe reveals that value. To keep an earlier look up to a change, key the setting one frame
+before the change with **Hold** Easing. To return to a neutral look over a stretch of time, use an
+[adjustment](design/ROW_APPEARANCE.md#adjustments) or **Reset**, which neutralizes the enabled
+settings of the keyframe at the playhead. Track Transform keyframes, Opacity included, follow the
+same rule.
 
-For example, with saved Contrast 1.4 (unanimated), Exposure keyed to 1 at frame 10 and a
-default keyframe at 50: Contrast is 1.4 before frame 50 and 1 from it; Exposure is 1 at
-frame 10, 0.5 at 30 with Linear Easing, and 0 from 50.
-
-The Color keyframe line has a toggle **Add default keyframe** (pressed: **Remove default
-keyframe**) with its own amber icon, a diamond around a return arrow. It adds a default keyframe
-to the grade the Color tab edits, at the playhead, or removes the one there, in one Undo step;
-it is unavailable where an ordinary keyframe already exists (never merged or overwritten).
-On the timeline a clip grade's default keyframe marker is filled amber with the same icon, and
-its list entry carries a **Default** badge. Its values, per-setting Easing, time and enabled
-settings stay editable like any keyframe's; it remains a default keyframe throughout.
+Projects and export receipt snapshots saved with default keyframes still open: each becomes an
+ordinary keyframe and, where it was a setting's first keyframe after frame 0, that setting is
+keyed at its unkeyed value with Hold one frame earlier, so every frame looks the same; beyond the
+keyframe limit (64 per clip grade or adjustment, 256 per Transform) the project is rejected with
+the reason and left unchanged.
 
 Control names follow the [editor control vocabulary](design/EDITOR_CONTROLS.md#vocabulary).
 
@@ -302,8 +290,8 @@ count or navigation of its own; the keyframe line above counts and visits its ke
 Color's and Transform's lists are one shared component, so they look and behave alike.
 The entry of the keyframe at the playhead is marked current. Each keyframe entry has a timecode
 button (**Go to clip keyframe N** or **Go to adjustment keyframe N**) stretched over the whole
-entry, so a click anywhere outside its controls selects it, a **Default** badge where it applies
-(and **Outside duration** on an adjustment keyframe after its end), a trash (**Delete clip
+entry, so a click anywhere outside its controls selects it, an **Outside duration** badge on an
+adjustment keyframe after its end, a trash (**Delete clip
 keyframe N** or **Delete adjustment keyframe N**), its enabled-setting chips and an inner
 **Edit** disclosure, closed initially. Its **Source frame** (clip grade) or **Frame in
 adjustment** field moves
@@ -360,8 +348,7 @@ targets its existing stored keyed setting, even when that keyframe is outside th
 ## Timeline markers and ruler
 
 Track Transform keyframes are boxed blue **▼** markers at the top of their track row: **one
-marker per stored Transform keyframe**, not one per setting or clip (a default keyframe is filled
-light blue with the default-keyframe icon). Its title names the video track, project time
+marker per stored Transform keyframe**, not one per setting or clip. Its title names the video track, project time
 and enabled settings. **Click or Enter** selects the track, seeks and opens Track → Transform,
 without editing; navigation retains the chosen Properties tab otherwise. Keyframes after the last
 clip keep their marker at their own project time, like keyframes before the first clip. The
@@ -406,8 +393,7 @@ keyframe move.
 ### Clip grade and speed keyframe markers
 
 Inside each clip rectangle, a clip grade's keyframes are amber **◆** markers, one per keyframe on
-the footage the clip shows (keyframes on trimmed-off footage stay in the Color list only); a
-default keyframe is filled amber with the default-keyframe icon. They sit where the clip shows
+the footage the clip shows (keyframes on trimmed-off footage stay in the Color list only). They sit where the clip shows
 their source frame and move with the clip. Click, Enter or Space selects the clip, seeks that
 image and opens the **Color** tab on its **Clip** target; a click edits nothing. Drag one
 horizontally, or press ←/→ (one original source frame, Shift ten, along the timeline), to move
@@ -683,7 +669,7 @@ track and clip IDs: each has gain, Ripple, opening/closing fades, 1–8 clips wi
 source IN/OUT/start/duration/loop fields and one transition per adjacent pair; `[]` without
 music, never a null/singular value or default. Version-1 export receipts require
 a strict current-schema snapshot plus captured audio-source/per-clip plan arrays.
-Projects and export receipt snapshots saved before the current schema, with track Color or British spelling, are
+Projects and export receipt snapshots saved with track Color or British spelling are
 rejected with the reason and left unchanged; there are no compatibility fallback/default fields
 or automatic deletion of projects, receipts or successful videos. Recreate such a project and
 deliberately import its media; registered media and currently verified ready proxies remain

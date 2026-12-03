@@ -593,8 +593,8 @@ describe('layered renderer metadata and continuous retiming ownership with memor
   it('changes animated track geometry at project time even while retiming holds the same decoded frame', async () => {
     const fixture = setup();
     fixture.document.layers[0]!.transform.keyframes = [
-      { ...uniformKeyframe(0, { ...NEUTRAL_SPATIAL_POSE, scale: 0.8, translateX: -0.1 }, 'linear'), reset: false },
-      { ...uniformKeyframe(2, { ...NEUTRAL_SPATIAL_POSE, scale: 1.2, translateX: 0.2 }, 'hold'), reset: false },
+      uniformKeyframe(0, { ...NEUTRAL_SPATIAL_POSE, scale: 0.8, translateX: -0.1 }, 'linear'),
+      uniformKeyframe(2, { ...NEUTRAL_SPATIAL_POSE, scale: 1.2, translateX: 0.2 }, 'hold'),
     ];
     fixture.options.plan = planLayeredExport(fixture.document);
     const before = structuredClone(fixture.document);

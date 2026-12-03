@@ -43,7 +43,7 @@ function transformKey(
   values: Partial<SpatialPose>,
   interpolation: Interpolation = 'linear',
 ): SpatialKeyframe {
-  return { ...uniformKeyframe(frame, { ...NO_SETTINGS, ...values }, interpolation), reset: false };
+  return uniformKeyframe(frame, { ...NO_SETTINGS, ...values }, interpolation);
 }
 /** An adjustment from project frame 0, so its keyframe frames are project frames. */
 function look(keyframes: GradeKeyframe[] = [], color = createColorSettings()): Adjustment {

@@ -1,13 +1,6 @@
 import { z } from 'zod';
 import { described } from './described.js';
-import {
-  EASING_MISMATCH,
-  easingMatchesValues,
-  easingSchema,
-  keyInterval,
-  orderedKeys,
-  uniformKeyframe,
-} from './keyframes.js';
+import { EASING_MISMATCH, easingMatchesValues, easingSchema, keyInterval, orderedKeys } from './keyframes.js';
 
 // Zod numbers already reject NaN and infinities; no coercion or persisted defaults.
 const cropFraction = (edge: string) =>
@@ -82,11 +75,6 @@ export const spatialKeyframeSchema = z
       'The value of each setting keyed here, or null for a setting not keyed here; at least one is a number.',
     ),
     easing: described(easingSchema(SPATIAL_CHANNELS), 'The Easing of each keyed setting toward its next keyframe.'),
-    /** A default keyframe never extends its values to frames before it. */
-    reset: described(
-      z.boolean(),
-      'True for a default keyframe: its values hold from its frame on and never reach back to earlier frames.',
-    ),
   })
   .strict()
   .refine(easingMatchesValues, { message: EASING_MISMATCH });
@@ -127,11 +115,6 @@ export function createSpatialSettings(): SpatialSettings {
   return { base: { ...NEUTRAL_SPATIAL_POSE }, keyframes: [] };
 }
 
-/** Every setting at its neutral creation value, holding until its next keyframe. */
-export function defaultSpatialKeyframe(frame: number): SpatialKeyframe {
-  return { ...uniformKeyframe(frame, { ...NEUTRAL_SPATIAL_POSE }, 'hold'), reset: true };
-}
-
 function requireFinite(value: number, label: string): void {
   if (!Number.isFinite(value)) throw new Error(`${label} must be finite.`);
 }
@@ -144,8 +127,6 @@ function evaluateChannel(
 ): number {
   // Each channel interpolates between its own enabled keys, using its Easing at the left key.
   const enabled = keys.filter((key) => key.values[channel] !== null);
-  // Before a leading default keyframe the setting keeps its unkeyed value.
-  if (enabled[0]?.reset && frame < enabled[0].frame) return base;
   const interval = keyInterval(enabled, frame, (left) => left.easing[channel]!);
   if (!interval) return base;
   const { left, right, progress } = interval;

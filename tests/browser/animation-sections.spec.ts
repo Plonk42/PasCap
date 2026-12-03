@@ -205,7 +205,6 @@ for (const viewport of [
           { ...NEUTRAL_SPATIAL_POSE, scale: 1 + frame / 300, translateX: frame / 1000 },
           'linear',
         ),
-        reset: false,
       }));
       document.clips = [clip];
       memory = await memoryProjects(page, document);
@@ -635,7 +634,6 @@ for (const viewport of [
           },
           'linear',
         ),
-        reset: false,
       });
       expect(await current(page)).toEqual(expected);
       await expect(transformDiamond(page)).toHaveAttribute('aria-pressed', 'true');

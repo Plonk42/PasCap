@@ -215,7 +215,7 @@ export const editCommandSchema = z.discriminatedUnion('type', [
   ),
   command(
     'layer-key-set',
-    'Create or change the keyframe at frame of a clip grade, an adjustment or a track Transform in one command: each listed setting is keyed at its value (or disabled with null), others keep theirs, and a keyframe left without settings is removed. Without values it changes only the Easing or default flag of an existing keyframe, or with reset true alone adds a default keyframe (every setting neutral, held), as the editor button does. Rejected as a whole on an out-of-bounds value, a setting the target does not have, an Easing for a setting not keyed there, or a keyframe beyond the limit (64 per grade, 256 per Transform).',
+    'Create or change the keyframe at frame of a clip grade, an adjustment or a track Transform in one command: each listed setting is keyed at its value (or disabled with null), others keep theirs, and a keyframe left without settings is removed. Without values it changes only the Easing of an existing keyframe. Rejected as a whole on an out-of-bounds value, a setting the target does not have, an Easing for a setting not keyed there, or a keyframe beyond the limit (64 per grade, 256 per Transform).',
     {
       ...keyOwner,
       frame: described(gradeFrame, `Frame of the keyframe: ${keyFrameTerms}.`),
@@ -226,10 +226,6 @@ export const editCommandSchema = z.discriminatedUnion('type', [
       easing: described(
         interpolationSchema.or(z.partialRecord(keySetting, interpolationSchema)).optional(),
         'One Easing (hold, linear, ease-in, ease-out or smooth) for every setting keyed by this command (every setting keyed there when values is omitted), or an Easing per setting keyed here. Omitted: a newly keyed setting adopts the Easing the keyframe already agrees on, else linear; others keep theirs.',
-      ),
-      reset: described(
-        z.boolean().optional(),
-        "True makes it a default keyframe, whose values never reach back to earlier frames; omitted keeps the keyframe's current flag (false for a new one).",
       ),
     },
   ),

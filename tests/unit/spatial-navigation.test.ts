@@ -24,7 +24,6 @@ function fixture(frames: readonly number[] = [0, 2, 20, 30, 60, 76, 90, 120]): P
   transform.base.scale = 1.5;
   transform.keyframes = frames.map((frame) => ({
     ...uniformKeyframe(frame, { ...NEUTRAL_SPATIAL_POSE, scale: 2 }, 'linear'),
-    reset: false,
   }));
   return project;
 }

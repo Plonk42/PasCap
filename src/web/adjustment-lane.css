@@ -165,11 +165,6 @@
   pointer-events: none;
 }
 
-.timeline-adjustment-key.reset {
-  background: #8a6a1f;
-  color: #fff3d6;
-}
-
 .timeline-adjustment-key:is(:hover, :focus-visible):not(:disabled) {
   background: #5a4718;
   border-color: #f0c35c;

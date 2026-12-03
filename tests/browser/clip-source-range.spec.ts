@@ -55,8 +55,8 @@ function sequence(ripple = true, retimed = false): ProjectDocument {
   if (retimed) first.speed = { mode: 'constant', rate: 0.5 };
   const track = document.layers[0]!.transform;
   track.keyframes = [
-    { ...uniformKeyframe(0, { ...track.base }, 'linear'), reset: false },
-    { ...uniformKeyframe(120, { ...track.base, translateX: 0.1 }, 'smooth'), reset: false },
+    uniformKeyframe(0, { ...track.base }, 'linear'),
+    uniformKeyframe(120, { ...track.base, translateX: 0.1 }, 'smooth'),
   ];
   document.clips = [first, { ...createClip('b', assets[1]!.id, 30, 90), start: ripple ? (retimed ? 210 : 120) : 230 }];
   document.layers[0]!.transitions = [{ leftId: 'a', rightId: 'b', type: 'cut', duration: 0 }];

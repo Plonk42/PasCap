@@ -251,7 +251,7 @@ export function transformPoint(
   values: Partial<SpatialKeyValues>,
   interpolation: Interpolation = 'linear',
 ): SpatialKeyframe {
-  return { ...uniformKeyframe(frame, { ...NO_TRANSFORM_VALUES, ...values }, interpolation), reset: false };
+  return uniformKeyframe(frame, { ...NO_TRANSFORM_VALUES, ...values }, interpolation);
 }
 
 /** The Color tab's stored keyframe list of the adjustment at the playhead. */

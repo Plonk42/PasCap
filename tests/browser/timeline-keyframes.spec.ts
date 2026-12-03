@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { MediaAsset } from '../../src/shared/media.js';
 import { createClip, createLayer, createProject, projectSchema, type ProjectDocument } from '../../src/shared/model.js';
-import { defaultSpatialKeyframe, NEUTRAL_SPATIAL_POSE } from '../../src/shared/spatial.js';
+import { NEUTRAL_SPATIAL_POSE } from '../../src/shared/spatial.js';
 import { calculateLayout } from '../../src/shared/timeline.js';
 import {
   expandedInspectorPreferences,
@@ -492,7 +492,7 @@ test('after every clip is removed, Delete on Transform markers and the stored ke
   const project = sequence();
   project.layers[0]!.transform.keyframes = [
     transformPoint(20, { scale: 1.6 }),
-    defaultSpatialKeyframe(40),
+    transformPoint(40, { rotation: 0 }, 'hold'),
     transformPoint(80, { scale: 0.8 }, 'hold'),
   ];
   await fixture(page, project);

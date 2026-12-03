@@ -114,7 +114,7 @@ function gradePoint(
 const NO_POSE = Object.fromEntries(SPATIAL_CHANNELS.map((channel) => [channel, null])) as Record<SpatialChannel, null>;
 /** A track Transform keyframe keying only Opacity. */
 function opacityKey(frame: number, opacity: number, interpolation: Interpolation = 'linear'): SpatialKeyframe {
-  return { ...uniformKeyframe(frame, { ...NO_POSE, opacity }, interpolation), reset: false };
+  return uniformKeyframe(frame, { ...NO_POSE, opacity }, interpolation);
 }
 /** A track with base Opacity `opacity`. */
 function faded(row: VideoLayer, opacity: number): VideoLayer {

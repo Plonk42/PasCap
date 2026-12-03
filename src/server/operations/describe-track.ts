@@ -19,7 +19,6 @@ function compact<K extends string>(key: {
   frame: number;
   values: Readonly<Record<K, number | null>>;
   easing: Readonly<Record<K, Interpolation | null>>;
-  reset: boolean;
 }) {
   const keyed = (Object.keys(key.values) as K[]).filter((setting) => key.values[setting] !== null);
   return {
@@ -29,7 +28,6 @@ function compact<K extends string>(key: {
     easing: Object.fromEntries(keyed.map((setting) => [setting, key.easing[setting]])) as Partial<
       Record<K, Interpolation>
     >,
-    reset: key.reset,
   };
 }
 

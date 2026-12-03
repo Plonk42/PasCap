@@ -212,14 +212,12 @@ function keyframeView(item: Adjustment, origin: number, frame: number, at: numbe
     : '';
   const projectFrame = at ?? item.start + frame;
   return {
-    className: `timeline-adjustment-key${point?.reset ? ' reset' : ''}`,
+    className: 'timeline-adjustment-key',
     'data-adjustment-keyframe': frame,
-    'aria-label': `Adjustment keyframe at ${formatTimecode(projectFrame)}, adjustment ${adjustmentLabel(item)}${point?.reset ? ' (default)' : ''}`,
-    title: `Adjustment keyframe · ${formatTimecode(projectFrame)} · ${point?.reset ? 'Default keyframe: settings return to their defaults here' : settings} · Drag to move; Arrow keys: 1 frame, Shift: 10; Delete removes. Alt bypasses snapping.`,
+    'aria-label': `Adjustment keyframe at ${formatTimecode(projectFrame)}, adjustment ${adjustmentLabel(item)}`,
+    title: `Adjustment keyframe · ${formatTimecode(projectFrame)} · ${settings} · Drag to move; Arrow keys: 1 frame, Shift: 10; Delete removes. Alt bypasses snapping.`,
     style: { left: Math.max(0, (projectFrame - item.start) * scale - 8) },
-    children: point?.reset ? (
-      <Icon name="default-key" size={13} />
-    ) : (
+    children: (
       <span aria-hidden="true" className="keyframe-glyph diamond">
         ◆
       </span>

@@ -366,13 +366,6 @@ function ColorSection({
     if (disabled || !canReset) return;
     onEdit(resetCommands);
   };
-  const pointAtFrame = layer.keyframes.find((key) => key.frame === frame);
-  const occupied = pointAtFrame !== undefined && !pointAtFrame.reset;
-  let defaultTitle =
-    'Add a default keyframe here: every Color setting returns to its default and holds until its next keyframe. Earlier frames keep their values.';
-  if (pointAtFrame?.reset) defaultTitle = 'Remove the default keyframe at the playhead';
-  else if (pointAtFrame)
-    defaultTitle = 'A keyframe already exists at the playhead; move to another frame for a default keyframe';
   return (
     <InspectorSection
       id="color"
@@ -416,21 +409,6 @@ function ColorSection({
         >
           <Icon name="reset" size={13} />
           Reset
-        </button>
-        <button
-          type="button"
-          className="icon-button default-keyframe-button"
-          disabled={disabled}
-          aria-disabled={occupied || undefined}
-          aria-pressed={pointAtFrame?.reset === true}
-          aria-label={pointAtFrame?.reset ? 'Remove default keyframe' : 'Add default keyframe'}
-          title={defaultTitle}
-          onClick={() => {
-            if (pointAtFrame?.reset) onEdit([{ type: 'layer-key-remove', ...ownerTarget(layer), frame }]);
-            else if (!occupied) onEdit([{ type: 'layer-key-set', ...ownerTarget(layer), frame, reset: true }]);
-          }}
-        >
-          <Icon name="default-key" size={16} />
         </button>
         {isClipOwner(layer) && (
           <AutoAdjust

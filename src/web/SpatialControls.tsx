@@ -29,7 +29,6 @@ import {
   setSpatialEasing,
   setSpatialKeyValue,
   SPATIAL_CONTROLS,
-  toggleDefaultSpatialKey,
   toggleSpatialChannel,
   withoutSpatialChannel,
 } from './spatial-editor.js';
@@ -305,12 +304,6 @@ export function SpatialControls({
     };
   };
   const reset = valid ? resetSpatial(layer, frame) : null;
-  const occupied = atFrame !== undefined && !atFrame.reset;
-  let defaultTitle =
-    'Add a default Transform keyframe here: every Transform setting returns to its default and holds until its next keyframe. Earlier frames keep their values.';
-  if (atFrame?.reset) defaultTitle = 'Remove the default Transform keyframe at the playhead';
-  else if (atFrame)
-    defaultTitle = 'A Transform keyframe already exists at the playhead; move to another frame for a default keyframe';
   const poseAt = (key: SpatialChannel, value: number) => () => editSpatialPose(layer, valid ? frame : null, key, value);
   const storedAt = (stored: SpatialKeyframe, key: SpatialChannel, value: number) => () =>
     setSpatialKeyValue(layer, stored.frame, key, value);
@@ -376,20 +369,6 @@ export function SpatialControls({
         >
           <Icon name="reset" size={13} />
           Reset
-        </button>
-        <button
-          type="button"
-          className="icon-button default-keyframe-button transform-default-keyframe-button"
-          disabled={unavailable || !valid}
-          aria-disabled={occupied || undefined}
-          aria-pressed={atFrame?.reset === true}
-          aria-label={atFrame?.reset ? 'Remove default Transform keyframe' : 'Add default Transform keyframe'}
-          title={defaultTitle}
-          onClick={() => {
-            if (!occupied) change(() => toggleDefaultSpatialKey(layer, frame));
-          }}
-        >
-          <Icon name="default-key" size={16} />
         </button>
       </div>
       <PoseFields

@@ -72,7 +72,7 @@ function transformKey(
   values: Partial<SpatialKeyValues>,
   interpolation: Interpolation = 'linear',
 ): SpatialKeyframe {
-  return { ...uniformKeyframe(frame, { ...NO_TRANSFORM, ...values }, interpolation), reset: false };
+  return uniformKeyframe(frame, { ...NO_TRANSFORM, ...values }, interpolation);
 }
 async function temp(): Promise<string> {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'pascap-projects-'));
@@ -179,8 +179,8 @@ describe('multiple-project store', () => {
     document.layers[0]!.transform = {
       base: { ...NEUTRAL_SPATIAL_POSE, scale: 1.23456789, cropLeft: 0.2 },
       keyframes: [
-        { ...uniformKeyframe(0, { ...NEUTRAL_SPATIAL_POSE, rotation: -170 }, 'smooth'), reset: false },
-        { ...uniformKeyframe(100, { ...NEUTRAL_SPATIAL_POSE, rotation: 170 }, 'hold'), reset: true },
+        uniformKeyframe(0, { ...NEUTRAL_SPATIAL_POSE, rotation: -170 }, 'smooth'),
+        uniformKeyframe(100, { ...NEUTRAL_SPATIAL_POSE, rotation: 170 }, 'hold'),
       ],
     };
     const saved = await store.save(document, 0);
@@ -925,8 +925,8 @@ describe('multiple-project HTTP API', () => {
     expect(await readFile(confirmedPath)).toEqual(confirmedBytes);
     const transformAfterDuration = structuredClone(current);
     transformAfterDuration.layers[0]!.transform.keyframes = [
-      { ...uniformKeyframe(0, { ...NEUTRAL_SPATIAL_POSE }, 'linear'), reset: false },
-      { ...uniformKeyframe(5000, { ...NEUTRAL_SPATIAL_POSE, scale: 2 }, 'hold'), reset: false },
+      uniformKeyframe(0, { ...NEUTRAL_SPATIAL_POSE }, 'linear'),
+      uniformKeyframe(5000, { ...NEUTRAL_SPATIAL_POSE, scale: 2 }, 'hold'),
     ];
     const acceptedSpatial = await service.app.inject(
       op('save_project', {

@@ -68,7 +68,6 @@ type FormerEditCommand =
       frame: number;
       values?: { [K in ScalarColorSetting | SpatialChannel]?: number | null } | undefined;
       easing?: Interpolation | { [K in ScalarColorSetting | SpatialChannel]?: Interpolation } | undefined;
-      reset?: boolean | undefined;
     }
   | {
       type: 'layer-key-value';
@@ -173,7 +172,6 @@ const samples: { [K in EditCommand['type']]: Extract<EditCommand, { type: K }> }
     frame: -4,
     values: { exposure: 0.5, contrast: null },
     easing: { exposure: 'hold' },
-    reset: false,
   },
   'layer-key-value': { type: 'layer-key-value', clipId: 'clip-1', frame: 4, setting: 'tint', value: 0.2 },
   'layer-key-move': { type: 'layer-key-move', adjustmentId: 'look', frame: -4, nextFrame: 9 },

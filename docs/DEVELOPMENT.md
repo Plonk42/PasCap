@@ -9,8 +9,8 @@ all eight HSL bands and all four
 color curves, and 0–64 keyframes at source frames. The project's required `adjustments` array
 holds 0–1,024 ordered, non-overlapping items `{ id, start, duration, enabled, color, keyframes }` with the
 same Color and keyframes counted from their start ([clip grades and adjustments](design/ROW_APPEARANCE.md)).
-Grade keyframes require fourteen nullable fields, each enabled one with its own Easing, and a
-boolean `reset` (default keyframe), in control order:
+Grade keyframes require fourteen nullable fields, each enabled one with its own Easing, in
+control order:
 `temperature`, `tint`, `exposure`, `brightness`, `contrast`,
 `hue`, `saturation`, `vibrance`, `highlights`, `shadows`, `whites`, `blacks`, `hdr`, `localContrast`. Video
 tracks have no Color, Opacity or keyframes: Opacity is a setting of their `transform`. HSL/curves remain static; speed is
@@ -546,7 +546,7 @@ and [grading equations](COLOR_AND_TIMING.md#color).
 
 Each video track requires `transform: { base, keyframes }`: nine
 complete values (the pose and Opacity) and 0–256 per-setting project-frame keyframes with required
-easing and `reset` (default keyframe); clips have no `spatial` field. Shared
+easing; clips have no `spatial` field. Shared
 [spatial mapping](../src/shared/spatial.ts) uses unrounded original-aspect contain
 fit, original-center pivot and half-open crop bounds; crop does not refit.
 The pose evaluates at absolute project time and applies to every
@@ -610,8 +610,7 @@ Click, Enter or Space selects the clip, seeks its nearest mapped image and opens
 Clip → Speed, or the Color tab's Clip target; a click edits nothing. Both slide by drag or ←/→ (one source
 frame, Shift ten), one Undo step per valid release; speed keys retime their clip. Track
 Transform keyframes are boxed blue **▼** markers at the top of the track row, one
-per stored keyframe at its project frame (a default keyframe is filled light blue
-with the default-keyframe icon). Click or Enter selects the track, seeks and opens
+per stored keyframe at its project frame. Click or Enter selects the track, seeks and opens
 Track → Transform; they slide by drag or ←/→ (one project frame, Shift ten), one
 Undo step per valid release. Marker keyboard events are isolated from timeline
 shortcuts. These presentation changes leave math, storage, retiming algorithms and

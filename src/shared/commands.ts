@@ -1,7 +1,6 @@
 import { arrangeClipGroup } from './clip-group.js';
 import type { EditCommand, KeySetting } from './command-schema.js';
 import {
-  defaultKeyframe,
   EMPTY_KEY_VALUES,
   interpolationSchema,
   KEYFRAME_SETTINGS,
@@ -51,7 +50,6 @@ import {
   MAX_TRANSFORM_KEYFRAMES,
   NEUTRAL_SPATIAL_POSE,
   SPATIAL_CHANNELS,
-  defaultSpatialKeyframe,
   spatialPoseSchema,
   type SpatialChannel,
   type SpatialKeyframe,
@@ -402,7 +400,6 @@ function editLayerValue(layer: ColorOwner, point: LayerKeyframe | undefined, com
     frame: command.frame,
     values: { ...base.values, [command.setting]: participating ? null : command.value },
     easing: { ...base.easing, [command.setting]: participating ? null : curve },
-    reset: base.reset,
   };
   layer.keyframes = keySettings(changed).length
     ? upsertKey(layer.keyframes, changed)
@@ -452,20 +449,11 @@ function keyframeLimit(owner: ColorOwner): Error {
   return new Error(`${what} already has ${maxKeyframes(owner)} keyframes. Change one of them, or remove one.`);
 }
 
-/** Without values, layer-key-set changes only an existing keyframe's Easing or default flag. */
-/**
- * Without values, layer-key-set changes an existing keyframe's Easing or default flag, or with reset true alone
- * adds a default keyframe (every setting neutral, held).
- */
-function keyChange(command: LayerKeySet, exists: boolean): 'patch' | 'default' {
-  if (command.values !== undefined) return 'patch';
-  if (command.easing === undefined && command.reset === undefined)
-    throw new Error('List values, an Easing or reset to change.');
-  if (exists) return 'patch';
-  if (command.reset === true && command.easing === undefined) return 'default';
-  throw new Error(
-    `No keyframe at frame ${command.frame}: list values to create one, or give reset true alone for a default keyframe.`,
-  );
+/** Without values, layer-key-set changes only an existing keyframe's Easing. */
+function requireKeyChange(command: LayerKeySet, exists: boolean): void {
+  if (command.values !== undefined) return;
+  if (command.easing === undefined) throw new Error('List values or an Easing to change.');
+  if (!exists) throw new Error(`No keyframe at frame ${command.frame}: list values to create one.`);
 }
 
 /** A grade frame: a source frame of a clip, or a frame counted from an adjustment's start, which may be negative. */
@@ -494,34 +482,19 @@ function setLayerKey(layer: ColorOwner, command: LayerKeySet): void {
     throw new Error(`${foreign} is not a Color setting: Transform keyframes belong to a track (layerId).`);
   const patch = command.values === undefined ? {} : gradeKeyValuesPatchSchema.parse(command.values);
   const easing = command.easing === undefined ? undefined : gradeEasingPatch(command.easing);
-  if (command.reset !== undefined && typeof command.reset !== 'boolean')
-    throw new Error('Reset must be true or false.');
   const point = layer.keyframes.find((key) => key.frame === command.frame);
-  const change = keyChange(command, point !== undefined);
+  requireKeyChange(command, point !== undefined);
   if (!point && layer.keyframes.length >= maxKeyframes(layer)) throw keyframeLimit(layer);
-  if (change === 'default') {
-    addDefaultKey(layer, command.frame);
-    return;
-  }
   const order = KEYFRAME_SETTINGS.map((setting) => setting.key);
   const base = point ?? layerKeyframe(command.frame, EMPTY_KEY_VALUES, 'linear');
   const joining = point ? joiningEasing(layer.keyframes, point, order) : 'linear';
   const changed = {
     frame: command.frame,
     ...patchKeySettings<KeyframeSetting>(base, patch, easing, joining),
-    reset: command.reset ?? base.reset,
   };
   layer.keyframes = keySettings(changed).length
     ? upsertKey(layer.keyframes, changed)
     : layer.keyframes.filter((key) => key.frame !== command.frame);
-}
-
-/** A grade's default keyframe: every Color setting neutral and held; a grade has no Opacity. */
-function addDefaultKey(layer: ColorOwner, frame: number): void {
-  const added = { ...defaultKeyframe(frame) };
-  added.values = { ...added.values, opacity: null };
-  added.easing = { ...added.easing, opacity: null };
-  layer.keyframes = upsertKey(layer.keyframes, added);
 }
 
 function moveLayerKey(layer: ColorOwner, point: LayerKeyframe, nextFrame: number): void {
@@ -635,20 +608,16 @@ function setTransformKey(
 ): SpatialKeyframe[] {
   const patch = transformKeyPatch(command.values);
   const easing = command.easing === undefined ? undefined : transformEasingPatch(command.easing);
-  if (command.reset !== undefined && typeof command.reset !== 'boolean')
-    throw new Error('Reset must be true or false.');
-  const change = keyChange(command, point !== undefined);
+  requireKeyChange(command, point !== undefined);
   if (!point && keys.length >= MAX_TRANSFORM_KEYFRAMES)
     throw new Error(
       `This track already has ${MAX_TRANSFORM_KEYFRAMES} Transform keyframes. Change one of them, or remove one.`,
     );
-  if (change === 'default') return upsertKey(keys, defaultSpatialKeyframe(command.frame));
-  const base = point ?? { ...uniformKeyframe(command.frame, NO_TRANSFORM_KEY_VALUES, 'linear'), reset: false };
+  const base = point ?? uniformKeyframe(command.frame, NO_TRANSFORM_KEY_VALUES, 'linear');
   const joining = point ? joiningEasing(keys, point, SPATIAL_CHANNELS) : 'linear';
   const changed = {
     frame: command.frame,
     ...patchKeySettings(base, patch, easing, joining),
-    reset: command.reset ?? base.reset,
   };
   return SPATIAL_CHANNELS.some((channel) => changed.values[channel] !== null)
     ? upsertKey(keys, changed)

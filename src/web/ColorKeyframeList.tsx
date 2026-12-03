@@ -6,7 +6,6 @@ import type { ProjectDocument } from '../shared/model.js';
 import type { ColorOwner } from './color-owner.js';
 import { isClipOwner, ownerNoun, ownerTarget } from './color-owner.js';
 import { HelpPopover } from './HelpPopover.js';
-import { Icon } from './icons.js';
 import { keyframeNavigationFrame, useKeyframeNavigation } from './keyframe-navigation.js';
 import { livePreview } from './live-preview.js';
 import { RangeSettingControl } from './SettingValueControl.js';
@@ -44,10 +43,6 @@ function AnimationHelp({ id, clip }: Readonly<{ id: string; clip: boolean }>) {
         </span>
         <span>
           <span aria-hidden="true">◆</span>Keyframe at playhead · editable
-        </span>
-        <span>
-          <Icon name="default-key" size={14} />
-          Default keyframe · settings return to their defaults
         </span>
       </div>
       <p className="editor-help-tip">Tip: drag a timeline keyframe to move all its settings.</p>

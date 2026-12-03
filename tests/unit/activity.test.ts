@@ -37,7 +37,7 @@ function gradeKey(
 }
 const NO_TRANSFORM = Object.fromEntries(SPATIAL_CHANNELS.map((channel) => [channel, null])) as SpatialKeyValues;
 function transformKey(frame: number, values: Partial<SpatialKeyValues>): SpatialKeyframe {
-  return { ...uniformKeyframe(frame, { ...NO_TRANSFORM, ...values }, 'linear'), reset: false };
+  return uniformKeyframe(frame, { ...NO_TRANSFORM, ...values }, 'linear');
 }
 function job(id: string, overrides: Partial<MediaJob> = {}): MediaJob {
   return {

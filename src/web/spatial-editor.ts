@@ -48,14 +48,6 @@ export function toggleSpatialChannel(layer: VideoLayer, channel: SpatialChannel,
   return { ...keyCommand(layer, frame), values: { [channel]: value } };
 }
 
-/** Adds a default keyframe, or removes the one already at this frame; never replaces another keyframe. */
-export function toggleDefaultSpatialKey(layer: VideoLayer, frame: number): EditCommand {
-  const key = layer.transform.keyframes.find((item) => item.frame === frame);
-  if (key && !key.reset)
-    throw new Error('A Transform keyframe already exists at this frame. Choose another frame for a default keyframe.');
-  return key ? removeSpatialKey(layer, frame) : { ...keyCommand(layer, frame), reset: true };
-}
-
 /**
  * Like Color Reset: once animated, only the settings enabled at this frame's keyframe
  * return to neutral; otherwise the whole base does. Null when nothing would change.

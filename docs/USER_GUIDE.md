@@ -28,8 +28,8 @@ Missing fields and saved clip color, correction or opacity are invalid, not igno
 Projects saved by this or a later PasCap version keep opening: an update that
 changes the project format upgrades a project when it opens and, on its first save,
 keeps the original file beside it (`<id>.json.schema-N.bak`). Projects and receipt snapshots
-saved before the current schema use track Color, which PasCap replaced with clip grades
-and adjustments: they are refused with that reason and left unchanged on disk, with no upgrade,
+saved with track Color, which PasCap replaced with clip grades
+and adjustments, are refused with that reason and left unchanged on disk, with no upgrade,
 repair or deletion. A project saved by a newer PasCap version
 is refused until you update. Export receipts
 remain version 1 with a strict current-schema snapshot and required audio-source/instance-plan arrays.
@@ -715,14 +715,10 @@ any grade, and black fades never reduce it.
   keyframe on its left; a keyed setting overrides its base, holding before the first/after
   the last keyframe. Rotation interpolates
   numerically, not by shortest arc: +170° to −170° passes through 0°.
-- **Add default Transform keyframe** in the keyframe line adds a default keyframe at the
-  playhead (neutral pose with Opacity 100%, Hold), or removes the one there, exactly like the
-  Color default keyframe: it returns the pose to neutral from its frame without changing
-  earlier frames.
 - At the end of the section, below the nine settings, a **Keyframes** list shows one row per
   Transform keyframe, exactly like Color's list: click anywhere on a row (or its timecode) to
-  seek the nearest available frame; **Default** and **Outside duration** badges where they
-  apply, a trash and its enabled settings, each with Previous/Next arrows. The keyframe
+  seek the nearest available frame; an **Outside duration** badge where it
+  applies, a trash and its enabled settings, each with Previous/Next arrows. The keyframe
   line's **Previous/Next** pair and the rows reach all keyframes, including those after the
   duration; the current row is marked, and a keyframe after the duration is described above
   the list, with **Follow playhead**. A row's **Edit** (closed initially) holds **Timeline frame**, **Easing** and a
@@ -792,8 +788,8 @@ events do not also run timeline shortcuts. Unlike the markers, stored Speed
 navigation reaches all retained off-trim/original-OUT keyframes,
 separately from the real frame used for capture.
 
-Track Transform keyframes are boxed blue **▼** markers at the top of their track row
-(a default keyframe shows the default-keyframe icon), at their project frames. Click or Enter
+Track Transform keyframes are boxed blue **▼** markers at the top of their track row,
+at their project frames. Click or Enter
 selects the track, seeks and opens **Track → Transform**; drag or ←/→ (Shift for ten) moves them
 one project frame, one Undo step per release. Adjustments sit on the pinned adjustment track
 under the ruler, with their keyframes as amber markers inside them.
@@ -824,11 +820,9 @@ most 64 keyframes are allowed per clip grade or adjustment.
   keyframe with that setting enabled**, skipping unrelated settings; its endpoints hold outside
   that interval. A single keyframe therefore overrides that channel across the whole clip or
   adjustment.
-- To return to the default look at a frame, press **Add default keyframe** (the amber
-  diamond with a return arrow) in Color's keyframe line. Every Color setting
-  returns to its default there and holds until its next keyframe; earlier frames keep their
-  values. Change its Easing to blend out of it instead of holding, or press the button again
-  at that frame to remove it. On a clip, its timeline marker is filled amber.
+- To keep an earlier look up to a change, key the setting one frame before the change with
+  **Hold** Easing. To return to a neutral look over a stretch of time, use an adjustment or
+  **Reset**.
 - The per-channel native **Previous/Next** arrows beside main diamonds and on enabled setting chips in stored Color keyframe rows visit only that
   channel's strictly earlier/later keyframes where it is nonnull, including zero-valued
   ones. They are disabled without a neighbor/project or during a document draft.

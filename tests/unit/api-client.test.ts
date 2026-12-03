@@ -423,7 +423,7 @@ describe('registered API methods', () => {
 
   it('validates every required nullable member of adjustment and Transform keyframes, including zero participation', async () => {
     const point = layerKeyAsGradeKey(layerKeyframe(100, { ...EMPTY_KEY_VALUES, exposure: 0 }, 'linear'));
-    const pose = { ...uniformKeyframe(100, { ...NO_TRANSFORM, opacity: 0 }, 'linear'), reset: false };
+    const pose = uniformKeyframe(100, { ...NO_TRANSFORM, opacity: 0 }, 'linear');
     const layer = project.layers[0]!;
     const document = {
       ...project,

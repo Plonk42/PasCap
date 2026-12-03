@@ -3,7 +3,6 @@ import type { MediaAsset } from '../../src/shared/media.js';
 import { uniformKeyframe } from '../../src/shared/keyframes.js';
 import { createClip, createLayer, createProject, projectSchema, type ProjectDocument } from '../../src/shared/model.js';
 import {
-  defaultSpatialKeyframe,
   evaluateSpatial,
   NEUTRAL_SPATIAL_POSE,
   type SpatialKeyframe,
@@ -67,7 +66,7 @@ const NO_VALUES: SpatialKeyValues = {
 };
 
 function key(frame: number, values: Partial<SpatialKeyValues>, curve: 'linear' | 'ease-in' | 'hold' | 'smooth') {
-  return { ...uniformKeyframe(frame, { ...NO_VALUES, ...values }, curve), reset: false } as SpatialKeyframe;
+  return uniformKeyframe(frame, { ...NO_VALUES, ...values }, curve) as SpatialKeyframe;
 }
 
 async function current(page: Page): Promise<ProjectDocument> {
@@ -380,44 +379,6 @@ test('a Transform marker snaps to the playhead, Alt bypasses it, and arrow keys 
   await transformMarker(page, 41).press('Shift+ArrowRight');
   await expect(transformMarker(page, 51)).toBeFocused();
   expect(transform(await current(page)).keyframes.map((item) => item.frame)).toEqual([51, 80]);
-});
-
-test('a default Transform keyframe returns every setting to neutral from its frame, never reaching back', async ({
-  page,
-}) => {
-  await seed(page, (document) => {
-    transform(document).base.rotation = 30;
-    transform(document).keyframes = [key(10, { scale: 2 }, 'linear')];
-  });
-  const toggle = page.getByRole('button', { name: 'Add default Transform keyframe', exact: true });
-  await seek(page, 10);
-  // An ordinary keyframe is never replaced: the toggle is unavailable there and Enter does nothing.
-  await expect(toggle).toHaveAttribute('aria-disabled', 'true');
-  await toggle.focus();
-  await toggle.press('Enter');
-  expect(transform(await current(page)).keyframes).toHaveLength(1);
-  await seek(page, 60);
-  await toggle.click();
-  const added = await current(page);
-  expect(transform(added).keyframes).toEqual([key(10, { scale: 2 }, 'linear'), defaultSpatialKeyframe(60)]);
-  const remove = page.getByRole('button', { name: 'Remove default Transform keyframe', exact: true });
-  await expect(remove).toHaveAttribute('aria-pressed', 'true');
-  await expect(transformMarker(page, 60)).toHaveClass(/reset/);
-  await expect(transformKeyframes(page)).toContainText('Default');
-  // Rotation keeps its saved base before the default keyframe; Scale, keyed earlier, eases into it.
-  expect(evaluateSpatial(transform(added), 10)).toMatchObject({ rotation: 30, scale: 2 });
-  expect(evaluateSpatial(transform(added), 35)).toMatchObject({ rotation: 30, scale: 1.5 });
-  expect(evaluateSpatial(transform(added), 60)).toEqual(NEUTRAL_SPATIAL_POSE);
-  await expect(exact(page, 'Rotation')).toHaveValue('0');
-  await seek(page, 30);
-  await expect(exact(page, 'Rotation')).toHaveValue('30');
-  await seek(page, 60);
-  await remove.click();
-  expect(transform(await current(page)).keyframes).toEqual([key(10, { scale: 2 }, 'linear')]);
-  await page.getByRole('button', { name: 'Undo', exact: true }).click();
-  await page.getByRole('button', { name: 'Undo', exact: true }).click();
-  expect(transform(await current(page)).keyframes).toEqual([key(10, { scale: 2 }, 'linear')]);
-  await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeDisabled();
 });
 
 test('Reset works like Color: the whole base unanimated, only the playhead keyframe once animated', async ({

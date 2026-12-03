@@ -192,8 +192,8 @@ this boost can be judged and set separately.
 - **Data**: required `color.localContrast` in every clip grade and adjustment, **−1…1**,
   neutral 0 on new ones, and the fourteenth nullable keyframe channel `localContrast`, after
   `hdr`. It is keyframed,
-  interpolated, held and reset like the other scalar Color settings; default keyframes set
-  it to 0. A source's two values are summed within −1…1. Missing fields are invalid.
+  interpolated, held and reset like the other scalar Color settings. A source's two values
+  are summed within −1…1. Missing fields are invalid.
 - **Tone**: with HDR $h$ and Local contrast $c$, HDR's target becomes
   $y' = B + h\,B(1-B)(1-2B) + (y-B)(1+c)$ on the shared [edge-aware base](#edge-aware-base)
   $B$, applied with HDR's hue-preserving color step. With HDR 0 it is $y' = y + c\,(y-B)$:
