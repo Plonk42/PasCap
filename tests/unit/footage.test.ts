@@ -320,7 +320,7 @@ describe('metadata-only single-directory footage browsing', () => {
       rootId: 'root-0',
       directory: sources,
       parent: null,
-      ignored: 5,
+      ignored: 6,
       truncated: false,
       warnings: [],
     });
@@ -332,7 +332,6 @@ describe('metadata-only single-directory footage browsing', () => {
       ['Clip 10.MOV', 'video'],
       ['Clip 20.MP4', 'video'],
       ['photo.JPG', 'image'],
-      ['still.png', 'image'],
     ]);
     expect(result.entries.filter((entry) => entry.kind === 'directory').every((entry) => entry.size === null)).toBe(
       true,

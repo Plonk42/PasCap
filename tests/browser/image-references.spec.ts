@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
+import { execFile } from 'node:child_process';
 import path from 'node:path';
-import { crc32, deflateSync } from 'node:zlib';
+import { promisify } from 'node:util';
 import { AUTO_ADJUST_SETTINGS, type AutoCorrection } from '../../src/shared/auto-adjust.js';
 import { createColorSettings, type ColorSettings } from '../../src/shared/color.js';
 import type { FootageDirectory, FootageRoot } from '../../src/shared/footage.js';
@@ -16,50 +17,35 @@ let memory: MemoryProjects;
 let unexpected: string[];
 let assets: MediaAsset[];
 let registered: string[][];
+let bytes: Buffer;
 
-/** A warm, graded-looking still: an RGB PNG of gradients, encoded here. */
-function png(width: number, height: number): Buffer {
-  const rows = Buffer.alloc((width * 3 + 1) * height);
-  for (let y = 0; y < height; y++) {
-    const row = y * (width * 3 + 1);
-    for (let x = 0; x < width; x++) {
-      rows[row + 1 + x * 3] = Math.round(70 + (150 * x) / width);
-      rows[row + 2 + x * 3] = Math.round(40 + (110 * y) / height);
-      rows[row + 3 + x * 3] = Math.round(25 + (50 * ((x + y) % 48)) / 48);
-    }
-  }
-  const chunk = (type: string, data: Buffer) => {
-    const body = Buffer.concat([Buffer.from(type), data]);
-    const length = Buffer.alloc(4);
-    length.writeUInt32BE(data.length);
-    const check = Buffer.alloc(4);
-    check.writeUInt32BE(crc32(body));
-    return Buffer.concat([length, body, check]);
-  };
-  const header = Buffer.alloc(13);
-  header.writeUInt32BE(width, 0);
-  header.writeUInt32BE(height, 4);
-  header.set([8, 2, 0, 0, 0], 8);
-  return Buffer.concat([
-    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    chunk('IHDR', header),
-    chunk('IDAT', deflateSync(rows)),
-    chunk('IEND', Buffer.alloc(0)),
-  ]);
+/** A warm, graded-looking still: a JPEG of gradients, encoded here. */
+async function jpeg(width: number, height: number): Promise<Buffer> {
+  const { stdout } = await promisify(execFile)(
+    process.env['PASCAP_FFMPEG'] ?? 'ffmpeg',
+    [
+      ...['-hide_banner', '-loglevel', 'error', '-nostdin'],
+      ...['-f', 'lavfi', '-i', `color=c=black:size=${width}x${height}`, '-frames:v', '1'],
+      '-vf',
+      "format=rgb24,geq=r='70+150*X/W':g='40+110*Y/H':b='25+50*mod(X+Y\\,48)/48'",
+      ...['-c:v', 'mjpeg', '-q:v', '2', '-pix_fmt', 'yuvj444p', '-f', 'mjpeg', 'pipe:1'],
+    ],
+    { encoding: 'buffer' },
+  );
+  return stdout;
 }
 
-const BYTES = png(320, 180);
 const IMAGE: ImageAsset = {
   id: 'warm-look',
-  name: 'warm-look.png',
-  sourcePath: '/approved/warm-look.png',
-  format: 'png',
+  name: 'warm-look.jpg',
+  sourcePath: '/approved/warm-look.jpg',
+  format: 'jpeg',
   width: 320,
   height: 180,
   fingerprint: {
     algorithm: 'sampled-sha256-v1',
     digest: 'a'.repeat(64),
-    size: BYTES.length,
+    size: 20_000,
     mtimeMs: 1,
     device: 1,
     inode: 1,
@@ -73,7 +59,7 @@ const LISTING: FootageDirectory = {
   parent: null,
   entries: [
     { name: 'flight.mp4', path: '/approved/flight.mp4', kind: 'video', size: 2_000_000 },
-    { name: IMAGE.name, path: IMAGE.sourcePath, kind: 'image', size: BYTES.length },
+    { name: IMAGE.name, path: IMAGE.sourcePath, kind: 'image', size: IMAGE.fingerprint.size },
   ],
   ignored: 0,
   truncated: false,
@@ -118,7 +104,7 @@ async function open(page: Page, imageIds: string[]): Promise<void> {
       return;
     }
     if (method === 'GET' && pathname === `/api/images/${IMAGE.id}/file`) {
-      await route.fulfill({ body: BYTES, contentType: 'image/png' });
+      await route.fulfill({ body: bytes, contentType: 'image/jpeg' });
       return;
     }
     // The mocked video does not exist on the test service.
@@ -152,6 +138,10 @@ async function open(page: Page, imageIds: string[]): Promise<void> {
   await page.goto(`/?project=${document.id}`);
   await expect.poll(() => page.evaluate(() => window.pascapLab?.engine.diagnostics().status)).toBe('paused');
 }
+
+test.beforeAll(async () => {
+  bytes = await jpeg(IMAGE.width, IMAGE.height);
+});
 
 test.afterEach(() => {
   expect(unexpected, 'No real-store writes, imports, preparation, exports or unowned media requests').toEqual([]);
@@ -222,7 +212,7 @@ test('imports an image into the Media library, read in place', async ({ page }) 
   await expect(dialog).toHaveCount(0);
   expect(registered).toEqual([[IMAGE.sourcePath]]);
   await expect(images(page)).toContainText(IMAGE.name);
-  await expect(images(page)).toContainText('320 × 180 · PNG');
+  await expect(images(page)).toContainText('320 × 180 · JPEG');
   await expect
     .poll(() =>
       images(page)

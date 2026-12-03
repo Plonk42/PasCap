@@ -2,9 +2,9 @@ import { z } from 'zod';
 import { fingerprintSchema } from './media.js';
 import { idSchema } from './model.js';
 
-/** Registered still images (JPEG, PNG), read in place: Color → Match can take one as its reference. */
+/** Registered JPEG stills, read in place: Color → Match can take one as its reference. */
 export const MAX_IMAGES = 10_000;
-export const IMAGE_FORMATS = ['jpeg', 'png'] as const;
+export const IMAGE_FORMATS = ['jpeg'] as const;
 export type ImageFormat = (typeof IMAGE_FORMATS)[number];
 
 export const imageAssetSchema = z
@@ -37,7 +37,7 @@ export const imageRegistrationSchema = z
   .strict();
 export type ImageRegistration = z.infer<typeof imageRegistrationSchema>;
 
-export const IMAGE_MIME: Record<ImageFormat, string> = { jpeg: 'image/jpeg', png: 'image/png' };
+export const IMAGE_MIME: Record<ImageFormat, string> = { jpeg: 'image/jpeg' };
 
 /** The original as the editor reads it; its digest makes a changed original a new URL. */
 export function imageFileUrl(image: Pick<ImageAsset, 'id' | 'fingerprint'>): string {

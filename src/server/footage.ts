@@ -219,7 +219,7 @@ export class FootageBrowser {
   validateImagePath(filename: string): string {
     const selected = this.#scopedPath(filename);
     if (!isImageFilename(path.basename(selected)))
-      throw new ServiceError('Select images ending in .jpg, .jpeg or .png.', 400);
+      throw new ServiceError('Select images ending in .jpg or .jpeg.', 400);
     return selected;
   }
 

@@ -14,7 +14,7 @@ import { atomicWrite } from './storage.js';
 const IMAGE_REGISTRY = 'images.json';
 
 /**
- * Registered still images in `<dataDir>/images.json`: JPEG and PNG originals referenced in place, never copied or
+ * Registered still images in `<dataDir>/images.json`: JPEG originals referenced in place, never copied or
  * modified. Registering reads only their header and fingerprint; the editor decodes them itself.
  */
 export class ImageLibrary {
@@ -105,14 +105,9 @@ export class ImageLibrary {
     return image;
   }
 
-  /** The image at the analysis size, decoded by FFmpeg: JPEG only, the qualified build has no PNG decoder. */
+  /** The image at the analysis size, decoded by FFmpeg. */
   async analysisFrame(id: string): Promise<AnalysisFrame> {
     const image = await this.original(id);
-    if (image.format !== 'jpeg')
-      throw new ServiceError(
-        `${image.name} is a PNG image: the service reads JPEG images only. Match it in the editor, or use a JPEG copy.`,
-        422,
-      );
     return readAnalysisFrame(this.config, image.sourcePath, analysisSize(image.width, image.height), null);
   }
 
@@ -135,7 +130,7 @@ export class ImageLibrary {
       throw error;
     }
     const info = readImageInfo(header);
-    if (!info) throw new ServiceError(`${name} is not a JPEG or PNG image PasCap can read.`, 422);
+    if (!info) throw new ServiceError(`${name} is not a JPEG image PasCap can read.`, 422);
     const known = this.list().find((image) => image.sourcePath === filename);
     if (!known && this.#images.size >= MAX_IMAGES)
       throw new ServiceError(`At most ${MAX_IMAGES} images can be registered.`, 409);

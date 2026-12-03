@@ -18,7 +18,7 @@ export function isStillFilename(filename: string): boolean {
 
 /** Images the Media library imports, for Color → Match references. */
 export function isImageFilename(filename: string): boolean {
-  return /\.(jpe?g|png)$/i.test(filename);
+  return /\.jpe?g$/i.test(filename);
 }
 
 const pathSchema = z

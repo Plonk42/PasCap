@@ -550,7 +550,7 @@ or reorder clips. Adjustments have no Auto: set their sliders yourself. See
   playhead, or its middle frame when the playhead is elsewhere);
 - a **recording frame**, as shot: in **Source preview**, choose **Use as reference** at the
   frame shown;
-- an **image**, as shot: import JPEG or PNG stills with **Import** (the **Images** filter of the
+- an **image**, as shot: import JPEG stills with **Import** (the **Images** filter of the
   Import dialog), then choose one in the **Images** section of the Media library to see it in
   **Source preview** and choose **Use as reference** there, or choose it under
   **Styles**. Images stay where they are, are never copied or changed, and never go on the

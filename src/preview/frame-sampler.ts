@@ -13,7 +13,7 @@ function readPixels(source: CanvasImageSource, sourceWidth: number, sourceHeight
   return { width, height, data: context.getImageData(0, 0, width, height, { colorSpace: 'srgb' }).data };
 }
 
-/** A still image (JPEG or PNG) at the analysis size, decoded by the browser like a proxy frame. */
+/** A JPEG still at the analysis size, decoded by the browser like a proxy frame. */
 export async function sampleImage(url: string, signal: AbortSignal): Promise<AnalysisFrame> {
   const response = await fetch(url, { signal });
   if (!response.ok) {

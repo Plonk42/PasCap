@@ -26,18 +26,6 @@ function jpeg(width: number, height: number, app1 = 40_000): Buffer {
   ]);
 }
 
-function png(width: number, height: number): Buffer {
-  const size = Buffer.alloc(8);
-  size.writeUInt32BE(width, 0);
-  size.writeUInt32BE(height, 4);
-  return Buffer.concat([
-    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]),
-    Buffer.from('IHDR'),
-    size,
-    Buffer.from([8, 6, 0, 0, 0, 1, 2, 3, 4]),
-  ]);
-}
-
 async function fixture() {
   const root = await mkdtemp(path.join(os.tmpdir(), 'pascap-images-'));
   roots.push(root);
@@ -60,9 +48,8 @@ afterEach(async () => {
 });
 
 describe('image headers', () => {
-  it('reads the size of JPEG and PNG images', () => {
+  it('reads the size of JPEG images', () => {
     expect(readImageInfo(jpeg(4000, 2250))).toEqual({ format: 'jpeg', width: 4000, height: 2250 });
-    expect(readImageInfo(png(1920, 1080))).toEqual({ format: 'png', width: 1920, height: 1080 });
     // Fill bytes before a marker are allowed.
     const filled = jpeg(640, 360, 4);
     expect(readImageInfo(Buffer.concat([filled.subarray(0, 2), Buffer.from([0xff]), filled.subarray(2)]))).toEqual({
@@ -74,10 +61,10 @@ describe('image headers', () => {
 
   it('rejects other files, cut headers and empty pictures', () => {
     expect(readImageInfo(Buffer.from('GIF89a, not supported'))).toBeNull();
+    // A PNG signature.
+    expect(readImageInfo(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))).toBeNull();
     expect(readImageInfo(jpeg(640, 360).subarray(0, 1_000))).toBeNull();
-    expect(readImageInfo(png(1920, 1080).subarray(0, 20))).toBeNull();
     expect(readImageInfo(jpeg(0, 360))).toBeNull();
-    expect(readImageInfo(png(1920, 0))).toBeNull();
     // Scan data before any frame header.
     expect(readImageInfo(Buffer.from([0xff, 0xd8, 0xff, 0xda, 0, 2, 0xff, 0xd9]))).toBeNull();
   });
@@ -87,16 +74,16 @@ describe('image library', () => {
   it('registers images in place, keeps the id of an image imported again and persists the registry', async () => {
     const { sources, config } = await fixture();
     const photo = path.join(sources, 'look.jpg');
-    const still = path.join(sources, 'graded.png');
+    const still = path.join(sources, 'graded.jpeg');
     await writeFile(photo, jpeg(4000, 2250));
-    await writeFile(still, png(1920, 1080));
+    await writeFile(still, jpeg(1920, 1080));
     const before = await readFile(photo);
     const library = new ImageLibrary(config);
     await library.initialize();
     const first = await library.register([photo, still, path.join(sources, 'gone.jpg')]);
     expect(first.images.map(({ name, format, width, height }) => [name, format, width, height])).toEqual([
       ['look.jpg', 'jpeg', 4000, 2250],
-      ['graded.png', 'png', 1920, 1080],
+      ['graded.jpeg', 'jpeg', 1920, 1080],
     ]);
     expect(first.errors).toEqual([{ path: path.join(sources, 'gone.jpg'), message: 'gone.jpg is missing.' }]);
     expect(await readFile(photo)).toEqual(before);
@@ -113,19 +100,13 @@ describe('image library', () => {
     expect(reopened.get(first.images[1]!.id).sourcePath).toBe(still);
   });
 
-  it('refuses files that are not JPEG or PNG pictures, and reads PNG images in the editor only', async () => {
+  it('refuses files that are not JPEG pictures', async () => {
     const { sources, config } = await fixture();
-    const text = path.join(sources, 'notes.png');
-    const still = path.join(sources, 'graded.png');
+    const text = path.join(sources, 'notes.jpg');
     await writeFile(text, 'not an image');
-    await writeFile(still, png(1920, 1080));
     const library = new ImageLibrary(config);
-    const result = await library.register([text, still]);
-    expect(result.errors).toEqual([{ path: text, message: 'notes.png is not a JPEG or PNG image PasCap can read.' }]);
-    await expect(library.analysisFrame(result.images[0]!.id)).rejects.toMatchObject({
-      statusCode: 422,
-      message: expect.stringContaining('the service reads JPEG images only'),
-    });
+    const result = await library.register([text]);
+    expect(result.errors).toEqual([{ path: text, message: 'notes.jpg is not a JPEG image PasCap can read.' }]);
     expect(() => library.get('unknown')).toThrow('No image unknown is registered.');
   });
 });

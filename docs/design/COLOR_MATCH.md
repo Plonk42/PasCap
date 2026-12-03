@@ -60,7 +60,7 @@ one clip selected, Match explains it; among several, that clip is left out.
 
 **Match** (**Match N clips** for several) decodes the reference frame and each clip's frame from
 their verified proxies (an image reference from its original, decoded by the browser like a proxy
-frame: JPEG or PNG, EXIF orientation and embedded color profiles applied, at the analysis size), one
+frame: EXIF orientation and embedded color profiles applied, at the analysis size), one
 temporary reader at a time (the reference frame is kept for the
 next matches), and fits each clip on its own (see below), showing **Analyzing n/N frames…** and
 **Cancel**. Then the result is previewed through the live preview path (no document, history
@@ -194,10 +194,10 @@ less colorful footage takes a shot at least a quarter closer to its look than Au
 
 ## Images
 
-An **image** is a JPEG or PNG still, such as a photo whose colors the film should take, matched
+An **image** is a JPEG still, such as a photo whose colors the film should take, matched
 like a recording frame as shot: one picture, neutral grade, the same fit and scene likeness.
 
-**Importing.** The Import dialog lists images (`.jpg`, `.jpeg`, `.png`) beside videos in the
+**Importing.** The Import dialog lists images (`.jpg`, `.jpeg`) beside videos in the
 approved footage folders, under the **All** and **Images** filters (relinking lists recordings
 only), and **Other location** takes a typed image path. Importing reads each image's header (format
 and size) and fingerprints it, in place (never copied or modified), registers it in `images.json`
@@ -293,7 +293,8 @@ later shows more sky or ground, which such curves copy.
 - HSL, curves, HDR and Local contrast copy the reference's whatever the scenes: on another scene
   they shape a different picture, as the reference's Contrast does.
 - A style is aimed at as statistics of other scenes: lower Intensity, or register styles per
-  kind of scene. PNG stills are not read: the qualified FFmpeg build decodes JPEG only.
-- The assistant matches JPEG images only, for the same reason (the editor reads PNG too), and FFmpeg
-  reads a JPEG without converting an embedded color profile, which the editor's browser applies.
+  kind of scene.
+- Styles and images are JPEG only: the qualified FFmpeg build has no PNG decoder.
+- The assistant's FFmpeg reads a JPEG without converting an embedded color profile, which the
+  editor's browser applies.
 - Each clip's fit takes about half a second on the editor's main thread.

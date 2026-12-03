@@ -542,7 +542,7 @@ function ImageChoices({
   return (
     <fieldset>
       <legend>Images</legend>
-      {images.length === 0 && <p className="color-match-hint">Import JPEG or PNG images in Media to match to them.</p>}
+      {images.length === 0 && <p className="color-match-hint">Import JPEG images in Media to match to them.</p>}
       {images.map((image) => (
         <button
           key={image.id}

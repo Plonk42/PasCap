@@ -771,7 +771,7 @@ export function ImportDialog({ initialKind, busy, error, actions, relink, onClos
               <p className="import-empty">
                 {query || kind !== 'all'
                   ? 'Nothing here matches this filter.'
-                  : 'No video (MP4, MOV, M4V), music or image (JPEG, PNG) files in this folder.'}
+                  : 'No video (MP4, MOV, M4V), music or image (JPEG) files in this folder.'}
               </p>
             )}
             {!loadingRoots && !availableRoots.length && (
