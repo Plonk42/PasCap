@@ -12,24 +12,23 @@ function fixture(frames: readonly number[], rate = 1): ProjectDocument {
   const project = createProject('drag', 'Drag');
   const clip = createClip('clip', 'synthetic', 10, 130);
   clip.speed = { mode: 'constant', rate };
-  project.layers[0]!.transform.keyframes = frames.map((frame, index) => ({
-    ...uniformKeyframe(frame, { ...NEUTRAL_SPATIAL_POSE, scale: 1 + index }, index ? 'ease-in' : 'linear'),
-    reset: index === 1,
-  }));
+  project.layers[0]!.transform.keyframes = frames.map((frame, index) =>
+    uniformKeyframe(frame, { ...NEUTRAL_SPATIAL_POSE, scale: 1 + index }, index ? 'ease-in' : 'linear'),
+  );
   project.clips = [clip];
   return project;
 }
 
 describe('track Transform keyframe sliding', () => {
-  it('moves one key to another timeline frame, keeping its easing, values and default flag, as one command', () => {
+  it('moves one key to another timeline frame, keeping its easing and values, as one command', () => {
     const project = fixture([30, 60]);
     const plan = planTransformKeyframeMove(project, 'video-1', 60, 90);
     expect(plan.error).toBe('');
     expect(plan.command).toEqual({ type: 'layer-key-move', layerId: 'video-1', frame: 60, nextFrame: 90 });
     const { transform } = plan.document.layers[0]!;
-    expect(transform.keyframes.map((key) => [key.frame, key.easing.scale, key.values.scale, key.reset])).toEqual([
-      [30, 'linear', 1, false],
-      [90, 'ease-in', 2, true],
+    expect(transform.keyframes.map((key) => [key.frame, key.easing.scale, key.values.scale])).toEqual([
+      [30, 'linear', 1],
+      [90, 'ease-in', 2],
     ]);
     expect(transform.base).toEqual(project.layers[0]!.transform.base);
     expect(plan.document.clips).toEqual(project.clips);
@@ -116,7 +115,6 @@ describe('clip grade keyframe sliding', () => {
       frame,
       values: { ...unkeyed<number>(), exposure: frame / 100 } as GradeKeyframe['values'],
       easing: { ...unkeyed<string>(), exposure: 'linear' } as GradeKeyframe['easing'],
-      reset: false,
     }));
     return project;
   }

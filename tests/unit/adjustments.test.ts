@@ -71,13 +71,11 @@ describe('adjustments', () => {
           frame: 0,
           values: { ...nullValues(), exposure: 0 },
           easing: { ...nullEasing(), exposure: 'linear' },
-          reset: false,
         },
         {
           frame: 10,
           values: { ...nullValues(), exposure: 1 },
           easing: { ...nullEasing(), exposure: 'linear' },
-          reset: false,
         },
       ],
     };

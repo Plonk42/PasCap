@@ -53,28 +53,3 @@
 .inspector-section-content > .section-keyframe-line {
   padding-inline: 14px;
 }
-
-/* Default keyframes share the amber of track keyframes, filled to stand apart from ◆. */
-.section-keyframe-line > .icon-button.default-keyframe-button {
-  width: 26px;
-  height: 26px;
-  color: #edc886;
-}
-.section-keyframe-line > .icon-button.default-keyframe-button[aria-pressed='true'] {
-  color: #1b231d;
-  background: #edc886;
-  border-color: #d4b47e;
-}
-.section-keyframe-line > .icon-button.default-keyframe-button[aria-disabled='true'] {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-/* Transform's default keyframe takes the blue of its ▼ markers. */
-.section-keyframe-line > .icon-button.transform-default-keyframe-button {
-  color: #c4e9ff;
-}
-.section-keyframe-line > .icon-button.transform-default-keyframe-button[aria-pressed='true'] {
-  color: #10202b;
-  background: #c4e9ff;
-  border-color: #9fd2f2;
-}

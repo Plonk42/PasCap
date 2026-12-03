@@ -50,10 +50,6 @@ function gradeKeyframeSchemaFor(frame: z.ZodNumber, empty: string) {
         'The value of each Color setting keyed here, or null for a setting not keyed here; at least one is a number.',
       ),
       easing: described(easingSchema(GRADE_SETTINGS), 'The Easing of each keyed setting toward its next keyframe.'),
-      reset: described(
-        z.boolean(),
-        'True for a default keyframe: its values hold from its frame on and never reach back to earlier frames.',
-      ),
     })
     .strict()
     .refine((key) => Object.values(key.values).some((value) => value !== null), { message: empty })
@@ -181,7 +177,6 @@ export function layerKeyAsGradeKey(key: LayerKeyframe): GradeKeyframe {
     frame: key.frame,
     values,
     easing: easing as Record<ScalarColorSetting, Interpolation | null>,
-    reset: key.reset,
   };
 }
 

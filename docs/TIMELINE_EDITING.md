@@ -452,10 +452,10 @@ in one Undo step, with collision validation. List input
 identity/focus and expansion survive a single-keyframe move and Undo.
 
 Each video track draws **one boxed blue ▼ marker per stored Transform keyframe** at the top of
-its row, with enabled settings in its title (a default keyframe is filled light blue with the
-default-keyframe icon), never per-clip duplicates; keyframes after the last clip keep their
-markers there without extending playback. **Click or Enter** selects the marker's track
-and seeks, opening Track → Transform, without editing. **Drag horizontally** to move the keyframe:
+its row, with enabled settings in its title, never per-clip duplicates; keyframes after the
+last clip keep their markers there without extending playback. **Click or Enter** selects the
+marker's track and seeks, opening Track → Transform, without editing. **Drag horizontally** to
+move the keyframe:
 
 - Capture the committed project, track/keyframe, zoom, grabbed pointer position,
   horizontal scroll and stationary playhead. Compute from that captured base plus
@@ -486,8 +486,7 @@ and retimes no clip.
 ### Clip grade and speed keyframe markers
 
 Inside each timeline clip rectangle, a clip grade's keyframes are amber **◆** markers, one per
-keyframe on the footage the clip shows (a [default keyframe](LAYERS_AND_KEYFRAMES.md#default-keyframes)
-is filled amber with a diamond-and-return-arrow icon); keyframes on trimmed-off
+keyframe on the footage the clip shows; keyframes on trimmed-off
 footage stay in the Color list only. Click, Enter or Space selects the clip, seeks the image of
 that source frame and opens the Color tab on **Clip**; a click edits nothing. Drag one
 horizontally, or press ←/→ (one original source frame along the timeline, Shift ten), to move the

@@ -474,7 +474,7 @@ const NO_SETTINGS = Object.fromEntries(SPATIAL_CHANNELS.map((channel) => [channe
   null
 >;
 function opacityKey(frame: number, opacity: number, interpolation: Interpolation = 'linear'): SpatialKeyframe {
-  return { ...uniformKeyframe(frame, { ...NO_SETTINGS, opacity }, interpolation), reset: false };
+  return uniformKeyframe(frame, { ...NO_SETTINGS, opacity }, interpolation);
 }
 function musicSource(duration = 600): MusicTrack {
   return {
@@ -1176,8 +1176,8 @@ describe('appearance without reloading timing', () => {
     project.clips[0]!.speed = { mode: 'constant', rate: 0.1 };
     const spatial = project.layers[0]!.transform;
     spatial.keyframes = [
-      { ...uniformKeyframe(0, { ...spatial.base }, 'linear'), reset: false },
-      { ...uniformKeyframe(6, { ...spatial.base, translateX: 0.6, rotation: 60 }, 'hold'), reset: false },
+      uniformKeyframe(0, { ...spatial.base }, 'linear'),
+      uniformKeyframe(6, { ...spatial.base, translateX: 0.6, rotation: 60 }, 'hold'),
     ];
     const { engine, anchor } = await playing(project, 2);
     tick(anchor, 1);

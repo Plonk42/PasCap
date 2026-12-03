@@ -402,7 +402,6 @@ test('Transform section navigation retains keyframes after the duration with tru
   const track = document.layers[0]!.transform;
   track.keyframes = [0, 20, 130, 150].map((frame) => ({
     ...uniformKeyframe(frame, { ...track.base }, 'linear'),
-    reset: false,
   }));
   expect(calculateLayout(document).duration).toBe(120);
   await fixture(page, document);

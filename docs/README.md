@@ -58,9 +58,9 @@ keyframe fields are required, in control order: `temperature`, `tint`,
 Video tracks have no Color, Opacity or keyframes; saved `clip.color`, `clip.correction` and
 `clip.opacity` are rejected. Every video track requires `transform: { base, keyframes }`: a
 complete nine-value base, the eight pose settings and **Opacity** (0–1, initially 1), and
-0–256 per-setting project-frame keyframes with required easing
-and a default-keyframe `reset` flag; saved `clip.spatial` is rejected. Transform evaluates at
-absolute project time on every source of the track and is never copied or shifted by clip edits.
+0–256 per-setting project-frame keyframes with required easing; saved `clip.spatial` is rejected.
+Transform evaluates at absolute project time on every source of the track and is never copied
+or shifted by clip edits.
 Opacity is composition coverage, not SDR RGB grading: its slider is in **Track → Transform**,
 works on empty tracks and never creates implicit keyframes; **Placement** contains placement only.
 Clip-only speed (constant or keyframed) curves use source frames; every clip also requires a

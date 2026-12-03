@@ -173,7 +173,7 @@ describe('adjustment, clip grade and track Transform ownership', () => {
     project.clips[0]!.grade.color.hue = 40;
     const destination = createLayer('destination', 'Destination');
     destination.transform.base.opacity = 0.6;
-    destination.transform.keyframes = [{ ...uniformKeyframe(0, { ...NO_SETTINGS, scale: 0.5 }, 'hold'), reset: false }];
+    destination.transform.keyframes = [uniformKeyframe(0, { ...NO_SETTINGS, scale: 0.5 }, 'hold')];
     project = applyCommand(project, { type: 'layer-add', layer: destination });
     const layers = structuredClone(project.layers);
     project = applyCommand(project, { type: 'place', clipId: 'a', layerId: destination.id, start: 0, index: 0 });
@@ -199,9 +199,7 @@ describe('adjustment, clip grade and track Transform ownership', () => {
   ])('preserves the track Transform, adjustments and source settings in $type, copying the clip grade', (command) => {
     const project = fixture();
     project.layers[0]!.transform.base.opacity = 0.8;
-    project.layers[0]!.transform.keyframes = [
-      { ...uniformKeyframe(100, { ...NO_SETTINGS, rotation: 20 }, 'hold'), reset: false },
-    ];
+    project.layers[0]!.transform.keyframes = [uniformKeyframe(100, { ...NO_SETTINGS, rotation: 20 }, 'hold')];
     project.adjustments[0]!.color.brightness = 0.1;
     project.adjustments[0]!.keyframes = [
       layerKeyAsGradeKey(layerKeyframe(100, { ...EMPTY_KEY_VALUES, hue: 20 }, 'hold')),

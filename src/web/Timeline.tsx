@@ -711,17 +711,15 @@ function gradeMarkerView(props: ClipMarkerProps, marker: ClipKeyframeMarker, sou
   const output =
     at === null ? marker.outputFrame : Math.max(0, Math.min(props.placed.duration - 1, at - props.placed.start));
   return {
-    className: `timeline-clip-key grade${point?.reset ? ' reset' : ''}`,
+    className: 'timeline-clip-key grade',
     'data-clip-keyframe': marker.type,
     'data-source-frame': sourceFrame,
     'data-timeline-frame': marker.timelineFrame,
     'data-seek-frame': marker.seekFrame,
-    'aria-label': `Clip grade keyframe source ${sourceFrame} on clip ${props.placed.clip.id}, ${props.name}${point?.reset ? ' (default)' : ''}`,
-    title: `Clip grade · source frame ${sourceFrame} · timeline frame ${marker.timelineFrame} (${formatTimecode(marker.timelineFrame)}) · ${point?.reset ? 'Default keyframe: settings return to their defaults here' : settings} · Drag to move; Arrow keys: 1 source frame, Shift: 10; Delete removes`,
+    'aria-label': `Clip grade keyframe source ${sourceFrame} on clip ${props.placed.clip.id}, ${props.name}`,
+    title: `Clip grade · source frame ${sourceFrame} · timeline frame ${marker.timelineFrame} (${formatTimecode(marker.timelineFrame)}) · ${settings} · Drag to move; Arrow keys: 1 source frame, Shift: 10; Delete removes`,
     style: { '--clip-keyframe-position': `${(output / props.placed.duration) * 100}%` } as CSSProperties,
-    children: point?.reset ? (
-      <Icon name="default-key" size={13} />
-    ) : (
+    children: (
       <span aria-hidden="true" className="keyframe-glyph diamond">
         ◆
       </span>
@@ -1945,23 +1943,18 @@ export function Timeline(props: Readonly<Props>) {
                   const settings = spatialKeyChannels(point)
                     .map((channel) => SPATIAL_CONTROLS.find((control) => control.key === channel)!.label)
                     .join(' · ');
-                  const described = point.reset ? 'default' : settings;
                   return {
-                    className: `timeline-transform-key${point.reset ? ' reset' : ''}`,
+                    className: 'timeline-transform-key',
                     'data-transform-keyframe': state.frame,
                     'data-transform-layer': layer.id,
-                    'aria-label': `Transform keyframe ${state.frame} on ${layer.name} (${described})`,
-                    title: `${layer.name} · Transform · ${formatTimecode(state.frame)} · ${point.reset ? 'Default keyframe: Transform returns to its defaults here' : settings} · Drag to move; Arrow keys: 1 frame, Shift: 10; Delete removes. Alt bypasses snapping.`,
+                    'aria-label': `Transform keyframe ${state.frame} on ${layer.name} (${settings})`,
+                    title: `${layer.name} · Transform · ${formatTimecode(state.frame)} · ${settings} · Drag to move; Arrow keys: 1 frame, Shift: 10; Delete removes. Alt bypasses snapping.`,
                     style: { top: rowTop(layer.id) - 3, left: leading + (state.at ?? origin) * scale },
                     children: (
                       <>
-                        {point.reset ? (
-                          <Icon name="default-key" size={14} />
-                        ) : (
-                          <span aria-hidden="true" className="keyframe-glyph triangle">
-                            ▼
-                          </span>
-                        )}
+                        <span aria-hidden="true" className="keyframe-glyph triangle">
+                          ▼
+                        </span>
                         {state.moving && (
                           <span className="timeline-layer-key-time" aria-hidden="true">
                             {formatTimecode(state.frame)}

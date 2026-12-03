@@ -69,7 +69,7 @@ const NO_SETTINGS = Object.fromEntries(SPATIAL_CHANNELS.map((channel) => [channe
 >;
 /** A Transform keyframe of a track, at a project frame. */
 function point(frame: number, values: Partial<SpatialPose>, interpolation: Interpolation = 'linear'): SpatialKeyframe {
-  return { ...uniformKeyframe(frame, { ...NO_SETTINGS, ...values }, interpolation), reset: false };
+  return uniformKeyframe(frame, { ...NO_SETTINGS, ...values }, interpolation);
 }
 function row(id: string, keyframes: SpatialKeyframe[]): VideoLayer {
   const layer = createLayer(id, id, false);

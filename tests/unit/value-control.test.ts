@@ -368,9 +368,7 @@ describe('shared exact values and contextual validation', () => {
     const project = createProject('row', 'Row');
     const layer = project.layers[0]!;
     layer.transform.base.opacity = 0.75;
-    layer.transform.keyframes = [
-      { ...uniformKeyframe(10, { ...NO_TRANSFORM, opacity: 0.25 }, 'smooth'), reset: false },
-    ];
+    layer.transform.keyframes = [uniformKeyframe(10, { ...NO_TRANSFORM, opacity: 0.25 }, 'smooth')];
     const captured = begin(createValueControlState(context({ value: 0.25, min: 0, max: 1, step: 0.01 })));
     const moved = change(captured.state, 0.137123456789);
     expect(moved.commit).toBeNull();

@@ -25,7 +25,6 @@ function compactKeyframe<K extends string>(settings: z.ZodEnum<Record<K, K>>) {
         z.partialRecord(settings, interpolationSchema),
         'The Easing of each keyed setting toward its next keyframe.',
       ),
-      reset: described(z.boolean(), 'A default keyframe, whose values never reach back to earlier frames.'),
     })
     .strict();
 }

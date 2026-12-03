@@ -45,7 +45,6 @@ const NO_SETTINGS = Object.fromEntries(SPATIAL_CHANNELS.map((channel) => [channe
 >;
 const point = (frame: number): SpatialKeyframe => ({
   ...uniformKeyframe(frame, { ...NO_SETTINGS, translateX: 0.123456789 }, 'hold'),
-  reset: false,
 });
 
 function fixture(selectedId = 'middle', ripple = false): ProjectDocument {

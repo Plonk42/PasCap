@@ -233,9 +233,9 @@ describe('atomic clip source-range plans', () => {
     project.layers[0]!.transform.base.translateX = 0.25;
     project.layers[0]!.transform.base.opacity = 0.7;
     project.layers[0]!.transform.keyframes = [
-      { ...uniformKeyframe(0, { ...NEUTRAL_SPATIAL_POSE, scale: 2 }, 'linear'), reset: false },
-      { ...uniformKeyframe(600, { ...NEUTRAL_SPATIAL_POSE, rotation: 90 }, 'smooth'), reset: false },
-      { ...uniformKeyframe(1_000, { ...NO_TRANSFORM, opacity: 0.4 }, 'linear'), reset: false },
+      uniformKeyframe(0, { ...NEUTRAL_SPATIAL_POSE, scale: 2 }, 'linear'),
+      uniformKeyframe(600, { ...NEUTRAL_SPATIAL_POSE, rotation: 90 }, 'smooth'),
+      uniformKeyframe(1_000, { ...NO_TRANSFORM, opacity: 0.4 }, 'linear'),
     ];
     clip.grade.color.temperature = 0.25;
     clip.grade.keyframes = [layerKeyAsGradeKey(layerKeyframe(10, { ...EMPTY_KEY_VALUES, exposure: 0.5 }, 'smooth'))];

@@ -1,4 +1,6 @@
+import { MAX_GRADE_KEYFRAMES } from './grade.js';
 import { PROJECT_SCHEMA_VERSION } from './model.js';
+import { MAX_TRANSFORM_KEYFRAMES } from './spatial.js';
 
 /** Oldest saved project schema this build still opens: the first one used for real editing. */
 export const OLDEST_PROJECT_SCHEMA_VERSION: number = 28;
@@ -29,7 +31,107 @@ const MIGRATIONS: Readonly<Partial<Record<number, Migration>>> = {
         ? { ...document.media, imageIds: [] }
         : document.media,
   }),
+  // Schema 33 removes default keyframes (#298) and keeps what they showed.
+  32: withoutDefaultKeyframes,
 };
+
+type SavedKeyframe = {
+  frame: number;
+  values: Record<string, number | null>;
+  easing: Record<string, string | null>;
+  reset?: unknown;
+};
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
+const named = (value: unknown): string => (typeof value === 'string' ? value : '(unnamed)');
+const isSavedKeyframe = (value: unknown): value is SavedKeyframe =>
+  isRecord(value) && typeof value.frame === 'number' && isRecord(value.values) && isRecord(value.easing);
+
+/**
+ * Turns default keyframes into ordinary ones. A setting whose first keyframe was a default one kept its
+ * unkeyed value before it, so it is keyed at that value with Hold one frame earlier: every frame looks the same.
+ */
+function ordinaryKeyframes(keys: unknown, base: unknown, limit: number, owner: string): unknown {
+  if (!Array.isArray(keys) || !isRecord(base) || !keys.every(isSavedKeyframe)) return keys;
+  const saved = keys as SavedKeyframe[];
+  const next = saved.map(({ reset: _reset, ...key }) => ({
+    ...key,
+    values: { ...key.values },
+    easing: { ...key.easing },
+  }));
+  for (const setting of new Set(saved.flatMap((key) => Object.keys(key.values)))) {
+    const first = saved.find((key) => key.values[setting] !== null && key.values[setting] !== undefined);
+    if (first?.reset !== true || first.frame === 0) continue;
+    let before = next.find((key) => key.frame === first.frame - 1);
+    if (!before) {
+      const none = Object.fromEntries(Object.keys(first.values).map((name) => [name, null]));
+      before = { frame: first.frame - 1, values: { ...none }, easing: { ...none } };
+      next.push(before);
+    }
+    before.values[setting] = base[setting] as number;
+    before.easing[setting] = 'hold';
+  }
+  if (next.length > limit)
+    throw new Error(
+      `${owner} would need ${next.length} keyframes, more than ${limit}, to keep its default keyframes as ordinary ones. Open it with the previous PasCap version and remove some keyframes.`,
+    );
+  return next.sort((left, right) => left.frame - right.frame);
+}
+
+function withoutDefaultKeyframes(document: SavedProject): SavedProject {
+  const clips = Array.isArray(document.clips)
+    ? document.clips.map((clip: unknown) =>
+        isRecord(clip) && isRecord(clip.grade)
+          ? {
+              ...clip,
+              grade: {
+                ...clip.grade,
+                keyframes: ordinaryKeyframes(
+                  clip.grade.keyframes,
+                  clip.grade.color,
+                  MAX_GRADE_KEYFRAMES,
+                  `Clip ${named(clip.id)}`,
+                ),
+              },
+            }
+          : clip,
+      )
+    : document.clips;
+  const adjustments = Array.isArray(document.adjustments)
+    ? document.adjustments.map((item: unknown) =>
+        isRecord(item)
+          ? {
+              ...item,
+              keyframes: ordinaryKeyframes(
+                item.keyframes,
+                item.color,
+                MAX_GRADE_KEYFRAMES,
+                `Adjustment ${named(item.id)}`,
+              ),
+            }
+          : item,
+      )
+    : document.adjustments;
+  const layers = Array.isArray(document.layers)
+    ? document.layers.map((layer: unknown) =>
+        isRecord(layer) && isRecord(layer.transform)
+          ? {
+              ...layer,
+              transform: {
+                ...layer.transform,
+                keyframes: ordinaryKeyframes(
+                  layer.transform.keyframes,
+                  layer.transform.base,
+                  MAX_TRANSFORM_KEYFRAMES,
+                  `The Transform of track ${named(layer.name ?? layer.id)}`,
+                ),
+              },
+            }
+          : layer,
+      )
+    : document.layers;
+  return { ...document, clips, adjustments, layers };
+}
 
 /**
  * Schema 27 replaced track Color, Opacity and keyframes with clip grades, adjustments and Transform

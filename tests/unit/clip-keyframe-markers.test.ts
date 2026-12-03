@@ -34,9 +34,7 @@ describe('clip-owned timeline speed keyframe markers', () => {
     const project = fixture();
     expect(markersFor(project).markers).toEqual([]);
     project.layers[0]!.transform.base.scale = 2;
-    project.layers[0]!.transform.keyframes = [
-      { ...uniformKeyframe(30, { ...NEUTRAL_SPATIAL_POSE }, 'linear'), reset: false },
-    ];
+    project.layers[0]!.transform.keyframes = [uniformKeyframe(30, { ...NEUTRAL_SPATIAL_POSE }, 'linear')];
     const exposure = layerKeyAsGradeKey(layerKeyframe(30, { ...EMPTY_KEY_VALUES, exposure: 1 }, 'linear'));
     project.clips[0]!.grade.keyframes = [exposure];
     project.adjustments = [{ ...createAdjustment('look', 0, 200), keyframes: [exposure] }];

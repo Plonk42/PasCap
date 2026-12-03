@@ -72,10 +72,10 @@ Every clip requires `grade: { color, keyframes }`.
   `curves`. No Opacity or Transform. New clips are neutral.
 - `keyframes` are in **original-source frames**, like speed keyframes, so a key stays on its
   image through trims, splits, Reverse and speed changes. Each key is
-  `{ frame, values, easing, reset }` with the fourteen nullable Color channels (`temperature`
-  … `localContrast`, without `opacity`), one Easing per enabled setting and the
-  [default keyframe](../LAYERS_AND_KEYFRAMES.md#default-keyframes) flag. Frames are unique
-  ascending integers in `[0, frameCount]` of the recording; keys outside the trim are kept,
+  `{ frame, values, easing }` with the fourteen nullable Color channels (`temperature`
+  … `localContrast`, without `opacity`) and one Easing per enabled setting; a setting holds its
+  first key's value [before it](../LAYERS_AND_KEYFRAMES.md#before-the-first-keyframe). Frames are
+  unique ascending integers in `[0, frameCount]` of the recording; keys outside the trim are kept,
   like off-trim speed keyframes. At most **64** keys per clip, the items' limit (owner).
 - A clip's grade is evaluated at its continuous source position
   `PlacedClip.retiming.sourcePositionAt(frame − start)` (one frame lower on a reversed clip, so a
@@ -119,7 +119,7 @@ its own nullable value and Easing like the other eight. Opacity and Transform bo
 the track's layer sits over the ones below; neither grades the image. `layer.opacity` and the
 shared track keyframes (`layer.keyframes`) are removed, so a track has one keyframe list.
 
-- A default Transform keyframe and **Reset transform** also return Opacity to 1.
+- **Reset transform** also returns Opacity to 1.
 - "Exact neutral pose", which keeps the opaque black letterboxing, stays about geometry
   only: a track at 50% Opacity with untouched geometry keeps the letterbox path. Opacity stays
   coverage, $o_i$ in the equations below.

@@ -4,7 +4,6 @@ import { uniformKeyframe, type Interpolation } from '../../src/shared/keyframes.
 import { createClip, createProject, projectSchema, type VideoLayer } from '../../src/shared/model.js';
 import {
   createSpatialSettings,
-  defaultSpatialKeyframe,
   evaluateSpatial,
   NEUTRAL_SPATIAL_POSE,
   type SpatialKeyframe,
@@ -21,7 +20,6 @@ import {
   setSpatialEasing,
   setSpatialKeyValue,
   SPATIAL_CONTROLS,
-  toggleDefaultSpatialKey,
   toggleSpatialChannel,
   withoutSpatialChannel,
 } from '../../src/web/spatial-editor.js';
@@ -40,7 +38,7 @@ const NO_VALUES = {
 };
 
 function key(frame: number, values: Partial<SpatialKeyValues>, curve: Interpolation): SpatialKeyframe {
-  return { ...uniformKeyframe(frame, { ...NO_VALUES, ...values }, curve), reset: false };
+  return uniformKeyframe(frame, { ...NO_VALUES, ...values }, curve);
 }
 
 const project = createProject('spatial-editor', 'Transform editor');
@@ -173,17 +171,6 @@ describe('per-setting track Transform editor', () => {
     expect(calculateLayout(document).duration).toBe(30);
   });
 
-  it('toggles a default keyframe without ever replacing an ordinary one', () => {
-    const layer = edit(track(), (current) => toggleSpatialChannel(current, 'scale', 10));
-    const added = edit(layer, (current) => toggleDefaultSpatialKey(current, 30));
-    expect(added.transform.keyframes).toEqual([layer.transform.keyframes[0], defaultSpatialKeyframe(30)]);
-    expect(edit(added, (current) => toggleDefaultSpatialKey(current, 30))).toEqual(layer);
-    expect(() => toggleDefaultSpatialKey(layer, 10)).toThrow('already exists');
-    // A default keyframe stays one while its values are edited.
-    const changed = edit(added, (current) => editSpatialPose(current, 30, 'scale', 2));
-    expect(changed.transform.keyframes[1]).toMatchObject({ frame: 30, reset: true, values: { scale: 2 } });
-  });
-
   it('resets like Color: the whole base when unanimated, else only the keyframe at the playhead', () => {
     const base = edit(
       track(),
@@ -262,7 +249,6 @@ describe('per-setting track Transform editor', () => {
     settings.keyframes = Array.from({ length: 256 }, (_, frame) => key(frame, { scale: 1 }, 'linear'));
     const layer = track(settings);
     expect(() => edit(layer, (current) => toggleSpatialChannel(current, 'rotation', 256))).toThrow();
-    expect(() => edit(layer, (current) => toggleDefaultSpatialKey(current, 256))).toThrow();
     // Joining an existing key adds no key, so it stays within the limit.
     expect(edit(layer, (current) => toggleSpatialChannel(current, 'rotation', 7)).transform.keyframes).toHaveLength(
       256,

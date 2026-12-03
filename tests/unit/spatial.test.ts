@@ -5,7 +5,6 @@ import type { SpatialKeyframe, SpatialMapping, SpatialPose, SpatialSettings } fr
 import {
   compileSpatialMapping,
   createSpatialSettings,
-  defaultSpatialKeyframe,
   evaluateSpatial,
   hasGeometryEdits,
   hasSpatialChannelKeys,
@@ -29,7 +28,7 @@ function pose(changes: Partial<SpatialPose> = {}): SpatialPose {
 }
 
 function key(frame: number, values = pose(), interpolation: Interpolation = 'linear'): SpatialKeyframe {
-  return { ...uniformKeyframe(frame, values, interpolation), reset: false };
+  return uniformKeyframe(frame, values, interpolation);
 }
 
 function settings(keyframes: SpatialKeyframe[] = [], base = pose()): SpatialSettings {
@@ -257,44 +256,31 @@ describe('independent per-setting spatial keyframes', () => {
     number | null
   >;
   const sparse = (frame: number, values: Partial<Record<keyof SpatialPose, number>>, curve: Interpolation = 'linear') =>
-    ({ ...uniformKeyframe(frame, { ...none, ...values }, curve), reset: false }) as SpatialKeyframe;
+    uniformKeyframe(frame, { ...none, ...values }, curve) as SpatialKeyframe;
 
   it('requires every field and at least one enabled setting, allowing null elsewhere', () => {
     expect(spatialKeyframeSchema.safeParse(sparse(0, { scale: 2 })).success).toBe(true);
     expect(spatialKeyframeSchema.safeParse(sparse(0, {})).success).toBe(false);
     const missing: Partial<typeof none> = { ...none, scale: 2 };
     delete missing.rotation;
-    expect(spatialKeyframeSchema.safeParse({ ...uniformKeyframe(0, missing, 'linear'), reset: false }).success).toBe(
-      false,
-    );
-    const { reset: _reset, ...withoutReset } = sparse(0, { scale: 2 });
-    expect(spatialKeyframeSchema.safeParse(withoutReset).success).toBe(false);
+    expect(spatialKeyframeSchema.safeParse(uniformKeyframe(0, missing, 'linear')).success).toBe(false);
+    expect(spatialKeyframeSchema.safeParse({ ...sparse(0, { scale: 2 }), reset: false }).success).toBe(false);
     expect(spatialKeyframeSchema.safeParse(sparse(0, { scale: 9 })).success).toBe(false);
     expect(spatialPoseSchema.safeParse({ ...pose(), scale: null }).success).toBe(false);
   });
 
-  it('never lets a leading default keyframe reach back, but eases into a later one', () => {
+  it('holds each setting at its first keyframe before it, and keeps the base of settings without keys', () => {
     const value = settings(
-      [sparse(10, { scale: 3 }), defaultSpatialKeyframe(30), sparse(50, { rotation: 45 })],
-      pose({ scale: 2, rotation: 10, translateX: 0.25 }),
+      [sparse(10, { scale: 3 }), sparse(30, { scale: 1, translateX: 0 }, 'hold'), sparse(50, { rotation: 45 })],
+      pose({ scale: 2, rotation: 10, translateX: 0.25, cropLeft: 0.1 }),
     );
-    expect(spatialKeyframeSchema.parse(defaultSpatialKeyframe(30))).toMatchObject({
-      values: pose(),
-      reset: true,
-      easing: Object.fromEntries(channels.map((channel) => [channel, 'hold'])),
-    });
-    // Scale is keyed before the default keyframe: it eases into the neutral value, then holds it.
     expect(evaluateSpatial(value, 0).scale).toBe(3);
     expect(evaluateSpatial(value, 20).scale).toBe(2);
     expect(evaluateSpatial(value, 30).scale).toBe(1);
     expect(evaluateSpatial(value, 99).scale).toBe(1);
-    // The default keyframe is TranslateX's first key: earlier frames keep the saved base.
-    expect(evaluateSpatial(value, 29).translateX).toBe(0.25);
-    expect(evaluateSpatial(value, 30).translateX).toBe(0);
-    // Rotation: base before the default keyframe, held default, then its next key.
-    expect(evaluateSpatial(value, 0).rotation).toBe(10);
-    expect(evaluateSpatial(value, 40).rotation).toBe(0);
-    expect(evaluateSpatial(value, 50).rotation).toBe(45);
+    expect(evaluateSpatial(value, 0).translateX).toBe(0);
+    expect(evaluateSpatial(value, 0).rotation).toBe(45);
+    expect(evaluateSpatial(value, 99).cropLeft).toBe(0.1);
   });
 
   it('interpolates each setting between its own keys, skipping keys that leave it out', () => {

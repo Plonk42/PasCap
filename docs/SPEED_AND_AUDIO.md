@@ -697,7 +697,7 @@ source-frame keyframes with all fourteen nullable value fields), the `adjustment
 constant or 1–256-keyframe custom-curve
 speed and a boolean `reverse`, required video track `transform: { base, keyframes }` with a
 nine-value base (Opacity included) and
-0–256 project-frame keyframes with required per-setting easing and `reset`, placement and music
+0–256 project-frame keyframes with required per-setting easing, placement and music
 source OUT. `music` is a required 0–8 array of music tracks with unique required track
 and clip IDs, each with gain, Ripple, opening/closing fades, 1–8 clips and one transition
 per adjacent pair; `[]` is the sole no-music representation, not null

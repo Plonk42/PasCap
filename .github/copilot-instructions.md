@@ -231,11 +231,10 @@ request: read one only when the task touches its area.
   Every video track requires strict `transform: { base, keyframes }`; clips have no
   `spatial` field. Nine complete pose values (#286: the eight geometry settings and
   **Opacity**, 0–1, neutral 1) and 0–256 ascending absolute project-frame
-  keys `{ frame, values, easing, reset }`; each key enables any of the nine settings
+  keys `{ frame, values, easing }`; each key enables any of the nine settings
   (others null, at least one number) with its own Easing, and each setting interpolates
   between its own keys with endpoint holds. A setting without keys holds its base;
-  deleting its last key reveals that base. A Transform default keyframe (`reset: true`,
-  neutral pose, Hold) never reaches back, like a Color default keyframe. Reset transform
+  deleting its last key reveals that base. Reset transform
   behaves like Color Reset: unanimated it restores the neutral base, animated it
   neutralizes the enabled settings of the key at the playhead. The pose applies to
   every source on the track (both dissolve sources, per source, no extra resampling
@@ -247,7 +246,7 @@ request: read one only when the task touches its area.
   Exact neutral rendering (geometry only: Opacity never leaves it) preserves opaque black
   letterboxing after grading; nonneutral uncovered pixels are transparent. Track → Transform is collapsed by default, with a capture triangle and Previous/Next per setting,
   read-only animated main values without that setting's key at the real playhead,
-  **Add default Transform keyframe**, stored-key navigation/exact fields and live
+  stored-key navigation/exact fields and live
   slider preview; blue ▼ markers sit at the top of the track row. Any spatial
   edit/key requires layered export; native 22 bytes/pixel, two LUTs and process
   bounds remain unchanged. See `docs/design/SPATIAL_TRANSFORMS.md`.
@@ -277,7 +276,7 @@ clarity −1–1, denoise 0–1 }`, neutral 0, with no keyframes or track channe
 - **Opacity** (#67, moved into Transform by #286) is track coverage, not a clip setting or a
   grade: `transform.base.opacity` 0–1 (new tracks 1) and the nullable `opacity` setting of
   Transform keyframes, with its own Easing, edited in **Track → Transform** (UI 0–100%, storage
-  0–1) like the other Transform settings. A default Transform keyframe and Reset transform return
+  0–1) like the other Transform settings. Reset transform returns
   it to 1. Opacity alone never sends a group to the GPU export worker. Group composition is
   $C = \sum_i G_i b_i o_i w_i m_i$, $A = \sum_i o_i w_i m_i$,
   $\mathrm{result} = C + \mathrm{lower}(1 - A)$, evaluating the track's Opacity for each source
@@ -291,11 +290,11 @@ clarity −1–1, denoise 0–1 }`, neutral 0, with no keyframes or track channe
   schema (`OLDEST_PROJECT_SCHEMA_VERSION`), without automatic deletion.
 - Owner-approved #135/#87: grade and Transform keyframes store one Easing per enabled
   setting (`easing` mirrors `values`); a joining setting adopts the Easing its keyframe's
-  settings agree on, else Linear. Grade keyframes require boolean `reset`: a **default
-  keyframe** (`reset: true`, created with all fourteen settings neutral and Hold Easing)
-  never reaches back, so a setting whose first keyframe it is keeps its unkeyed value before
-  it. Toggle **Add default keyframe** in the Color keyframe line; amber filled marker.
-  Transform keyframes carry the same `reset` flag (own toggle in the Transform line). See
+  settings agree on, else Linear. #298 (owner 2026-12-03): no default keyframes; keyframes are
+  `{ frame, values, easing }` and before its first keyframe a setting holds that keyframe's
+  value. Older projects open with each default keyframe made ordinary and, where it was a
+  setting's first keyframe, that setting keyed at its unkeyed value with Hold one frame earlier
+  (same frames; over the keyframe limit the project is rejected unchanged). See
   `docs/LAYERS_AND_KEYFRAMES.md`.
 - Music is a required 0–8 array of independently identified music tracks, never null
   or singular. #203: like a video track, each owns gain, opening/closing fades, Ripple and

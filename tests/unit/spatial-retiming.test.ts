@@ -153,8 +153,8 @@ describe('continuous original-source retiming for spatial animation', () => {
       const project = createProject('held-transform', 'Held Transform');
       project.clips = [clip];
       project.layers[0]!.transform.keyframes = [
-        { ...uniformKeyframe(0, { ...NEUTRAL_SPATIAL_POSE, translateX: 0 }, 'linear'), reset: false },
-        { ...uniformKeyframe(100, { ...NEUTRAL_SPATIAL_POSE, translateX: 1 }, 'linear'), reset: false },
+        uniformKeyframe(0, { ...NEUTRAL_SPATIAL_POSE, translateX: 0 }, 'linear'),
+        uniformKeyframe(100, { ...NEUTRAL_SPATIAL_POSE, translateX: 1 }, 'linear'),
       ];
       const [first, second] = [1, 2].map((frame) => sampleTimeline(project, frame)[0]!);
       expect(first!.sourceFrame).toBe(7);

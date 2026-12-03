@@ -49,7 +49,6 @@ function referencePose(settings: SpatialSettings, position: number): SpatialPose
   for (const channel of Object.keys(result) as (keyof SpatialPose)[]) {
     const keys = settings.keyframes.filter((key) => key.values[channel] !== null);
     if (!keys.length) continue;
-    if (keys[0]!.reset && position < keys[0]!.frame) continue;
     if (position <= keys[0]!.frame) {
       result[channel] = keys[0]!.values[channel]!;
       continue;
@@ -713,7 +712,7 @@ describe.skipIf(!enabled)('spatial transforms · real native FFmpeg, disposable 
     upper.transform = {
       base: { ...pose({ scale: 3 }), opacity: 0.91 },
       keyframes: [
-        { ...uniformKeyframe(0, { ...NO_POSE, opacity: 0.35 }, 'linear'), reset: false },
+        uniformKeyframe(0, { ...NO_POSE, opacity: 0.35 }, 'linear'),
         {
           ...uniformKeyframe(
             1,
@@ -732,7 +731,6 @@ describe.skipIf(!enabled)('spatial transforms · real native FFmpeg, disposable 
             },
             'smooth',
           ),
-          reset: false,
         },
         {
           ...uniformKeyframe(
@@ -750,7 +748,6 @@ describe.skipIf(!enabled)('spatial transforms · real native FFmpeg, disposable 
             }),
             'hold',
           ),
-          reset: false,
         },
       ],
     };
@@ -877,10 +874,7 @@ describe.skipIf(!enabled)('spatial transforms · real native FFmpeg, disposable 
     const lower = createClip('lower', assets[0]!.id, 2, 3);
     const upper = createClip('neutral', assets[1]!.id, 1, 2, 'letterbox');
     // Neutral full-pose keys must enter layered export without changing identity.
-    project.layers[1]!.transform.keyframes = [
-      { ...uniformKeyframe(0, pose(), 'smooth'), reset: false },
-      { ...uniformKeyframe(4, pose(), 'hold'), reset: true },
-    ];
+    project.layers[1]!.transform.keyframes = [uniformKeyframe(0, pose(), 'smooth'), uniformKeyframe(4, pose(), 'hold')];
     project.clips = [lower, upper];
     const captured = projectSchema.parse(project);
     const target = EXPORT_PROFILES.draft720;

@@ -22,13 +22,13 @@ Implementation authorities: [pose/schema/mapping](../../src/shared/spatial.ts),
 
 The owner chose, on 2026-10-14:
 
-| Question          | Decision                                                                                               |
-| ----------------- | ------------------------------------------------------------------------------------------------------ |
-| Ownership         | **Replace** clip Transform: clips have no `spatial` field; every video track owns one Transform        |
-| Keyframes         | **Separate** track Transform keyframes, in project frames, with their own markers and default keyframe |
-| Behavior          | Exactly like Color: capture buttons, read-only gaps, default keyframe, Reset, live slider preview      |
-| Application       | **Per source**, like Color: each clip's recording is cropped, fitted and posed with the track's pose   |
-| Different framing | Put the clip on its own track                                                                          |
+| Question          | Decision                                                                                             |
+| ----------------- | ---------------------------------------------------------------------------------------------------- |
+| Ownership         | **Replace** clip Transform: clips have no `spatial` field; every video track owns one Transform      |
+| Keyframes         | **Separate** track Transform keyframes, in project frames, with their own markers                    |
+| Behavior          | Exactly like Color: capture buttons, read-only gaps, Reset, live slider preview                      |
+| Application       | **Per source**, like Color: each clip's recording is cropped, fitted and posed with the track's pose |
+| Different framing | Put the clip on its own track                                                                        |
 
 Rationale for per-source application: it keeps the existing per-source pipeline
 (inverse mapping and coverage before grading, one premultiplied group per track) with
@@ -49,10 +49,10 @@ Every video track requires `transform: { base, keyframes }`; clips have no
 `spatial` field, and a saved one is invalid. Both objects and all keyframes are strict:
 no unknown fields, optional legacy values, coercion, persisted defaults or load-time
 repair. `base` holds all nine settings: the eight pose values and `opacity`; `keyframes` is a required array of
-**0–256** keys. Each key requires `{ frame, values, easing, reset }`: all nine fields are
+**0–256** keys. Each key requires `{ frame, values, easing }`: all nine fields are
 required in `values`, each a number (the setting is keyed here) or `null` (it is not),
 with at least one number. `easing` has the same nine fields: an Easing for each keyed
-setting, `null` for the others. `reset` marks a [default keyframe](#default-keyframe).
+setting, `null` for the others.
 Frames are unique ascending absolute **project** frames in **0–2,147,483,647**; they may
 lie after the project duration and never extend it.
 
@@ -82,13 +82,12 @@ Interpolation is numeric setting-by-setting, not an affine-matrix or image cross
 Rotation does **not** take a shortest arc: +170° to −170° travels through 0°. Removing a
 setting's last key reveals its unchanged saved base.
 
-### Default keyframe
+### Before the first keyframe
 
-A default keyframe (`reset: true`) is created with all nine settings at their neutral
-values (Opacity 1) and **Hold** Easing, exactly like Color's. It never reaches back: before a
-default keyframe that is a setting's first key, that setting keeps its base. A setting
-keyed earlier eases into the default with its Easing at the previous key, then holds it.
-Its values, Easing, time and enabled settings remain editable; it stays a default keyframe.
+A keyed setting holds its first key's value before it, exactly like Color
+([before the first keyframe](../LAYERS_AND_KEYFRAMES.md#before-the-first-keyframe)). To keep an
+earlier pose up to a change, key the setting one frame before it with **Hold**; to return to
+the neutral pose from a key, use **Reset transform** at that key (Opacity returns to 1).
 
 ## Timing
 
@@ -179,8 +178,7 @@ collapsed for new preferences and included in Track's **Expand all / Collapse al
 empty track.
 
 The expanded section's keyframe line shows the keyframe count, one **Previous/Next
-Transform keyframe** pair over every stored key, **Reset transform** and **Add default
-Transform keyframe** (pressed: **Remove default Transform keyframe**). Each of the nine
+Transform keyframe** pair over every stored key and **Reset transform**. Each of the nine
 **Crop left / Crop right / Crop top / Crop bottom / Scale / Translate X / Translate Y /
 Rotation ° / Opacity** settings pairs a native slider with an exact field, its own blue capture
 button (hollow ▽ / filled ▼, **Keyframe Scale**, **Keyframe Opacity**, etc.) and per-setting
@@ -200,8 +198,6 @@ running from a checkerboard to solid; its field's accessible name is **Transform
   neutral base, Opacity 100% included; once animated it returns only the settings enabled at the keyframe at the
   playhead to neutral, keeping other keyframes, Easing and the base. Double-clicking a
   setting's name resets only that setting.
-- **Add default Transform keyframe** adds a default keyframe at the playhead, or removes
-  the one there, in one Undo step; it is unavailable where an ordinary keyframe exists.
 - Every edit here and on the track's ▼ markers is one of the commands the assistant uses
   ([#312](https://github.com/Plonk42/PasCap/issues/312)): `transform-patch` for base settings,
   `layer-key-set`, `layer-key-move` and `layer-key-remove` with the track's `layerId` for
@@ -210,8 +206,8 @@ running from a checkerboard to solid; its field's accessible name is **Transform
   heading introduces the list (fieldset **Transform keyframes** plus the track name, list
   **Edit Transform keyframes**), built from the same shared stored keyframe list as Color's.
   Each row has a timecode button **Go to Transform keyframe N** stretched over the whole row
-  (a click anywhere outside the row's controls selects the key), a light-blue **Default**
-  badge for a default keyframe, an **Outside duration** badge, a trash **Delete Transform
+  (a click anywhere outside the row's controls selects the key), an **Outside duration**
+  badge, a trash **Delete Transform
   keyframe N** (removes the whole key; deleting the last reveals the saved base) and blue
   enabled-setting chips with per-setting **Previous/Next** arrows.
 - The rows, chip arrows, the keyframe line's and per-setting Previous/Next reach every stored
@@ -234,8 +230,7 @@ running from a checkerboard to solid; its field's accessible name is **Transform
 
 Each video track shows one boxed blue **▼** marker per stored Transform keyframe,
 overlapping the top edge of its lane at the key's project frame (keys after the last
-clip keep their markers there). A
-default keyframe is filled light blue with the default-keyframe icon. The accessible
+clip keep their markers there). The accessible
 name and tooltip list the enabled settings. Click, Enter or Space selects the track,
 seeks the key (or the last frame for a key after the duration) and opens Track →
 Transform. Markers slide through the shared `useKeyframeSlide`: drag (snapping to
@@ -247,7 +242,9 @@ salmon **●** speed and amber **◆** clip grade markers is separate.
 
 ## Preservation
 
-Projects and version-1 export receipt snapshots must satisfy the strict **current schema**.
-Projects and receipt snapshots saved before it, with track Color and Opacity or British spelling, are rejected with
+Projects and version-1 export receipt snapshots must satisfy the strict **current schema**;
+those saved with default keyframes are upgraded when they open
+([before the first keyframe](../LAYERS_AND_KEYFRAMES.md#before-the-first-keyframe)).
+Projects and receipt snapshots saved with track Color and Opacity or British spelling are rejected with
 the reason and, like completed videos, remain untouched. Do not default-fill or delete old data automatically. Proxy/PCM and receipt/report format versions do not change; the
 registries are version 3 (videos) and 2 (music), with full-content checksums.

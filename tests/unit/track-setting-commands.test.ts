@@ -3,7 +3,6 @@ import { NEUTRAL_COLOR } from '../../src/shared/color.js';
 import { applyCommand, type EditCommand } from '../../src/shared/commands.js';
 import { createAdjustment, type ClipGrade } from '../../src/shared/grade.js';
 import { createClip, createLayer, createProject, type ProjectDocument } from '../../src/shared/model.js';
-import { defaultSpatialKeyframe } from '../../src/shared/spatial.js';
 
 /**
  * A track with a clip and an adjustment whose grades have every kind of appearance away from neutral, with Exposure
@@ -203,7 +202,6 @@ describe('partial appearance commands', () => {
       frame: 50,
       values: { ...nulls(), rotation: 10, opacity: 0.5 },
       easing: { ...nulls(), rotation: 'hold', opacity: 'hold' },
-      reset: false,
     });
     // A joining setting adopts the keyframe's Easing; disabling the last setting removes the keyframe.
     const joined = applyCommand(project, { type: 'layer-key-set', layerId, frame: 0, values: { translateX: 0.2 } });
@@ -230,22 +228,17 @@ describe('partial appearance commands', () => {
     );
   });
 
-  it('changes only the Easing or default flag of an existing keyframe when values are left out', () => {
+  it('changes only the Easing of an existing keyframe when values are left out', () => {
     const key = (document: ProjectDocument) => document.layers[0]!.transform.keyframes[0]!;
     const eased = applyCommand(project, { type: 'layer-key-set', layerId, frame: 0, easing: 'smooth' });
     expect(key(eased)).toEqual({ ...key(project), easing: { ...key(project).easing, scale: 'smooth' } });
-    const reset = applyCommand(project, { type: 'layer-key-set', layerId, frame: 0, reset: true });
-    expect(key(reset)).toEqual({ ...key(project), reset: true });
     const graded = applyCommand(project, { type: 'layer-key-set', clipId: 'shot', frame: 10, easing: 'hold' });
     expect(graded.clips[0]!.grade.keyframes[0]!.easing.exposure).toBe('hold');
     expect(() => applyCommand(project, { type: 'layer-key-set', layerId, frame: 5, easing: 'hold' })).toThrow(
       /No keyframe at frame 5: list values to create one/,
     );
-    // reset true alone on a free frame adds a default keyframe: every setting neutral, held.
-    const added = applyCommand(project, { type: 'layer-key-set', layerId, frame: 40, reset: true });
-    expect(added.layers[0]!.transform.keyframes[1]).toEqual(defaultSpatialKeyframe(40));
     expect(() => applyCommand(project, { type: 'layer-key-set', layerId, frame: 0 })).toThrow(
-      'List values, an Easing or reset to change.',
+      'List values or an Easing to change.',
     );
   });
 

@@ -52,9 +52,7 @@ describe.skipIf(!enabled)('current-schema storage/archive integration · generat
         ],
       },
     ];
-    project.layers[0]!.transform.keyframes = [
-      { ...uniformKeyframe(0, { ...NO_POSE, opacity: 0.8 }, 'linear'), reset: false },
-    ];
+    project.layers[0]!.transform.keyframes = [uniformKeyframe(0, { ...NO_POSE, opacity: 0.8 }, 'linear')];
     const saved = await store.save(project, 0);
     expect(saved.schemaVersion).toBe(PROJECT_SCHEMA_VERSION);
     expect(saved.media).toEqual(project.media);

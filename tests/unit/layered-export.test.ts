@@ -91,7 +91,7 @@ function transformKey(
   values: Partial<SpatialKeyValues>,
   interpolation: Interpolation = 'linear',
 ): SpatialKeyframe {
-  return { ...uniformKeyframe(frame, { ...NO_TRANSFORM, ...values }, interpolation), reset: false };
+  return uniformKeyframe(frame, { ...NO_TRANSFORM, ...values }, interpolation);
 }
 /** A long adjustment; started at 0, its keyframe frames are project frames. It never extends the project. */
 function look(keyframes: LayerKeyframe[], start = 0): Adjustment {
@@ -217,8 +217,8 @@ describe('current-schema production dispatch and read-only validation', () => {
   it('freezes the complete captured track Transform, including keyframes after the original', () => {
     const project = document();
     project.layers[0]!.transform.keyframes = [
-      { ...uniformKeyframe(0, { ...NEUTRAL_SPATIAL_POSE }, 'smooth'), reset: false },
-      { ...uniformKeyframe(5000, { ...NEUTRAL_SPATIAL_POSE, scale: 2 }, 'hold'), reset: false },
+      uniformKeyframe(0, { ...NEUTRAL_SPATIAL_POSE }, 'smooth'),
+      uniformKeyframe(5000, { ...NEUTRAL_SPATIAL_POSE, scale: 2 }, 'hold'),
     ];
     const library = fakeLibrary();
     const snapshot = validateExport(project, library);
@@ -239,10 +239,7 @@ describe('current-schema production dispatch and read-only validation', () => {
       project.clips.push(createClip('right', 'video', 20, 32));
       project.layers[0]!.transitions = [{ leftId: 'left', rightId: 'right', type: 'cut', duration: 0 }];
       if (kind === 'base') project.layers[0]!.transform.base.rotation = 1;
-      else
-        project.layers[0]!.transform.keyframes = [
-          { ...uniformKeyframe(100, { ...NEUTRAL_SPATIAL_POSE }, 'hold'), reset: false },
-        ];
+      else project.layers[0]!.transform.keyframes = [uniformKeyframe(100, { ...NEUTRAL_SPATIAL_POSE }, 'hold')];
       const library = fakeLibrary();
       const before = structuredClone(project);
       expect(() => validateReference(project, library)).toThrow('Transform');

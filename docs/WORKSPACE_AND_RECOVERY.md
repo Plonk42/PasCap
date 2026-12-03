@@ -383,14 +383,12 @@ keyframes; **Opacity** reads 0–100% (stored 0–1) and its slider track runs f
 checkerboard to solid. With keyframes, a keyed setting's main value requires that setting's keyframe at the
 real playhead; otherwise it is read-only, while unkeyed settings still edit their base. Each setting has its own blue triangle (**Keyframe Scale**, **Keyframe Opacity**, etc.) and Previous/Next; a triangle explicitly
 captures that setting's evaluated value; sliders never create keyframes.
-**Add default Transform keyframe** adds or removes a default keyframe at the playhead, Opacity
-100% included.
 
 At the end of the section, below the pose settings, a small **Keyframes** heading introduces
 the Transform keyframe list (**Transform keyframes** plus the track name), shown only when
 the track has Transform keyframes. It is the same shared list as Color's. Each row has **Go to
 Transform keyframe N** stretched over the row (a click anywhere outside its controls seeks the
-nearest available frame), **Default** and **Outside duration** badges, a trash (**Delete
+nearest available frame), an **Outside duration** badge, a trash (**Delete
 Transform keyframe N**), blue enabled-setting chips with per-setting Previous/Next arrows and an
 **Edit** disclosure (closed initially) with **Timeline frame**, **Easing** and a slider/exact
 field per enabled setting. Its **Easing** sets every enabled setting's Easing (**Mixed** when
@@ -449,10 +447,9 @@ setting.
 
 The list has no outer disclosure or list expansion preference. Each entry has a
 timecode button (**Go to clip keyframe N** or **Go to adjustment keyframe N**) stretched over
-the entry, so a click anywhere outside its controls selects it, **Default** and (for an
-adjustment keyframe after its end) **Outside duration** badges where
-they apply, a trash (**Delete clip keyframe N** or **Delete adjustment keyframe N**) and its
-enabled-setting chips;
+the entry, so a click anywhere outside its controls selects it, an **Outside duration** badge on
+an adjustment keyframe after its end, a trash (**Delete clip keyframe N** or **Delete adjustment
+keyframe N**) and its enabled-setting chips;
 its inner **Edit** disclosure (closed initially) provides **Source frame** (clip grade) or
 **Frame in adjustment**, **Easing** and values for the enabled settings.
 A time edit moves all enabled settings
@@ -845,8 +842,8 @@ source frames. The required `adjustments` array holds 0–1,024 ordered, non-ove
 the same Color and keyframes counted from their start. Missing fields and clip
 color/correction are invalid.
 Every clip requires constant or 1–256-keyframe custom-curve speed and a boolean `reverse`; every video track
-requires complete Transform base/per-setting project-frame keyframes with easing and
-`reset`, Opacity included; saved `clip.spatial` or missing track Transform is invalid, not default-filled.
+requires complete Transform base/per-setting project-frame keyframes with easing, Opacity
+included; saved `clip.spatial` or missing track Transform is invalid, not default-filled.
 The required `music` array holds 0–8 music tracks with unique required track and clip IDs,
 each with gain, Ripple, fades, 1–8 clips (source/timing/loop) and one transition per
 adjacent pair; `[]` means no music,
@@ -865,7 +862,11 @@ fourteen nullable fields, in control order: `temperature`,
 `shadows`, `whites`, `blacks`, `hdr`, `localContrast`. HSL/curves remain static.
 Projects/receipt snapshots saved before the current schema, with track Color or British spelling, are refused with
 that reason; there is no upgrade. A later format change upgrades projects in memory
-on load, the first save keeping the original file as `<id>.json.schema-N.bak`. Refused
+on load, the first save keeping the original file as `<id>.json.schema-N.bak`. Default
+keyframes saved in projects, opened project files and receipt snapshots become ordinary
+keyframes, and a setting whose first keyframe one was, after frame 0, is keyed at its unkeyed
+value with Hold one frame earlier, so every frame looks the same; beyond the keyframe limit (64
+per grade or adjustment, 256 per Transform) the document is refused with the reason. Refused
 documents, including those saved by a newer PasCap, are preserved,
 incompatible and never rewritten with fallback/default local fields; there is no
 automatic deletion of

@@ -284,7 +284,6 @@ describe('main diamonds with per-setting arrows and stored-channel navigation', 
     document.clips[0]!.grade.keyframes = gradeInterleaved;
     document.layers[0]!.transform.keyframes = [0, 20].map((frame) => ({
       ...uniformKeyframe(frame, { ...document.layers[0]!.transform.base }, 'linear'),
-      reset: false,
     }));
     const inspector = renderToStaticMarkup(
       createElement(

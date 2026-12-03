@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { ColorSettings, LocalToneSetting, ScalarColorSetting } from './color.js';
-import { COLOR_CONTROLS, colorSchema, LOCAL_TONE_SETTINGS, NEUTRAL_COLOR } from './color.js';
+import { COLOR_CONTROLS, colorSchema, LOCAL_TONE_SETTINGS } from './color.js';
 import { described } from './described.js';
 
 export const interpolationSchema = z.enum(['hold', 'linear', 'ease-in', 'ease-out', 'smooth']);
@@ -104,11 +104,6 @@ export const layerKeyframeSchema = z
       easingSchema(Object.keys(EMPTY_KEY_VALUES) as KeyframeSetting[]),
       'The Easing of each keyed setting toward its next keyframe.',
     ),
-    /** A default keyframe never extends its values to frames before it. */
-    reset: described(
-      z.boolean(),
-      'True for a default keyframe: its values hold from its frame on and never reach back to earlier frames.',
-    ),
   })
   .strict()
   .refine((key) => Object.values(key.values).some((value) => value !== null), {
@@ -125,19 +120,9 @@ export function uniformKeyframe<V extends ChannelValues>(frame: number, values: 
   return { frame, values, easing };
 }
 
-/** An ordinary track keyframe whose enabled settings all use one Easing. */
+/** A track keyframe whose enabled settings all use one Easing. */
 export function layerKeyframe(frame: number, values: LayerKeyValues, curve: Interpolation): LayerKeyframe {
-  return { ...uniformKeyframe(frame, values, curve), reset: false };
-}
-
-/** Every setting at its neutral creation value, holding until its next keyframe. */
-export function defaultKeyframe(frame: number): LayerKeyframe {
-  const values = {
-    ...EMPTY_KEY_VALUES,
-    opacity: 1,
-    ...Object.fromEntries(COLOR_CONTROLS.map(({ key }) => [key, NEUTRAL_COLOR[key]])),
-  };
-  return { ...uniformKeyframe(frame, values, 'hold'), reset: true };
+  return uniformKeyframe(frame, values, curve);
 }
 
 /** Enabled settings of `key` that are keyed again later: only their Easing has an effect. */
@@ -264,7 +249,6 @@ export function evaluateLayerSetting<K extends string>(
       frame: number;
       values: Readonly<Record<K, number | null>>;
       easing: Readonly<Record<K, Interpolation | null>>;
-      reset: boolean;
     }[];
   },
   setting: K,
@@ -272,8 +256,6 @@ export function evaluateLayerSetting<K extends string>(
   base: number,
 ): number {
   const keys = layer.keyframes.filter((key) => key.values[setting] !== null);
-  // Before a leading default keyframe the setting keeps its unkeyed value.
-  if (keys[0]?.reset && projectFrame < keys[0].frame) return base;
   const interval = keyInterval(keys, projectFrame, (left) => left.easing[setting]!);
   if (!interval) return base;
   const left = interval.left.values[setting]!;

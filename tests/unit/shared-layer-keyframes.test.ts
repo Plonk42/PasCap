@@ -63,7 +63,7 @@ const NO_SETTINGS = Object.fromEntries(SPATIAL_CHANNELS.map((channel) => [channe
   null
 >;
 function opacityKey(frame: number, opacity: number): SpatialKeyframe {
-  return { ...uniformKeyframe(frame, { ...NO_SETTINGS, opacity }, 'linear'), reset: false };
+  return uniformKeyframe(frame, { ...NO_SETTINGS, opacity }, 'linear');
 }
 function row(): VideoLayer {
   return createLayer(BASE_LAYER_ID, 'Track 1');
@@ -414,9 +414,7 @@ describe('strict current-schema keyframes and independently enabled settings', (
     project = set(project, { adjustmentId: 'look', frame: 30, values: { hue: 20 }, easing: { exposure: 'smooth' } });
     expect(project.adjustments[0]!.keyframes[0]!.easing).toMatchObject({ exposure: 'smooth', hue: 'hold' });
 
-    // reset makes it a default keyframe; disabling every setting removes the keyframe.
-    project = set(project, { adjustmentId: 'look', frame: 30, values: { hdr: 0 }, reset: true });
-    expect(project.adjustments[0]!.keyframes[0]!.reset).toBe(true);
+    // Disabling every setting removes the keyframe.
     const all = Object.fromEntries(COLOR_CONTROLS.map((setting) => [setting.key, null]));
     expect(set(project, { adjustmentId: 'look', frame: 30, values: all }).adjustments[0]!.keyframes).toEqual([]);
   });
@@ -448,46 +446,18 @@ describe('strict current-schema keyframes and independently enabled settings', (
     expect(history.current.adjustments[0]!.keyframes[10]!.values.exposure).toBe(0.5);
   });
 
-  it('adds a default keyframe that holds defaults from its frame without reaching back', () => {
-    let project = projectSchema.parse({
-      ...createProject('default', 'Default keyframe'),
+  it('holds a setting at its first keyframe before it, and has no default keyframe', () => {
+    const project = projectSchema.parse({
+      ...createProject('first', 'First keyframe'),
       adjustments: [look([grade(10, { exposure: 1 })], { ...createColorSettings(), exposure: 0.5, contrast: 1.4 })],
     });
-    const addDefault = (frame: number): void => {
-      project = applyCommand(project, { type: 'layer-key-set', adjustmentId: 'look', frame, reset: true });
-    };
-    addDefault(50);
-    const reset = project.adjustments[0]!.keyframes[1]!;
-    expect(reset.reset).toBe(true);
-    expect(keySettings(gradeKeyAsLayerKey(reset))).toEqual(COLOR_CONTROLS.map((setting) => setting.key));
-    expect(new Set(Object.values(reset.easing))).toEqual(new Set(['hold']));
-    expect(reset.values).toMatchObject({ exposure: 0, contrast: 1, saturation: 1, hdr: 0 });
-    expect(reset.values).not.toHaveProperty('opacity');
     const keyed = project.adjustments[0]!;
-    // An animated setting eases into the default from its previous keyframe, then holds it.
     expect(evaluateLayerSetting(keyed, 'exposure', 5, 0.5)).toBe(1);
-    expect(evaluateLayerSetting(keyed, 'exposure', 30, 0.5)).toBe(0.5);
-    expect(evaluateLayerSetting(keyed, 'exposure', 80, 0.5)).toBe(0);
-    // Unanimated settings keep their saved values until the default keyframe.
     expect(adjustmentColorAt(keyed, 49).contrast).toBe(1.4);
-    expect(adjustmentColorAt(keyed, 50).contrast).toBe(1);
-    // It moves and loses settings like any keyframe, staying a default keyframe.
-    project = applyCommand(project, { type: 'layer-key-move', adjustmentId: 'look', frame: 50, nextFrame: 60 });
-    project = applyCommand(project, {
-      type: 'layer-key-toggle',
-      adjustmentId: 'look',
-      frame: 60,
-      setting: 'hue',
-      value: 0,
-    });
-    expect(project.adjustments[0]!.keyframes[1]).toMatchObject({ frame: 60, reset: true, values: { hue: null } });
-    // On an existing keyframe, reset only flags it: its values stay.
-    const flagged = applyCommand(project, { type: 'layer-key-set', adjustmentId: 'look', frame: 10, reset: true });
-    expect(flagged.adjustments[0]!.keyframes[0]).toEqual({ ...project.adjustments[0]!.keyframes[0]!, reset: true });
-    project = applyCommand(project, { type: 'layer-key-remove', adjustmentId: 'look', frame: 60 });
-    expect(project.adjustments[0]!.keyframes).toEqual([grade(10, { exposure: 1 })]);
-    const { reset: _reset, ...withoutKind } = point(0, { exposure: 0 });
-    expect(layerKeyframeSchema.safeParse(withoutKind).success).toBe(false);
+    expect(() =>
+      applyCommand(project, { type: 'layer-key-set', adjustmentId: 'look', frame: 50, reset: true } as EditCommand),
+    ).toThrow();
+    expect(layerKeyframeSchema.safeParse({ ...point(0, { exposure: 0 }), reset: false }).success).toBe(false);
   });
 
   it('can independently toggle all fourteen Color settings at one frame', () => {

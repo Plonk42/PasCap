@@ -28,14 +28,15 @@ with the reason and left unchanged; there is no upgrade. Receipt format remains 
 current-schema snapshots; proxy and PCM formats are unchanged, and the registries are version 3 (videos) and 2
 (music), with full-content checksums.
 
-Grade keyframes are `{ frame, values, easing, reset }` with fourteen nullable Color channels, in
+Grade keyframes are `{ frame, values, easing }` with fourteen nullable Color channels, in
 control order: `temperature`, `tint`, `exposure`, `brightness`, `contrast`, `hue`,
 `saturation`, `vibrance`, `highlights`, `shadows`, `whites`, `blacks`, `hdr`, `localContrast`.
-Each enabled setting has its own Easing; `reset` marks a
-[default keyframe](../LAYERS_AND_KEYFRAMES.md#default-keyframes). Missing fields are invalid,
-never defaulted. Each setting skips keyframes without it, interpolates its values with its own
-Easing at the left keyframe and holds its endpoints; removing its last keyframe reveals the
-unchanged base. HSL and curves remain static. Speed is clip-only and never a grade setting.
+Each enabled setting has its own Easing. Missing fields are invalid, never defaulted. Each
+setting skips keyframes without it, interpolates its values with its own Easing at the left
+keyframe and holds its endpoints, its first keyframe's value
+[before it](../LAYERS_AND_KEYFRAMES.md#before-the-first-keyframe); removing its last keyframe
+reveals the unchanged base. HSL and curves remain static. Speed is clip-only and never a grade
+setting.
 
 ## Clip grades
 
@@ -86,8 +87,8 @@ moves with the item.
 **Opacity** is the ninth Transform setting of a video track: `transform.base.opacity` in 0–1
 (new tracks 1) and the nullable `opacity` setting of Transform keyframes, with its own Easing
 ([track Transform](SPATIAL_TRANSFORMS.md)). It is the coverage $o_i$ of every clip on the track,
-both dissolve sources included, not part of any grade. A default Transform keyframe and **Reset
-transform** return it to 1. The exact neutral pose, which keeps the opaque black letterbox, is
+both dissolve sources included, not part of any grade. **Reset transform** returns it to 1. The
+exact neutral pose, which keeps the opaque black letterbox, is
 about geometry only: a track at 50% Opacity with untouched geometry keeps that path.
 
 ## Rendering
@@ -177,8 +178,8 @@ setting's value, a keyed setting's keyframe at the playhead; read-only animated 
 unchanged. It is dimmed at the defaults.
 Main capture diamonds are always visible; each retains adjacent per-setting **Previous/Next**
 buttons because not every setting is enabled at every keyframe. The keyframe line holds the
-keyframe count, one Previous/Next pair over every keyframe of the grade, **Reset**, the default
-keyframe toggle and, for a clip grade, **Auto**. Enabled setting chips in stored keyframe rows
+keyframe count, one Previous/Next pair over every keyframe of the grade, **Reset** and, for a
+clip grade, **Auto**. Enabled setting chips in stored keyframe rows
 retain their per-channel arrows. All per-channel arrows visit strictly earlier/later keyframes
 where that channel is nonnull (zero is enabled): the main ones from the playhead, the chips' from
 their own row. There is no stored-keyframe cursor and no Animate toggle or stored preference.
