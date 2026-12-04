@@ -103,15 +103,25 @@ variable-frame-rate footage is rejected rather than silently converted.
 git clone https://github.com/Plonk42/PasCap.git
 cd PasCap
 npm ci
-npm run dev
+npm run build
+PASCAP_MEDIA_ROOTS='["/path/to/your/footage"]' npm start
 ```
 
-Open **http://127.0.0.1:5173**. The local media service listens at
-**127.0.0.1:4318**; the development UI proxies API requests to it.
-
-For the built application, run `npm run build` followed by `npm start`, then open
-**http://127.0.0.1:4318**. Do not run two service processes against the same data
+Open **http://127.0.0.1:4318**. Do not run two service processes against the same data
 directory, and do not expose the unauthenticated service to a network.
+
+**For a quick try:**
+
+- Your distribution's FFmpeg is usually enough to try it: the editor starts anyway and shows a
+  warning when it is not the tested 9.0.2, or an error naming any missing component. Build
+  9.0.2 with `npm run setup:ffmpeg` when you edit for real.
+- Without `PASCAP_MEDIA_ROOTS`, only `~/Videos` can be browsed; **Other location** in the
+  Import dialog also accepts a typed path.
+- Use drone or action-camera H.264 recordings (8-bit, constant frame rate). Most phone videos
+  (variable frame rate, HEVC/HDR, rotated) are rejected with the reason. No sample footage is
+  included.
+- `npm run dev` (UI at **http://127.0.0.1:5173**, proxying the service at 4318) is for
+  development: it reloads on edits but plays back less smoothly than the built application.
 
 ### First edit
 
