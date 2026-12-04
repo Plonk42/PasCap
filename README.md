@@ -8,6 +8,8 @@ to analyzed music and export a 720p draft or 4K final with native FFmpeg. An AI
 assistant connected through MCP can build a first cut for you to finish. Footage stays
 on your machine and is **referenced in place, never uploaded, copied or modified**.
 
+![PasCap editing a drone flight: media, preview, Color tab and a timeline cut on the music](docs/images/overview.jpg)
+
 PasCap 1.0 is its first release, used by its owner on real projects. Projects saved before clip
 grades and adjustments replaced track Color cannot be opened and are left unchanged; a later
 format change upgrades projects when they open. Synthetic tests in CI target
@@ -115,9 +117,17 @@ directory, and do not expose the unauthenticated service to a network.
 
 1. Create a project from **Projects**.
 2. Choose **Import** in the Media panel, check video and music recordings in the approved locations and choose **Import** (or double-click one). Browsing alone starts no media work. **Other location** imports a typed file or folder path.
+
+   ![Import media dialog listing a flight's recordings with previews](docs/images/import.jpg)
+
 3. Wait for proxy preparation in **Activity**. Review a recording in **Source preview**, mark the ranges to keep (or **Use best** for the suggested steady range) and choose **Add clip**, or drag prepared media onto a video track.
+
+   ![Source preview with a kept range, camera motion and flight speed](docs/images/source.jpg)
+
 4. Trim, reorder, grade and animate the edit. Once music is imported, **Add music track** in **Audio** (or drag it from Media → Music onto the music lanes); after its analysis, **Snap to beats** in the timeline toolbar places cuts on the music.
 5. Choose **Export** and a draft/final preset, review its storage check, then start. Export reads the original recordings, not the proxies.
+
+   ![Export dialog with the 720p draft and 4K final presets and the storage check](docs/images/export.jpg)
 
 The [user guide](docs/USER_GUIDE.md) covers the full workflow, keyboard shortcuts and
 recovery. The [editor control vocabulary](docs/design/EDITOR_CONTROLS.md#vocabulary)
