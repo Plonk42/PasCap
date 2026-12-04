@@ -198,6 +198,8 @@ clips. Plus/double-click target the selected video track; a drop targets the tra
 
 ### Find the best steady range
 
+![Source preview range strip with a kept range, jolts, movement and flight speed lanes, and the Camera motion limits](images/guide-source.jpg)
+
 After a drone recording is prepared, a background job measures its camera motion
 (Activity shows it after the other jobs, so every proxy of an import comes first). Lanes directly under the
 source range strip share its playhead and hatching: the first shows jolts (amber area:
@@ -226,6 +228,8 @@ motion** to measure them once. Straight-ahead speed changes barely move the pict
 flight speed lane shows them, so check the start of forward flights yourself.
 
 ## Assemble, trim and cut
+
+![Timeline toolbar and a video track: clips with trim handles, cuts between them and a selected clip](images/guide-timeline.jpg)
 
 Use up to **eight uniform video tracks**. Each starts with **Ripple on**; find the
 checkbox in **Track options**. Enabling it packs clips and closes gaps in **one
@@ -631,6 +635,8 @@ the editor with a fresh preview engine resets to normal graded preview.
 
 ### Precise clip speed curves
 
+![Clip Speed section with presets, a custom curve slowing from 1× to 0.4× and the selected keyframe's fields](images/guide-speed.jpg)
+
 Select the clip and open **Clip → Speed**. Its keyframe line shows **N keyframes**,
 one **Previous/Next** pair and **Reset** (constant 1×, removing the keyframes).
 **Speed mode** offers **Constant speed** (with 0.25×–4× presets) or **Custom curve**.
@@ -796,6 +802,8 @@ under the ruler, with their keyframes as amber markers inside them.
 
 ### Animate Color with keyframes
 
+![Color section of an animated clip grade: keyframe line, capture diamonds and per-setting Previous/Next buttons](images/guide-color.jpg)
+
 The stored **Keyframes** list at the end of the **Color** section belongs to the clip grade or
 adjustment the tab edits: **Clip keyframes** count in source frames of the recording,
 **Adjustment keyframes** from the adjustment's start. It shows one row per keyframe with its
@@ -875,6 +883,8 @@ Grading equations: [COLOR_AND_TIMING.md](COLOR_AND_TIMING.md#color).
 Retiming: [SPEED_AND_AUDIO.md](SPEED_AND_AUDIO.md).
 
 ## Add music and export
+
+![A music clip under the video track with its sections, beats and hits, and cuts placed on them](images/guide-music.jpg)
 
 Source-video audio is not used. Import music like video: **Import** in the Media
 panel, or **Import music** in **Audio → Music**, which opens the same dialog showing
@@ -972,6 +982,8 @@ The [multiple-music contract](design/MULTIPLE_MUSIC.md) specifies schema, mixing
 resources and pending acceptance; this guide does not claim those tests passed.
 
 ## Auto edit (experimental)
+
+![Auto edit report: the cut's summary and why each clip was chosen](images/guide-auto-edit.jpg)
 
 **Auto edit** builds a first cut for you in a minute or two, without an AI model. Open **Hand off**
 in the header: its music, target length, number of clips, look and steady-range limits apply to
