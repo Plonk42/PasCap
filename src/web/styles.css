@@ -1158,10 +1158,6 @@ svg {
   z-index: 2;
 }
 
-.timeline-clip:is(.selected, .grouped) .timeline-clip-body::after {
-  background: linear-gradient(0deg, #4a2418b0, transparent 55%), #d89b7426;
-}
-
 .timeline-clip-body {
   position: absolute;
   inset: 0;
