@@ -9,9 +9,9 @@ export const MOTION_ANALYSIS_VERSION = 3;
 /** Jolts (% of image width per s²) every steady frame stays below: lower suggests only steadier footage. */
 export const MAX_JOLTS = { min: 0.5, max: 6, step: 0.1, initial: 2 } as const;
 /** Picture movement in % of image width per s, both ends included; the high end at `max` is open. */
-export const MOVEMENT_RANGE = { min: 0, max: 10, step: 0.1 } as const;
+export const MOVEMENT_RANGE = { min: 0, max: 10, step: 0.1, initial: 1.5 } as const;
 /** Horizontal flight speed in m/s, both ends included; the high end at `max` is open. */
-export const FLIGHT_SPEED_RANGE = { min: 0, max: 20, step: 0.5 } as const;
+export const FLIGHT_SPEED_RANGE = { min: 0, max: 20, step: 0.5, initial: 1 } as const;
 const SMOOTH_GAP_SECONDS = 0.5;
 export const SMOOTH_MIN_SECONDS = 2;
 const SMOOTH_MARGIN_SECONDS = 0.2;
@@ -87,12 +87,12 @@ export interface SteadyLimits {
   flightSpeed: Bounds;
 }
 
-/** Jolts below `maxJolts`, at any movement and flight speed. */
+/** Jolts below `maxJolts`, with the initial minimum movement and flight speed and no maximum. */
 export function steadyLimits(maxJolts: number = MAX_JOLTS.initial): SteadyLimits {
   return {
     maxJolts,
-    movement: [MOVEMENT_RANGE.min, MOVEMENT_RANGE.max],
-    flightSpeed: [FLIGHT_SPEED_RANGE.min, FLIGHT_SPEED_RANGE.max],
+    movement: [MOVEMENT_RANGE.initial, MOVEMENT_RANGE.max],
+    flightSpeed: [FLIGHT_SPEED_RANGE.initial, FLIGHT_SPEED_RANGE.max],
   };
 }
 

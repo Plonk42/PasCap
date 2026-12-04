@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   MOTION_ANALYSIS_VERSION,
   motionProfile,
+  MOVEMENT_RANGE,
   smoothRanges,
   steadyLimits,
   type MotionAnalysis,
@@ -135,6 +136,7 @@ describe('ranking steady ranges', () => {
   // A slow drift to and fro, faster than a hover now and then but barely moving on average.
   const nearlyStill = (frame: number) => ({ tx: 0.03 + 0.04 * Math.sin((2 * Math.PI * frame) / 300) });
   const orbit = { tx: 0.1, rotation: 0.002 };
+  const anyMovement = { ...steadyLimits(2), movement: [0, MOVEMENT_RANGE.max] as const };
 
   it('ranks a short orbit above a long approach and a long nearly still stretch', () => {
     const motion = stretches([
@@ -142,20 +144,20 @@ describe('ranking steady ranges', () => {
       { seconds: 20, movement: nearlyStill },
       { seconds: 7, movement: orbit },
     ]);
-    const { shots } = recordingShots(motion, [], undefined, steadyLimits(2), FPS);
+    const { shots } = recordingShots(motion, [], undefined, anyMovement, FPS);
     expect(shots.map((shot) => [shot.kind, shot.rank])).toEqual([
       ['approach', 2],
       ['static', 3],
       ['orbit', 1],
     ]);
     // Source preview suggests the same range as the assistant's rank 1.
-    const ranges = smoothRanges(motionProfile(motion, FPS), steadyLimits(2), FPS);
+    const ranges = smoothRanges(motionProfile(motion, FPS), anyMovement, FPS);
     expect(ranges[0]).toMatchObject({ sourceIn: shots[0]!.sourceIn });
     const best = rankedSmoothRanges(motion, ranges, FPS)[0]!;
     expect([best.sourceIn, best.sourceOut]).toEqual([shots[2]!.sourceIn, shots[2]!.sourceOut]);
     // Use best in Media keeps the same range.
-    expect(bestSteadyRange(motion, [], steadyLimits(2), FPS)).toEqual(best);
-    expect(bestSteadyRange(stretches([{ seconds: 1, movement: orbit }]), [], steadyLimits(2), FPS)).toBeNull();
+    expect(bestSteadyRange(motion, [], anyMovement, FPS)).toEqual(best);
+    expect(bestSteadyRange(stretches([{ seconds: 1, movement: orbit }]), [], anyMovement, FPS)).toBeNull();
   });
 
   it('names orbits, reveals, approaches and other moves from the picture and the flight data', () => {

@@ -217,9 +217,9 @@ To sort a batch, select the recordings in Media and choose **Use best** in the s
 each keeps only its best steady range, in one Undo step. It first asks before replacing kept
 ranges you already set, and names the recordings it skipped, such as those not analyzed yet.
 Move **Maximum jolts** left for only very steady footage, right to accept more abrupt
-changes. Raise the **Movement** minimum to leave out static footage (a slow pan moves about 1–3 %
-of the picture's width per second), or lower its maximum to leave out whip pans. **Flight speed**
-keeps only footage flown between its two speeds (at 20 m/s the maximum has no limit), for example
+changes. The **Movement** minimum (initially 1.5) leaves out static footage (a slow pan moves about 1–3 %
+of the picture's width per second); lower it to 0 to keep it, or lower the maximum to leave out whip pans. **Flight speed**
+keeps only footage flown between its two speeds (initially from 1 m/s; at 20 m/s the maximum has no limit), for example
 only fast passes. **Hand off** gives the assistant these limits too. **Flight data** adds or removes lanes: flight and
 vertical speed, height, distance from home, ISO, shutter speed, exposure bias and digital
 zoom, for example to spot a climb or an exposure jump. The chevron hides the lanes and

@@ -224,7 +224,7 @@ test('hands off with a brief after showing what the assistant can use, then open
   await page.addInitScript(() =>
     localStorage.setItem(
       'pascap-steady-range-limits',
-      JSON.stringify({ maxJolts: 3, movement: [1, 10], flightSpeed: [0, 20] }),
+      JSON.stringify({ maxJolts: 3, movement: [1, 10], flightSpeed: [1, 20] }),
     ),
   );
   await page.goto(`/?project=${PROJECT_ID}`);
@@ -258,12 +258,12 @@ test('hands off with a brief after showing what the assistant can use, then open
   // Source preview's steady-range limits go with the brief, those left at their default as null.
   const limits = dialog.getByRole('checkbox', { name: 'Steady ranges as in Source preview' });
   await expect(limits).toBeChecked();
-  await expect(dialog.getByText('Jolts below 3 · movement from 1 %/s · any flight speed')).toBeVisible();
+  await expect(dialog.getByText('Jolts below 3 · movement from 1 %/s · flight speed from 1 m/s')).toBeVisible();
   // Unchecked, the summary shows the defaults the assistant would use instead.
   await limits.uncheck();
-  await expect(dialog.getByText('Jolts below 2 · any movement · any flight speed')).toBeVisible();
+  await expect(dialog.getByText('Jolts below 2 · movement from 1.5 %/s · flight speed from 1 m/s')).toBeVisible();
   await limits.check();
-  await expect(dialog.getByText('Jolts below 3 · movement from 1 %/s · any flight speed')).toBeVisible();
+  await expect(dialog.getByText('Jolts below 3 · movement from 1 %/s · flight speed from 1 m/s')).toBeVisible();
   await confirm.click();
   await expect(dialog).toHaveCount(0);
   await expect(page.locator('.assistant-banner.editing')).toBeVisible();

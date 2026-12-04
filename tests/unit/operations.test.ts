@@ -603,7 +603,7 @@ describe('operation routes', () => {
       maxJolts: 3,
       minMovement: 0.5,
       maxMovement: 10,
-      minFlightSpeed: 0,
+      minFlightSpeed: 1,
       maxFlightSpeed: 20,
     });
     expect(described.recording).toMatchObject({ damaged: [{ sourceIn: 100, sourceOut: 130 }], flightData: false });

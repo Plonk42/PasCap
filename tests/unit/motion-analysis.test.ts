@@ -218,14 +218,15 @@ describe('smooth ranges', () => {
   it('leaves out a steady range where the camera does not move at all', () => {
     const roughness = Array.from({ length: 600 }, (_, frame) => (frame >= 280 && frame < 320 ? 5 : 0));
     const hoverThenPan = Array.from({ length: 600 }, (_, frame) => (frame < 300 ? 0.1 : 3));
-    expect(smoothRanges(measured(roughness, hoverThenPan), steadyLimits(2), FPS)).toEqual([
+    const anyMovement = { ...steadyLimits(2), movement: [0, MOVEMENT_RANGE.max] as const };
+    expect(smoothRanges(measured(roughness, hoverThenPan), anyMovement, FPS)).toEqual([
       { sourceIn: 326, sourceOut: 600 },
     ]);
     // A few moving frames among still ones do not make a hover interesting; a slow drift does.
     const nudged = hoverThenPan.map((speed, frame) => (frame === 100 ? 3 : speed));
-    expect(smoothRanges(measured(roughness, nudged), steadyLimits(2), FPS)).toHaveLength(1);
+    expect(smoothRanges(measured(roughness, nudged), anyMovement, FPS)).toHaveLength(1);
     const drift = hoverThenPan.map((speed, frame) => (frame < 300 ? STILL_SPEED + 0.1 : speed));
-    expect(smoothRanges(measured(roughness, drift), steadyLimits(2), FPS)).toHaveLength(2);
+    expect(smoothRanges(measured(roughness, drift), anyMovement, FPS)).toHaveLength(2);
   });
 
   it('bridges a short jolt but not a long one, and needs two seconds', () => {
@@ -283,7 +284,7 @@ describe('smooth ranges', () => {
 
   it('takes each limit from the first source that sets it, and refuses a minimum above its maximum', () => {
     const limits = steadyLimitsFrom({ minMovement: 1, maxJolts: null }, { maxJolts: 3, minMovement: 2 });
-    expect(limits).toEqual({ maxJolts: 3, movement: [1, MOVEMENT_RANGE.max], flightSpeed: [0, 20] });
+    expect(limits).toEqual({ maxJolts: 3, movement: [1, MOVEMENT_RANGE.max], flightSpeed: [1, 20] });
     expect(steadyLimitsError(limits)).toBeNull();
     expect(steadyLimitsError(steadyLimitsFrom({ minFlightSpeed: 8, maxFlightSpeed: 5 }))).toBe(
       'The minimum flight speed, 8, must be less than the maximum, 5.',

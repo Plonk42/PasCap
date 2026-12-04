@@ -974,7 +974,7 @@ motion** section has a header row: its title (a chevron button, **Collapse camer
 motion**), its help, **Best steady range** with what it shows, its length and IN–OUT timecode, **Use best** and **Use all N**.
 Up to three rows of limits follow, each a name with Reset and a slider with its exact field. **Maximum
 jolts** (0.5–6, initially 2) is a single slider. **Movement** (% of image width per s, 0–10,
-initially 0–10) and **Flight speed** (m/s, 0–20, initially 0–20) are range sliders: two thumbs on
+initially 1.5–10) and **Flight speed** (m/s, 0–20, initially 1–20) are range sliders: two thumbs on
 one track (**<name> minimum** / **<name> maximum**) with an exact field for each end; at its top
 (10 %/s, 20 m/s) the maximum has no limit. **Flight data** (**Flight data lanes**) ends the first row, a menu
 choosing which flight data values this recording has get a lane, **Flight speed** initially.

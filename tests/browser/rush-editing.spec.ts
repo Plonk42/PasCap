@@ -2140,7 +2140,9 @@ test('the motion timeline shows jolts, their maximum and the best steady range; 
   await expect(band).toHaveAttribute('width', String(steady.sourceOut - steady.sourceIn));
   const tolerance = timeline.locator('.source-motion-tolerance[data-line="jolts"]');
   await expect(tolerance).toHaveAttribute('y1', String(lineY(MAX_JOLTS.initial)));
-  await expect(timeline.locator('.source-motion-tolerance')).toHaveCount(1);
+  // The initial movement minimum draws the only other line.
+  await expect(timeline.locator('.source-motion-tolerance')).toHaveCount(2);
+  await expect(timeline.locator('.source-motion-tolerance.movement')).toHaveAttribute('data-line', 'movementLow');
   // The lanes sit directly under the range strip, in its column, and its playhead runs through them.
   const [stripBox, timelineBox, headBox] = await Promise.all([
     page.locator('.source-range-strip').boundingBox(),
@@ -2275,7 +2277,10 @@ test('the Movement and Flight speed ranges narrow the steady ranges, kept as pre
   const row = page.locator('.smooth-panel');
   await expect(row).toHaveAttribute('data-smooth-in', String(initial.sourceIn));
   const flightLane = page.locator('[data-lane="horizontalSpeed"]');
+  // The initial 1 m/s minimum is below this flight's lane scale; the movement minimum is in the image lane.
   await expect(flightLane.locator('.source-motion-limit')).toHaveCount(0);
+  const movementLine = page.locator('.source-motion-tolerance.movement');
+  await expect(movementLine).toHaveAttribute('data-line', 'movementLow');
 
   // Flight speed keeps only the footage flown from 5.5 m/s, and its lane marks that limit.
   await page.getByRole('slider', { name: 'Flight speed minimum', exact: true }).fill('5.5');
@@ -2283,9 +2288,7 @@ test('the Movement and Flight speed ranges narrow the steady ranges, kept as pre
   await expect(page.getByRole('spinbutton', { name: 'Flight speed minimum', exact: true })).toHaveValue('5.5');
   await expect(flightLane.locator('.source-motion-limit')).toHaveCount(1);
 
-  // A movement minimum draws a white dashed line in the image lane; this pan moves enough to stay.
-  const movementLine = page.locator('.source-motion-tolerance.movement');
-  await expect(movementLine).toHaveCount(0);
+  // A lower movement minimum moves its white dashed line; this pan moves enough to stay.
   await page.getByRole('slider', { name: 'Movement minimum', exact: true }).fill('1');
   await expect(movementLine).toHaveAttribute('data-line', 'movementLow');
   await expect(row).toHaveAttribute('data-smooth-in', String(fast.sourceIn));
@@ -2312,7 +2315,7 @@ test('the Movement and Flight speed ranges narrow the steady ranges, kept as pre
   await expect(page.getByRole('slider', { name: 'Movement maximum', exact: true })).toHaveValue('9');
   await page.getByRole('button', { name: 'Reset Movement', exact: true }).click();
   await expect(row).toHaveAttribute('data-smooth-in', String(fast.sourceIn));
-  await expect(movementLine).toHaveCount(0);
+  await expect(movementLine).toHaveCount(1);
   await page.getByRole('button', { name: 'Reset Flight speed', exact: true }).click();
   await expect(row).toHaveAttribute('data-smooth-in', String(initial.sourceIn));
   await expect(page.getByRole('button', { name: 'Reset Flight speed', exact: true })).toHaveAttribute(
