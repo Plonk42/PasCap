@@ -40,6 +40,7 @@ function analysis(telemetry: TelemetrySample[] = []): MotionAnalysis {
     ty,
     zoom: tx.map((value) => (value === null ? null : 0)),
     rotation: tx.map((value) => (value === null ? null : 0)),
+    flow: tx.map((value, frame) => (value === null ? null : Math.hypot(value, ty[frame]!))),
     telemetry,
   };
 }
@@ -116,11 +117,16 @@ function stretches(parts: { seconds: number; movement: Movement | ((frame: numbe
       push(typeof part.movement === 'function' ? part.movement(frame) : part.movement);
   });
   for (const key of Object.keys(values) as (keyof Movement)[]) values[key][0] = null;
+  // Zoom and rotation move blocks about 100 analysis pixels from the center.
+  const flow = values.tx.map((tx, frame) =>
+    tx === null ? null : Math.hypot(tx, values.ty[frame]!, values.zoom[frame]! * 100, values.rotation[frame]! * 100),
+  );
   return {
     version: MOTION_ANALYSIS_VERSION,
     verifiedAt: '2026-10-22T10:00:00.000Z',
     frameCount: values.tx.length,
     ...values,
+    flow,
     telemetry: [],
   };
 }

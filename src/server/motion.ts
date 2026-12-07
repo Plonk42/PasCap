@@ -218,6 +218,7 @@ export interface FrameMotion {
   ty: number;
   zoom: number;
   rotation: number;
+  flow: number;
 }
 
 /** Global motion between two frames, or null when too few blocks agree. */
@@ -248,7 +249,9 @@ export function estimateMotion(
   }
   if (!parameters || shifts.length < 4) return null;
   const [tx, ty, zoom, rotation] = parameters as [number, number, number, number];
-  return { tx, ty, zoom, rotation };
+  // Unlike the fit, block shifts in opposite directions (parallax) do not cancel out.
+  const flow = shifts.reduce((sum, s) => sum + Math.hypot(s.dx, s.dy), 0) / shifts.length;
+  return { tx, ty, zoom, rotation, flow };
 }
 
 export function blockSpectra(frame: Uint8Array): Spectrum[] {
@@ -385,6 +388,7 @@ export async function analyzeProxy(
     ty: [],
     zoom: [],
     rotation: [],
+    flow: [],
   };
   const pool = MotionPool.forHost();
   const inFlight = pool?.threads ?? 1;
@@ -396,6 +400,7 @@ export async function analyzeProxy(
       analysis.ty.push(motion?.ty ?? null);
       analysis.zoom.push(motion?.zoom ?? null);
       analysis.rotation.push(motion?.rotation ?? null);
+      analysis.flow.push(motion?.flow ?? null);
     }
     progress(analysis.tx.length / frameCount);
   };

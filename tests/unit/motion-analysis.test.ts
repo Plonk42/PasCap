@@ -72,6 +72,7 @@ function analysis(tx: (number | null)[]): MotionAnalysis {
     ty: zeros,
     zoom: zeros,
     rotation: zeros,
+    flow: tx.map((value) => (value === null ? null : Math.abs(value))),
     telemetry: [],
   };
 }
@@ -140,6 +141,26 @@ describe('camera motion estimation', () => {
     expect(Math.abs(motion!.ty - expected.ty)).toBeLessThan(0.15);
     expect(Math.abs(motion!.zoom - expected.zoom)).toBeLessThan(0.0015);
     expect(Math.abs(motion!.rotation - expected.rotation)).toBeLessThan(0.0015);
+  });
+
+  it.each([
+    { tx: 3.4, ty: -2.2 },
+    { tx: 0.3, ty: 0.2 },
+  ])('measures how far the picture moves, $tx,$ty', ({ tx, ty }) => {
+    const motion = estimateMotion(base, render(tx, ty, 0, 0));
+    expect(Math.abs(motion!.flow - Math.hypot(tx, ty))).toBeLessThan(0.15);
+  });
+
+  it('counts parallax that cancels out in the camera motion', () => {
+    // Near ground at the bottom slides one way, far ground at the top the other: an orbit.
+    const frame = new Uint8Array(MOTION_WIDTH * MOTION_HEIGHT);
+    for (let y = 0; y < MOTION_HEIGHT; y++)
+      for (let x = 0; x < MOTION_WIDTH; x++)
+        frame[y * MOTION_WIDTH + x] = Math.round(scene(x - 0.03 * (y - MOTION_HEIGHT / 2), y));
+    const motion = estimateMotion(base, frame)!;
+    // Blocks 50 px above and below the center move 1.5 px, those on the center row none.
+    expect(Math.abs(motion.flow - 1)).toBeLessThan(0.15);
+    expect(Math.hypot(motion.tx, motion.ty, motion.zoom * 100, motion.rotation * 100)).toBeLessThan(0.7);
   });
 
   it('reports nothing for a featureless frame', () => {

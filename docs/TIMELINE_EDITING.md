@@ -948,8 +948,8 @@ vertical speed (`H.S`, `V.S`, m/s), height (`H`) and distance from home (`D`, m)
 shutter speed (`SS`), exposure bias (`EV`) and digital zoom (`DZOOM`); GPS position and
 aperture are not kept. This demuxes only that track (about 0.2 s for a 600 MB rush);
 recordings without it simply have no telemetry. The result is cached as
-`motion-v3.json` beside the proxy and its thumbnails, tied to the proxy's verification
-time; re-preparing the proxy replaces it, and older `motion-v1.json`/`motion-v2.json`
+`motion-v4.json` beside the proxy and its thumbnails, tied to the proxy's verification
+time; re-preparing the proxy replaces it, and older `motion-v1.json` to `motion-v3.json`
 caches are ignored (use **Analyze camera motion** to measure again). A failed or
 canceled measurement leaves the proxy usable; Source preview then offers **Analyze
 camera motion**. The original
@@ -960,7 +960,9 @@ in the same column, the **motion timeline** stacks lanes, each labeled at its to
 one playhead line runs through the strip and every lane, and the footage omitted by IN/OUT
 (including a trim draft) is hatched across them. The 44 px image lane plots the **jolts**
 (amber area: how fast the camera movement changes, % of image width per s², up to 8),
-the **movement** in the picture (white line, up to 10 % of width per s), the **maximum jolts**
+the **movement** in the picture (white line, up to 10 % of width per s: how far the measured
+blocks of the picture move on average, so near and far ground sliding past each other in an
+orbit counts instead of canceling out), the **maximum jolts**
 (dashed accent line) and, where the **Movement** range does not reach the lane's ends, its limits (dashed white lines); a 30 px lane follows for each chosen flight data value,
 scaled from its lowest to its highest value in the recording, which its label shows (a
 nearly flat value is widened to a minimum span, such as 5 m of height or 2 m/s of speed,

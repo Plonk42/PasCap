@@ -4,7 +4,7 @@ import type { DamagedRange } from './media.js';
 /** Analysis frames are the proxy scaled to this size; motion is measured in its pixels. */
 export const MOTION_WIDTH = 320;
 export const MOTION_HEIGHT = 180;
-export const MOTION_ANALYSIS_VERSION = 3;
+export const MOTION_ANALYSIS_VERSION = 4;
 
 /** Jolts (% of image width per s²) every steady frame stays below: lower suggests only steadier footage. */
 export const MAX_JOLTS = { min: 0.5, max: 6, step: 0.1, initial: 2 } as const;
@@ -42,12 +42,13 @@ export type TelemetryField = Exclude<keyof TelemetrySample, 'time'>;
 
 /**
  * Global camera motion of each proxy frame relative to the previous one: translation in
- * analysis pixels, zoom and clockwise rotation per frame about the image center. Frame 0
- * and frames without a reliable measurement are null. `telemetry` holds the drone's
- * telemetry subtitles, about once per second from `time` seconds: speeds in m/s (vertical
- * positive upwards), height and distance from home in m, ISO, shutter as the denominator
- * of its 1/x s exposure, exposure bias in EV and digital zoom; it is empty for recordings
- * without such subtitles.
+ * analysis pixels, zoom and clockwise rotation per frame about the image center. `flow` is
+ * how far the measured parts of the picture moved on average, in analysis pixels, parallax
+ * included. Frame 0 and frames without a reliable measurement are null. `telemetry` holds
+ * the drone's telemetry subtitles, about once per second from `time` seconds: speeds in m/s
+ * (vertical positive upwards), height and distance from home in m, ISO, shutter as the
+ * denominator of its 1/x s exposure, exposure bias in EV and digital zoom; it is empty for
+ * recordings without such subtitles.
  */
 export const motionAnalysisSchema = z
   .object({
@@ -58,12 +59,13 @@ export const motionAnalysisSchema = z
     ty: motionValues,
     zoom: motionValues,
     rotation: motionValues,
+    flow: motionValues,
     telemetry: z.array(telemetrySample).max(100_000),
   })
   .strict()
   .refine(
     (analysis) =>
-      [analysis.tx, analysis.ty, analysis.zoom, analysis.rotation].every(
+      [analysis.tx, analysis.ty, analysis.zoom, analysis.rotation, analysis.flow].every(
         (values) => values.length === analysis.frameCount,
       ),
     'Motion analysis needs one value per frame.',
@@ -211,7 +213,7 @@ function filled(values: readonly (number | null)[]): number[] {
 }
 
 export interface MotionProfile {
-  /** Camera motion per frame, in % of image width per second. */
+  /** How far the picture moves per frame, parallax included, in % of image width per second. */
   speed: number[];
   /** How fast that motion changes, in % of image width per s². */
   roughness: number[];
@@ -242,7 +244,10 @@ export function motionProfile(analysis: MotionAnalysis, fps: number): MotionProf
     return Math.hypot(...components.map((values) => values[b]! - values[a]!)) / ((b - a) / fps);
   });
   return {
-    speed: Array.from({ length: n }, (_, t) => Math.hypot(...components.map((values) => values[t]!))),
+    speed: gaussian(
+      filled(analysis.flow).map((value) => value * perSecond),
+      4,
+    ),
     roughness: gaussian(acceleration, 8),
     flightSpeed: telemetryFrames(analysis.telemetry, 'horizontalSpeed', n, fps),
   };

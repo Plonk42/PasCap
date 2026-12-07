@@ -881,9 +881,10 @@ export function CameraMotionPanel({
         </button>
         <HelpPopover label="Camera motion" guide="find-the-best-steady-range">
           <p>
-            The lanes under the range show how the camera moves: the amber area marks jolts, the white line its movement
-            and the green bands steady ranges. Use best sets IN and OUT to the best one, favoring orbits and reveals
-            over approaches and nearly still footage; Use all keeps every steady range.
+            The lanes under the range show how the camera moves: the amber area marks jolts, the white line how far the
+            picture moves (near and far ground sliding past each other included) and the green bands steady ranges. Use
+            best sets IN and OUT to the best one, favoring orbits and reveals over approaches and nearly still footage;
+            Use all keeps every steady range.
           </p>
           <p className="editor-help-tip">
             Tip: raise the Movement minimum to leave out static footage; drag the dashed lines, or the sliders, to
