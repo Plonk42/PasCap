@@ -136,6 +136,7 @@ describe.skipIf(!enabled)('smooth-part motion analysis · disposable native fixt
     // 4 px/frame at 640 px is 2 analysis pixels; the picture moves left as the view pans right.
     expect(Math.abs(median(analysis.tx.slice(5, 55)))).toBeLessThan(0.1);
     expect(median(analysis.tx.slice(70, 205))).toBeCloseTo(-2, 0);
+    expect(median(analysis.flow.slice(70, 205))).toBeCloseTo(2, 0);
     expect(Math.abs(median(analysis.ty.slice(70, 205)))).toBeLessThan(0.2);
     expect(
       analysis.telemetry.map((sample) => [sample.time, sample.horizontalSpeed, sample.height, sample.iso, sample.ev]),

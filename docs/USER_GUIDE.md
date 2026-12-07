@@ -203,7 +203,8 @@ clips. Plus/double-click target the selected video track; a drop targets the tra
 After a drone recording is prepared, a background job measures its camera motion
 (Activity shows it after the other jobs, so every proxy of an import comes first). Lanes directly under the
 source range strip share its playhead and hatching: the first shows jolts (amber area:
-sudden angle or speed changes), camera movement (white line) and their dashed limits
+sudden angle or speed changes), picture movement (white line: how far the picture moves, near
+and far ground sliding past each other included) and their dashed limits
 (drag them); the green bands mark steady ranges, the suggested one strongest.
 Stretches where the camera does not move at all, such as a hover, are left out.
 Hover to read the values at that moment; click or drag to scrub. Below the IN/OUT

@@ -576,13 +576,14 @@ describe('operation routes', () => {
           metadata: { frameCount: 600, frameRate: PROJECT_FPS },
         }),
         motion: async () => ({
-          version: 3,
+          version: 4,
           verifiedAt: 'now',
           frameCount: 600,
           tx: pan,
           ty: zero,
           zoom: zero,
           rotation: zero,
+          flow: pan.map((value) => value && Math.abs(value)),
           telemetry: [],
         }),
       },
@@ -680,13 +681,14 @@ describe('operation routes', () => {
         motion: async (id: string) =>
           id === 'rec-1'
             ? {
-                version: 3,
+                version: 4,
                 verifiedAt: 'now',
                 frameCount: 600,
                 tx: pan,
                 ty: zero,
                 zoom: zero,
                 rotation: zero,
+                flow: pan.map((value) => value && Math.abs(value)),
                 telemetry: [],
               }
             : null,

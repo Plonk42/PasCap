@@ -25,6 +25,7 @@ export function motion(movements: readonly Movement[], telemetry: TelemetrySampl
   const ty: (number | null)[] = [null];
   const zoom: (number | null)[] = [null];
   const rotation: (number | null)[] = [null];
+  const flow: (number | null)[] = [null];
   movements.forEach((movement, index) => {
     if (index > 0)
       for (let frame = 0; frame < 30; frame++) {
@@ -32,12 +33,17 @@ export function motion(movements: readonly Movement[], telemetry: TelemetrySampl
         ty.push(frame % 3 ? 20 : -20);
         zoom.push(0);
         rotation.push(0);
+        flow.push(Math.hypot(25, 20));
       }
     for (let frame = 0; frame < movement.frames; frame++) {
       tx.push(movement.tx ?? 0);
       ty.push(movement.ty ?? 0);
       zoom.push(movement.zoom ?? 0);
       rotation.push(movement.rotation ?? 0);
+      // Zoom and rotation move blocks about 100 analysis pixels from the center.
+      flow.push(
+        Math.hypot(movement.tx ?? 0, movement.ty ?? 0, (movement.zoom ?? 0) * 100, (movement.rotation ?? 0) * 100),
+      );
     }
   });
   return {
@@ -48,6 +54,7 @@ export function motion(movements: readonly Movement[], telemetry: TelemetrySampl
     ty,
     zoom,
     rotation,
+    flow,
     telemetry,
   };
 }

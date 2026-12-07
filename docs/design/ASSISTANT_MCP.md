@@ -44,7 +44,7 @@ The pieces of current code the assistant reuses.
 | Layout                       | `calculateLayout()` and `sampleTimeline(project, frame)` ([timeline](../../src/shared/timeline.ts)) give placed clips, transitions and the per-frame `PreviewLayer` list                                                                                                          | Text summaries and stills come from the authoritative layout                                                                                                            |
 | Native compositor            | `composeLayerFrame()` ([layered-frame](../../src/server/layered-frame.ts)) composes one project frame from per-source RGB8 content into premultiplied RGBA16, CPU pool of ≤ 8 workers; it is the export parity reference                                                          | Stills reuse it unchanged                                                                                                                                               |
 | Recordings                   | Registry v2 ([media](../../src/shared/media.ts)): metadata, verified 720p proxy (`h264-720p-bt709-gop15-v1`, closed GOP 15), five thumbnails, `damage` ranges; project bin `media.videoIds`/`audioIds`                                                                            | The assistant works only on prepared recordings in the bin                                                                                                              |
-| Camera motion                | Background job `motion` writes `motion-v3.json` (per-frame `tx/ty/zoom/rotation`, DJI telemetry); `motionProfile()` and `smoothRanges()` ([motion-analysis](../../src/shared/motion-analysis.ts)); `motion_analysis_status`                                                       | Shot descriptors and steady ranges derive from it, no new decode                                                                                                        |
+| Camera motion                | Background job `motion` writes `motion-v4.json` (per-frame `tx/ty/zoom/rotation`, mean block shift `flow`, DJI telemetry); `motionProfile()` and `smoothRanges()` ([motion-analysis](../../src/shared/motion-analysis.ts)); `motion_analysis_status`                              | Shot descriptors and steady ranges derive from it, no new decode                                                                                                        |
 | Music                        | `AudioLibrary` ([audio](../../src/server/audio.ts)) prepares a PCM16 48 kHz stereo cache (`pcm16-48k-stereo-mono-unity-v3`) and a ≤ 2,048-peak waveform; a music analysis job adds tempo, beats, hits and structure (`music-v4.json`)                                             | **Music analysis job** reading that cache; `music_analysis` serves it                                                                                                   |
 | Auto adjust / AWB            | Pure estimators on RGBA bytes: `analyzeAutoAdjust(frames)` ([auto-adjust](../../src/shared/auto-adjust.ts)), `frameIlluminant`/`poolWhiteBalance` ([white-balance](../../src/shared/white-balance.ts)); the editor samples frames with WebCodecs in the browser                   | The service can run the same estimators on FFmpeg-decoded proxy frames                                                                                                  |
 | Detail                       | Static clip `detail`; `estimate` with kind `detail` measures noise and softness ([detail filters](DETAIL_FILTERS.md#detail-estimate))                                                                                                                                             | The measurement helper is `estimate`                                                                                                                                    |
@@ -90,7 +90,7 @@ flowchart LR
     H --> K
     X --> K[op.run]
     K --> P[(projects/*.json\nrevision, checkpoints, session)]
-    K --> R[(registries, proxies,\nmotion-v3.json, PCM, music-v4.json)]
+    K --> R[(registries, proxies,\nmotion-v4.json, PCM, music-v4.json)]
     K --> C[Native compositor\ncomposeLayerFrame]
     K --> J[JobQueue\nmusic-analysis, motion]
     K --> F[FFmpeg\nproxy frame decode, JPEG]
@@ -1046,7 +1046,7 @@ flight data, without decoding:
   its default: 2, 0, 10, 0 and 20, the maxima at their top having no limit; a minimum not below its
   maximum is refused), as Source preview finds them (`smoothRanges`, damaged frames excluded), cut to the
   project's kept ranges (pieces under 2 s dropped), in source order; each with its length,
-  mean and peak picture movement (% of image width per second), mean jolts, a camera move
+  mean and peak picture movement (% of image width per second, parallax included), mean jolts, a camera move
   name and mean flight data (height, horizontal and vertical speed, distance from home);
 - the camera move is arithmetic on the mean `tx`/`ty`/`zoom`/`rotation` of the range, read as
   the move that would cause it: content moving right is a pan left, down a tilt up, growing a
@@ -1187,7 +1187,7 @@ mono downmix in float; no new dependency (a small radix-2 FFT in TypeScript).
 
 Bounds: features for a 10-minute song are 60,000 × 40 floats (about 10 MB) and the PCM is
 never held whole; one analysis at a time, in the background after other jobs, cancellable,
-tied to the PCM cache's identity like `motion-v3.json` is to the proxy's `verifiedAt`.
+tied to the PCM cache's identity like `motion-v4.json` is to the proxy's `verifiedAt`.
 Missing analysis for an older cache shows an explicit **Analyze music** action; nothing is
 rewritten silently.
 

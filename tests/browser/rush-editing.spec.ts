@@ -2076,6 +2076,7 @@ function jerkyThenSteady(asset: MediaAsset): MotionAnalysis {
     ty: still,
     zoom: still,
     rotation: still,
+    flow: tx.map((value) => value && Math.abs(value)),
     telemetry: [0, 1, 2, 3].map((time) => ({
       time,
       horizontalSpeed: 2 + 2 * time,
