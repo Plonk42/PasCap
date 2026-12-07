@@ -9,7 +9,7 @@ export const MOTION_ANALYSIS_VERSION = 3;
 /** Jolts (% of image width per s²) every steady frame stays below: lower suggests only steadier footage. */
 export const MAX_JOLTS = { min: 0.5, max: 6, step: 0.1, initial: 2 } as const;
 /** Picture movement in % of image width per s, both ends included; the high end at `max` is open. */
-export const MOVEMENT_RANGE = { min: 0, max: 10, step: 0.1, initial: 1.5 } as const;
+export const MOVEMENT_RANGE = { min: 0, max: 10, step: 0.1, initial: 0.5 } as const;
 /** Horizontal flight speed in m/s, both ends included; the high end at `max` is open. */
 export const FLIGHT_SPEED_RANGE = { min: 0, max: 20, step: 0.5, initial: 1 } as const;
 const SMOOTH_GAP_SECONDS = 0.5;

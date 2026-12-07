@@ -261,7 +261,7 @@ test('hands off with a brief after showing what the assistant can use, then open
   await expect(dialog.getByText('Jolts below 3 · movement from 1 %/s · flight speed from 1 m/s')).toBeVisible();
   // Unchecked, the summary shows the defaults the assistant would use instead.
   await limits.uncheck();
-  await expect(dialog.getByText('Jolts below 2 · movement from 1.5 %/s · flight speed from 1 m/s')).toBeVisible();
+  await expect(dialog.getByText('Jolts below 2 · movement from 0.5 %/s · flight speed from 1 m/s')).toBeVisible();
   await limits.check();
   await expect(dialog.getByText('Jolts below 3 · movement from 1 %/s · flight speed from 1 m/s')).toBeVisible();
   await confirm.click();
