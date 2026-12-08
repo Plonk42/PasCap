@@ -11,6 +11,7 @@ import {
   MOVEMENT_RANGE,
   smoothRanges,
   steadyLimits,
+  telemetryAt,
   type MotionAnalysis,
   type SteadyLimits,
 } from '../../src/shared/motion-analysis.js';
@@ -2203,8 +2204,14 @@ test('the motion timeline shows jolts, their maximum and the best steady range; 
   await expect(readout).toContainText('00:03:00');
   await expect(flightLane).toContainText('Flight speed 8.0 m/s');
   await page.mouse.move(0, 0);
-  await expect(readout).toHaveText('JoltsMovement');
-  await expect(flightLane).toHaveText('Flight speed2.0 m/s – 8.0 m/s');
+  // Away from the pointer, each lane reads its value at the playhead, which playback moves the same way.
+  await page.getByRole('slider', { name: 'Source playhead', exact: true }).fill('10');
+  await expect(page.locator('.source-preview')).toHaveAttribute('data-source-frame', '10');
+  await expect(readout).toHaveText(
+    `Jolts ${profile.roughness[10]!.toFixed(1)}Movement ${profile.speed[10]!.toFixed(1)} %/s`,
+  );
+  const speedAt10 = telemetryAt(analysis.telemetry, 'horizontalSpeed', 10, fps)!;
+  await expect(flightLane).toHaveText(`Flight speed ${speedAt10.toFixed(1)} m/s2.0 m/s – 8.0 m/s`);
 
   // Flight data lanes are chosen in a popover; only values this recording has are offered.
   await openOptions(page, 'Flight data lanes');
@@ -2241,21 +2248,21 @@ test('the motion timeline shows jolts, their maximum and the best steady range; 
   await expect(row).toHaveAttribute('data-smooth-in', String(tolerant.sourceIn));
   expect(requests).toEqual(['motion_analysis_status']);
 
-  // The dashed line itself is a handle: dragging it to the bottom asks for the steadiest footage only.
+  // The dashed lines only show the limits: pressing on one scrubs like the rest of the lane.
   await expect(page.locator('.source-preview')).toHaveAttribute('data-source-frame', /^\d+$/);
-  const frameBefore = await page.locator('.source-preview').getAttribute('data-source-frame');
   const box = (await imageLane.boundingBox())!;
   const lineAt = box.y + (lineY(MAX_JOLTS.max) / 100) * box.height;
   await page.mouse.move(box.x + box.width * 0.4, lineAt);
-  await expect(timeline).toHaveAttribute('data-near-tolerance', 'true');
-  await expect(readout).toContainText('Maximum jolts 6.0');
+  await expect(readout).toContainText('Jolts ');
   await page.mouse.down();
   await page.mouse.move(box.x + box.width * 0.4, box.y + box.height + 20, { steps: 4 });
   await page.mouse.up();
-  const slider = page.getByRole('slider', { name: 'Maximum jolts', exact: true });
-  await expect(slider).toHaveValue(String(MAX_JOLTS.min));
-  await expect(tolerance).toHaveAttribute('y1', String(lineY(MAX_JOLTS.min)));
-  await expect(page.locator('.source-preview')).toHaveAttribute('data-source-frame', frameBefore!);
+  await expect(page.getByRole('slider', { name: 'Maximum jolts', exact: true })).toHaveValue(String(MAX_JOLTS.max));
+  await expect(tolerance).toHaveAttribute('y1', String(lineY(MAX_JOLTS.max)));
+  await expect
+    .poll(async () => Number(await page.locator('.source-preview').getAttribute('data-source-frame')))
+    .toBeGreaterThanOrEqual(46);
+  expect(Number(await page.locator('.source-preview').getAttribute('data-source-frame'))).toBeLessThanOrEqual(49);
   expect(timelineOf(await current(page))).toEqual(timelineOf(before));
   await expectOnlyRangesSaved(page);
 });

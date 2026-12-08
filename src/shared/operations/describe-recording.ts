@@ -70,7 +70,7 @@ export const describeRecording = defineOperation({
             peakSpeed: described(z.number(), `Highest picture movement, ${speed}.`),
             jolts: described(
               z.number(),
-              'Mean jolts: how fast that movement changes, % of the image width per s²; maxJolts bounds every frame.',
+              'Mean jolts: how abruptly the camera itself changes speed or direction (parallax excluded), % of the image width per s²; maxJolts bounds every frame.',
             ),
             motion: described(
               z.string(),

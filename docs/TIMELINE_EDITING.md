@@ -959,7 +959,8 @@ Opening a recording reads its analysis, once per session. Directly under the ran
 in the same column, the **motion timeline** stacks lanes, each labeled at its top-left;
 one playhead line runs through the strip and every lane, and the footage omitted by IN/OUT
 (including a trim draft) is hatched across them. The 44 px image lane plots the **jolts**
-(amber area: how fast the camera movement changes, % of image width per s², up to 8),
+(amber area: how abruptly the camera itself changes speed or direction, measured on the camera motion
+fit, so near and far ground sliding past each other does not count; % of image width per s², up to 8),
 the **movement** in the picture (white line, up to 10 % of width per s: how far the measured
 blocks of the picture move on average, so near and far ground sliding past each other in an
 orbit counts instead of canceling out), the **maximum jolts**
@@ -968,10 +969,11 @@ scaled from its lowest to its highest value in the recording, which its label sh
 nearly flat value is widened to a minimum span, such as 5 m of height or 2 m/s of speed,
 so sensor noise does not fill the lane), each in its own color, matching its swatch in the menu; the flight speed lane
 marks the limits of **Flight speed** inside its scale with dashed lines; steady ranges are
-accent bands across every lane, the suggested one strongest. While hovering, every lane
-label shows its value under the pointer (flight data interpolated between its
-once-per-second samples) and the image lane the timecode. Clicking or dragging any lane
-scrubs like the strip. Below the IN/OUT fields, separated by a hairline, the **Camera
+accent bands across every lane, the suggested one strongest. Every lane label shows its value at
+the playhead, following playback, or while hovering under the pointer (flight data interpolated
+between its once-per-second samples), the image lane then adding the timecode; flight data lanes
+add their extent except while hovering. Clicking or dragging any lane
+scrubs like the strip; the dashed lines only show the limits set by the sliders. Below the IN/OUT fields, separated by a hairline, the **Camera
 motion** section has a header row: its title (a chevron button, **Collapse camera
 motion**), its help, **Best steady range** with what it shows, its length and IN–OUT timecode, **Use best** and **Use all N**.
 Up to three rows of limits follow, each a name with Reset and a slider with its exact field. **Maximum
@@ -1010,9 +1012,7 @@ So a 6 s orbit outranks a 30 s straight approach or a long, nearly still stretch
 ranges showing the same kind the longer one wins. Without flight data a sideways movement is
 read as a pan. Content moving down is never a reveal: a forward flight with the camera looking
 down moves it as a tilt up does. `describe_recording` gives the assistant each range's kind
-and rank. Move the sliders, or drag a dashed line of the image lane
-itself (it highlights within 6 px, and the image lane shows its limit; a movement line stops a step before
-the other one, and dragging it never scrubs). **Use best** applies the suggestion as the active kept range (and
+and rank. Move the sliders to change the limits. **Use best** applies the suggestion as the active kept range (and
 shows its IN frame), like any other range choice, in one Undo step; it reads **In use** once applied.
 **Use all N** (**Use all N steady ranges as kept ranges**) replaces the recording's kept ranges with the steady
 ranges within the current limits, in recording order, in one Undo step, and makes the first one active;

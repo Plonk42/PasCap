@@ -21,7 +21,7 @@ const movement = '% of the image width per second';
 const LIMITS: Readonly<Record<keyof SteadyLimitFields, { min: number; max: number; text: string }>> = {
   maxJolts: {
     ...MAX_JOLTS,
-    text: `Jolts (how fast the camera movement changes, % of the image width per s²) every frame of a steady range stays below, ${MAX_JOLTS.min}–${MAX_JOLTS.max}: lower is steadier`,
+    text: `Jolts (how abruptly the camera itself changes speed or direction, % of the image width per s²) every frame of a steady range stays below, ${MAX_JOLTS.min}–${MAX_JOLTS.max}: lower is steadier`,
   },
   minMovement: {
     ...MOVEMENT_RANGE,

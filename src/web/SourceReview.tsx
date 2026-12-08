@@ -127,7 +127,7 @@ interface RangeProps {
   transport: ReactNode;
   readout: ReactNode;
   /** Camera motion lanes stacked under the strip, sharing its playhead and range. */
-  motion: Omit<MotionLanesProps, 'range'> | null;
+  motion: Omit<MotionLanesProps, 'range' | 'playhead'> | null;
   ref: Ref<RangeCommands>;
 }
 interface RangeDrag {
@@ -1171,7 +1171,7 @@ function SourceRangeEditor({
               );
             })}
           </div>
-          {motion && <MotionLanes {...motion} range={selected} />}
+          {motion && <MotionLanes {...motion} range={selected} playhead={frame} />}
           <span
             className="source-range-head"
             style={{ left: `${count === 1 ? 0 : (frame / (count - 1)) * 100}%` }}

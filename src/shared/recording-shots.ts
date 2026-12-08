@@ -60,7 +60,7 @@ export interface SteadyShot {
   /** Mean and highest movement of the picture, % of image width per second. */
   speed: number;
   peakSpeed: number;
-  /** Mean jolts: how fast that movement changes, % of image width per s². */
+  /** Mean jolts: how abruptly the camera itself changes speed or direction, % of image width per s². */
   jolts: number;
   /** How the picture moves, named as a camera move would make it. */
   motion: string;

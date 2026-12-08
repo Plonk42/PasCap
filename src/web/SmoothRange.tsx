@@ -1,4 +1,5 @@
 import {
+  memo,
   useCallback,
   useEffect,
   useId,
@@ -63,11 +64,8 @@ const POLL_MS = 1000;
 /** Roughness scale in % of image width per s². */
 const ROUGHNESS_MAX = 8;
 const CHART_POINTS = 600;
-/** Image lane height in pixels; telemetry lanes are sized in CSS. */
-const IMAGE_PX = 44;
 /** Of the image lane's 0–100 viewBox, the part under its text line. */
 const PLOT_SPAN = 72;
-const LINE_GRAB_PX = 6;
 
 type Phase =
   | { kind: 'idle' }
@@ -414,77 +412,64 @@ function Bands({ ranges }: Readonly<{ ranges: readonly SmoothRange[] }>) {
   ));
 }
 
-interface ImageLaneProps {
-  asset: MediaAsset;
-  profile: MotionProfile;
+interface PlotProps {
+  count: number;
   ranges: readonly SmoothRange[];
   roughness: string;
   cameraMotion: string;
   /** The dashed limit lines: maximum jolts, and the movement limits inside the lane. */
   lines: readonly LimitLine[];
-  hover: number | null;
-  /** The limits of the line hovered or dragged, shown instead of the legend. */
-  adjusting: LineKey | null;
-  limits: SteadyLimits;
 }
 
-function lineText(key: LineKey, { maxJolts, movement: [low, high] }: SteadyLimits): string {
-  if (key === 'jolts') return `Maximum jolts ${maxJolts.toFixed(1)}`;
-  if (high >= MOVEMENT_RANGE.max) return `Movement from ${low.toFixed(1)} %/s`;
-  if (low <= MOVEMENT_RANGE.min) return `Movement up to ${high.toFixed(1)} %/s`;
-  return `Movement ${low.toFixed(1)} – ${high.toFixed(1)} %/s`;
+/** Drawn once per change of the analysis or limits, not on every playhead frame. */
+const ImagePlot = memo(function ImagePlot({ count, ranges, roughness, cameraMotion, lines }: Readonly<PlotProps>) {
+  return (
+    <svg viewBox={`0 0 ${count} 100`} preserveAspectRatio="none" aria-hidden="true">
+      <Bands ranges={ranges} />
+      <path className="source-motion-roughness" d={roughness} />
+      <path className="source-motion-area camera" d={areaUnder(cameraMotion)} />
+      <path className="source-motion-line camera" d={cameraMotion} />
+      {lines.map(({ key, y }) => (
+        <line
+          key={key}
+          className={key === 'jolts' ? 'source-motion-tolerance' : 'source-motion-tolerance movement'}
+          data-line={key}
+          x1={0}
+          x2={count}
+          y1={y}
+          y2={y}
+        />
+      ))}
+    </svg>
+  );
+});
+
+interface ImageLaneProps extends PlotProps {
+  asset: MediaAsset;
+  profile: MotionProfile;
+  /** The frame read out: under the pointer, else at the playhead. */
+  frame: number;
+  hovering: boolean;
 }
 
-/** Image jolts, camera movement and their limits, with the legend or the values under the pointer. */
-function ImageLane(props: Readonly<ImageLaneProps>) {
-  const { asset, profile, ranges, hover, adjusting } = props;
-  const count = asset.metadata.frameCount;
-  let label = (
+/** Image jolts, picture movement and their limits, with their values at the pointer or the playhead. */
+function ImageLane({ asset, profile, frame, hovering, ...plot }: Readonly<ImageLaneProps>) {
+  const time = hovering ? <b>{formatTimecode(frame, asset.metadata.frameRate)}</b> : null;
+  const label = damagedAt(asset.damage, frame) ? (
     <>
-      <span className="roughness">Jolts</span>
-      <span className="series camera">Movement</span>
+      {time}
+      <span className="damaged">Damaged · shown black</span>
+    </>
+  ) : (
+    <>
+      {time}
+      <span className="roughness">Jolts {measuredAt(profile.roughness, frame).toFixed(1)}</span>
+      <span className="series camera">Movement {measuredAt(profile.speed, frame).toFixed(1)} %/s</span>
     </>
   );
-  if (adjusting !== null)
-    label = (
-      <span className={adjusting === 'jolts' ? 'tolerance' : 'series camera'}>
-        {lineText(adjusting, props.limits)} · drag the line
-      </span>
-    );
-  else if (hover !== null && damagedAt(asset.damage, hover))
-    label = (
-      <>
-        <b>{formatTimecode(hover, asset.metadata.frameRate)}</b>
-        <span className="damaged">Damaged · shown black</span>
-      </>
-    );
-  else if (hover !== null)
-    label = (
-      <>
-        <b>{formatTimecode(hover, asset.metadata.frameRate)}</b>
-        <span className="roughness">Jolts {measuredAt(profile.roughness, hover).toFixed(1)}</span>
-        <span className="series camera">Movement {measuredAt(profile.speed, hover).toFixed(1)} %/s</span>
-      </>
-    );
   return (
     <div className="source-motion-plot image" data-lane="image">
-      <svg viewBox={`0 0 ${count} 100`} preserveAspectRatio="none" aria-hidden="true">
-        <Bands ranges={ranges} />
-        <path className="source-motion-roughness" d={props.roughness} />
-        <path className="source-motion-area camera" d={areaUnder(props.cameraMotion)} />
-        <path className="source-motion-line camera" d={props.cameraMotion} />
-        {props.lines.map(({ key, y }) => (
-          <line
-            key={key}
-            className={key === 'jolts' ? 'source-motion-tolerance' : 'source-motion-tolerance movement'}
-            data-line={key}
-            x1={0}
-            x2={count}
-            y1={y}
-            y2={y}
-          />
-        ))}
-      </svg>
+      <ImagePlot {...plot} />
       <span className="source-motion-readout" aria-hidden="true">
         {label}
       </span>
@@ -492,33 +477,44 @@ function ImageLane(props: Readonly<ImageLaneProps>) {
   );
 }
 
-interface SeriesLaneProps {
-  spec: SeriesSpec;
+interface SeriesPlotProps {
   d: string;
-  /** The lowest and highest recorded values, which span the lane. */
-  extent: string;
   count: number;
   ranges: readonly SmoothRange[];
-  value: number | null;
   /** Heights (0–100 viewBox) of the limits drawn on this lane. */
   limits: readonly number[];
 }
 
-/** One flight data value on its own min–max scale, labeled with that extent or its value under the pointer. */
-function SeriesLane({ spec, d, extent, count, ranges, value, limits }: Readonly<SeriesLaneProps>) {
+const SeriesPlot = memo(function SeriesPlot({ d, count, ranges, limits }: Readonly<SeriesPlotProps>) {
+  return (
+    <svg viewBox={`0 0 ${count} 100`} preserveAspectRatio="none" aria-hidden="true">
+      <Bands ranges={ranges} />
+      <path className="source-motion-area" d={areaUnder(d)} />
+      <path className="source-motion-line" d={d} />
+      {limits.map((y) => (
+        <line key={y} className="source-motion-limit" x1={0} x2={count} y1={y} y2={y} />
+      ))}
+    </svg>
+  );
+});
+
+interface SeriesLaneProps extends SeriesPlotProps {
+  spec: SeriesSpec;
+  /** The lowest and highest recorded values, which span the lane; shown while not hovering. */
+  extent: string;
+  /** The value at the pointer or the playhead; null where the drone recorded none. */
+  value: number | null;
+  hovering: boolean;
+}
+
+/** One flight data value on its own min–max scale, labeled with its value and, unless hovering, that extent. */
+function SeriesLane({ spec, extent, value, hovering, ...plot }: Readonly<SeriesLaneProps>) {
   return (
     <div className="source-motion-plot" data-lane={spec.key} style={{ '--series': spec.color } as CSSProperties}>
-      <svg viewBox={`0 0 ${count} 100`} preserveAspectRatio="none" aria-hidden="true">
-        <Bands ranges={ranges} />
-        <path className="source-motion-area" d={areaUnder(d)} />
-        <path className="source-motion-line" d={d} />
-        {limits.map((y) => (
-          <line key={y} className="source-motion-limit" x1={0} x2={count} y1={y} y2={y} />
-        ))}
-      </svg>
+      <SeriesPlot {...plot} />
       <span className="source-motion-readout" aria-hidden="true">
         <span className="series">{value === null ? spec.label : `${spec.label} ${spec.format(value)}`}</span>
-        {value === null && extent && <span className="extent">{extent}</span>}
+        {!hovering && extent && <span className="extent">{extent}</span>}
       </span>
     </div>
   );
@@ -530,7 +526,6 @@ interface LimitLine {
   /** Height in the image lane's 0–100 viewBox. */
   y: number;
 }
-type Drag = { kind: 'scrub' | LineKey; pointer: number };
 
 /** The jolts line, and the movement lines where the range does not reach the lane's ends. */
 function limitLines({ maxJolts, movement: [low, high] }: SteadyLimits): LimitLine[] {
@@ -538,21 +533,6 @@ function limitLines({ maxJolts, movement: [low, high] }: SteadyLimits): LimitLin
   if (low > MOVEMENT_RANGE.min) lines.push({ key: 'movementLow', y: plotY(low / MOVEMENT_RANGE.max) });
   if (high < MOVEMENT_RANGE.max) lines.push({ key: 'movementHigh', y: plotY(high / MOVEMENT_RANGE.max) });
   return lines;
-}
-
-/** The value whose line sits at y (0–100 from the top of the image lane), on a 0.1 step, kept within its bounds. */
-function valueAt(y: number, scale: number, lowest: number, highest: number): number {
-  const stepped = Math.round((((100 - y) / PLOT_SPAN) * scale) / MAX_JOLTS.step) * MAX_JOLTS.step;
-  return Number(Math.max(lowest, Math.min(highest, stepped)).toFixed(1));
-}
-
-/** A dragged line moves its limit; a movement line stops a step before the other end. */
-function draggedLimits(limits: SteadyLimits, key: LineKey, y: number): SteadyLimits {
-  const [low, high] = limits.movement;
-  const { step, max } = MOVEMENT_RANGE;
-  if (key === 'jolts') return { ...limits, maxJolts: valueAt(y, ROUGHNESS_MAX, MAX_JOLTS.min, MAX_JOLTS.max) };
-  if (key === 'movementLow') return { ...limits, movement: [valueAt(y, max, MOVEMENT_RANGE.min, high - step), high] };
-  return { ...limits, movement: [low, valueAt(y, max, low + step, max)] };
 }
 
 /** Where a flight speed limit sits on its lane, or null at an open end or off the lane's scale. */
@@ -607,6 +587,8 @@ export interface MotionLanesProps {
   view: CameraMotionView;
   /** The range shown on the strip above, including a trim draft. */
   range: MediaSelection;
+  /** The strip's playhead, read out while the pointer is away. */
+  playhead: number;
   disabled: boolean;
   onFrame: (frame: number) => void;
 }
@@ -619,19 +601,20 @@ export function MotionLanes(props: Readonly<MotionLanesProps>) {
 }
 
 /**
- * Image jolts, camera movement and their draggable limits, then one lane per chosen
- * flight data value; the range omitted by IN/OUT is hatched as on the strip.
+ * Image jolts, picture movement and their limits, then one lane per chosen flight data
+ * value; the range omitted by IN/OUT is hatched as on the strip.
  */
 function Lanes({
   asset,
   smooth,
   view,
   range,
+  playhead,
   profile,
   disabled,
   onFrame,
 }: Readonly<MotionLanesProps & { profile: MotionProfile }>) {
-  const { telemetry, ranges, limits, setLimits } = smooth;
+  const { telemetry, ranges, limits } = smooth;
   const count = asset.metadata.frameCount;
   const rate = asset.metadata.frameRate;
   const fps = rate.numerator / rate.denominator;
@@ -651,76 +634,64 @@ function Lanes({
   );
   const roughness = useMemo(() => roughnessPath(profile, count), [profile, count]);
   const cameraMotion = useMemo(() => cameraMotionPath(profile, count, plotY), [profile, count]);
-  const drag = useRef<Drag | null>(null);
+  const lines = useMemo(() => limitLines(limits), [limits]);
+  const flightLimits = useMemo(
+    () =>
+      paths.map(({ spec, scale }) =>
+        spec.key === 'horizontalSpeed'
+          ? [
+              limitY(limits.flightSpeed[0], FLIGHT_SPEED_RANGE.min, scale),
+              limitY(limits.flightSpeed[1], FLIGHT_SPEED_RANGE.max, scale),
+            ].filter((y) => y !== null)
+          : [],
+      ),
+    [paths, limits.flightSpeed],
+  );
+  const scrubbing = useRef<number | null>(null);
   const [hover, setHover] = useState<number | null>(null);
-  const [nearLine, setNearLine] = useState<LineKey | null>(null);
-  const [adjusting, setAdjusting] = useState<LineKey | null>(null);
-  const lines = limitLines(limits);
-  const position = (event: ReactPointerEvent<HTMLDivElement>) => {
+  const frameAt = (event: ReactPointerEvent<HTMLDivElement>): number => {
     const box = event.currentTarget.getBoundingClientRect();
     const x = Math.max(0, Math.min(1, (event.clientX - box.left) / box.width));
-    const y = event.clientY - box.top;
-    const near = lines
-      .map((line) => ({ key: line.key, distance: Math.abs(y - (line.y / 100) * IMAGE_PX) }))
-      .filter((line) => line.distance <= LINE_GRAB_PX)
-      .sort((a, b) => a.distance - b.distance)[0];
-    return {
-      frame: Math.min(count - 1, Math.floor(x * count)),
-      y: (y / IMAGE_PX) * 100,
-      line: near?.key ?? null,
-    };
+    return Math.min(count - 1, Math.floor(x * count));
   };
   const end = (): void => {
-    drag.current = null;
-    setAdjusting(null);
-  };
-  const leave = (): void => {
-    setHover(null);
-    setNearLine(null);
+    scrubbing.current = null;
   };
   const at = (value: number): string => `${count === 1 ? 0 : (value / (count - 1)) * 100}%`;
+  const shown = Math.max(0, Math.min(count - 1, hover ?? playhead));
 
   return (
     <div
       className="source-motion"
       data-disabled={disabled || undefined}
-      data-near-tolerance={(nearLine !== null && !disabled) || adjusting !== null || undefined}
-      title="Click or drag to scrub; drag a dashed line to change the maximum jolts or the movement"
+      title="Click or drag to scrub"
       onPointerDown={(event) => {
         if (disabled || event.button !== 0) return;
-        const point = position(event);
         event.currentTarget.setPointerCapture(event.pointerId);
-        drag.current = { kind: point.line ?? 'scrub', pointer: event.pointerId };
-        if (point.line) setAdjusting(point.line);
-        else onFrame(point.frame);
+        scrubbing.current = event.pointerId;
+        onFrame(frameAt(event));
       }}
       onPointerMove={(event) => {
-        const current = drag.current;
-        const point = position(event);
-        if (current?.pointer === event.pointerId && current.kind !== 'scrub') {
-          setLimits(draggedLimits(limits, current.kind, point.y));
-          return;
-        }
-        setHover(point.frame);
-        setNearLine(point.line);
-        if (current?.pointer === event.pointerId) onFrame(point.frame);
+        const frame = frameAt(event);
+        setHover(frame);
+        if (scrubbing.current === event.pointerId) onFrame(frame);
       }}
-      onPointerLeave={leave}
+      onPointerLeave={() => setHover(null)}
       onPointerUp={end}
       onLostPointerCapture={end}
     >
       <ImageLane
         asset={asset}
         profile={profile}
+        count={count}
         ranges={ranges}
         roughness={roughness}
         cameraMotion={cameraMotion}
         lines={lines}
-        hover={hover}
-        adjusting={adjusting ?? (drag.current === null ? nearLine : null)}
-        limits={limits}
+        frame={shown}
+        hovering={hover !== null}
       />
-      {paths.map(({ spec, d, extent, scale }) => (
+      {paths.map(({ spec, d, extent }, index) => (
         <SeriesLane
           key={spec.key}
           spec={spec}
@@ -728,15 +699,9 @@ function Lanes({
           extent={extent}
           count={count}
           ranges={ranges}
-          value={hover === null ? null : seriesValue(spec, telemetry, hover, fps)}
-          limits={
-            spec.key === 'horizontalSpeed'
-              ? [
-                  limitY(limits.flightSpeed[0], FLIGHT_SPEED_RANGE.min, scale),
-                  limitY(limits.flightSpeed[1], FLIGHT_SPEED_RANGE.max, scale),
-                ].filter((y) => y !== null)
-              : []
-          }
+          value={seriesValue(spec, telemetry, shown, fps)}
+          hovering={hover !== null}
+          limits={flightLimits[index]!}
         />
       ))}
       <span
@@ -750,9 +715,7 @@ function Lanes({
         aria-hidden="true"
       />
       <DamageMarks damage={asset.damage} count={count} className="source-motion-damaged" />
-      {hover !== null && !nearLine && adjusting === null && (
-        <span className="source-motion-cursor" style={{ left: at(hover) }} aria-hidden="true" />
-      )}
+      {hover !== null && <span className="source-motion-cursor" style={{ left: at(hover) }} aria-hidden="true" />}
     </div>
   );
 }
@@ -881,14 +844,16 @@ export function CameraMotionPanel({
         </button>
         <HelpPopover label="Camera motion" guide="find-the-best-steady-range">
           <p>
-            The lanes under the range show how the camera moves: the amber area marks jolts, the white line how far the
-            picture moves (near and far ground sliding past each other included) and the green bands steady ranges. Use
-            best sets IN and OUT to the best one, favoring orbits and reveals over approaches and nearly still footage;
-            Use all keeps every steady range.
+            The lanes under the range show how the camera moves: the amber area marks jolts (how abruptly the camera
+            itself changes speed or direction; near and far ground sliding past each other does not count), the white
+            line how far the picture moves (that sliding included) and the green bands steady ranges. Their values at
+            the playhead, or under the pointer, are written at the top of each lane. Use best sets IN and OUT to the
+            best one, favoring orbits and reveals over approaches and nearly still footage; Use all keeps every steady
+            range.
           </p>
           <p className="editor-help-tip">
-            Tip: raise the Movement minimum to leave out static footage; drag the dashed lines, or the sliders, to
-            choose how steady, lively and fast the footage is.
+            Tip: raise the Movement minimum to leave out static footage; the sliders choose how steady, lively and fast
+            the footage is, and the dashed lines show their limits.
           </p>
         </HelpPopover>
         {profile ? (
