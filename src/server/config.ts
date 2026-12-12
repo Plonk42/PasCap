@@ -81,7 +81,7 @@ function validateMediaRoots(value: unknown): string[] {
 
 function configuredMediaRoots(): string[] {
   const setting = process.env['PASCAP_MEDIA_ROOTS'];
-  if (setting === undefined) return [path.join(os.homedir(), 'Videos')];
+  if (setting === undefined) return ['Videos', 'Music', 'Pictures'].map((folder) => path.join(os.homedir(), folder));
   let value: unknown;
   try {
     value = JSON.parse(setting);

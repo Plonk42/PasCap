@@ -115,7 +115,7 @@ directory, and do not expose the unauthenticated service to a network.
 - Your distribution's FFmpeg is usually enough to try it: the editor starts anyway and shows a
   warning when it is not the tested 9.0.2, or an error naming any missing component. Build
   9.0.2 with `npm run setup:ffmpeg` when you edit for real.
-- Without `PASCAP_MEDIA_ROOTS`, only `~/Videos` can be browsed; **Other location** in the
+- Without `PASCAP_MEDIA_ROOTS`, only `~/Videos`, `~/Music` and `~/Pictures` can be browsed; **Other location** in the
   Import dialog also accepts a typed path.
 - Use drone or action-camera H.264 recordings (8-bit, constant frame rate). Most phone videos
   (variable frame rate, HEVC/HDR, rotated) are rejected with the reason. No sample footage is
@@ -169,14 +169,14 @@ is accepted only if every byte matches, keeping clips, proxy and settings
 ([relinking](docs/design/SOURCE_RELINK.md)). Deleting a project does not delete original
 recordings, shared proxies or successful exports.
 
-| Environment variable              | Purpose                                                                                                                                 |
-| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `PASCAP_MEDIA_ROOTS`              | JSON array of approved absolute footage roots, e.g. `["/home/you/Videos","/mnt/footage"]`; defaults to the service user's Videos folder |
-| `PASCAP_DATA_DIR`                 | Writable persistent data/cache directory, separate from footage                                                                         |
-| `PASCAP_PORT`                     | Local service port, default `4318`                                                                                                      |
-| `PASCAP_FFMPEG`, `PASCAP_FFPROBE` | Native executable paths if not on `PATH`                                                                                                |
-| `PASCAP_GPU_COMPOSITING`          | `auto` (default) composites heavy export frames on a hardware GPU when one starts; `off` always uses the CPU                            |
-| `PASCAP_HW_DECODE`                | `auto` (default) decodes originals with NVDEC for proxy preparation when CUDA is available; `off` always uses the CPU                   |
+| Environment variable              | Purpose                                                                                                                                                      |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `PASCAP_MEDIA_ROOTS`              | JSON array of approved absolute footage roots, e.g. `["/home/you/Videos","/mnt/footage"]`; defaults to the service user's Videos, Music and Pictures folders |
+| `PASCAP_DATA_DIR`                 | Writable persistent data/cache directory, separate from footage                                                                                              |
+| `PASCAP_PORT`                     | Local service port, default `4318`                                                                                                                           |
+| `PASCAP_FFMPEG`, `PASCAP_FFPROBE` | Native executable paths if not on `PATH`                                                                                                                     |
+| `PASCAP_GPU_COMPOSITING`          | `auto` (default) composites heavy export frames on a hardware GPU when one starts; `off` always uses the CPU                                                 |
+| `PASCAP_HW_DECODE`                | `auto` (default) decodes originals with NVDEC for proxy preparation when CUDA is available; `off` always uses the CPU                                        |
 
 The browser used for GPU export (`PASCAP_CHROME`) and the assistant's picture sizes,
 session lease and checkpoint count (`PASCAP_ASSISTANT_*`) are described in the

@@ -26,8 +26,8 @@ Browsing and selection alone do not import or queue preparation. Paths belong to
 the service's filesystem, not a browser file picker or a desktop drop payload.
 
 `ServiceConfig.mediaRoots` is configured by `PASCAP_MEDIA_ROOTS`, a JSON array of
-at most **32 unique absolute paths**. The default is only the service user's
-`~/Videos`, not the browser user's home. Footage and music share these roots;
+at most **32 unique absolute paths**. The default is the service user's
+`~/Videos`, `~/Music` and `~/Pictures`, not the browser user's whole home. Footage and music share these roots;
 `[]` disables both browsers, not explicit manual path imports. Invalid configuration
 is rejected, but missing/unreadable roots remain visible as unavailable rather
 than failing startup. JSON paths must be absolute; a literal `~` is not expanded.

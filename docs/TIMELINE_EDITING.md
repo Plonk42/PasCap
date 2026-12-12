@@ -104,7 +104,7 @@ crossed-eye placeholder whose tooltip gives the reason; **Refresh** retries it.
 Music rows keep their icon.
 
 `PASCAP_MEDIA_ROOTS` is a JSON array of at most 32 unique absolute roots, defaulting
-only to the service user's `~/Videos`; `[]` disables the browser. Selected-path
+to the service user's `~/Videos`, `~/Music` and `~/Pictures`; `[]` disables the browser. Selected-path
 registration accepts at most **5,000 absolute video paths per request**, constrained
 to approved roots. Existing read-only fingerprint/probe checks report individual
 failures. Confirming registration queues eligible proxies through the same

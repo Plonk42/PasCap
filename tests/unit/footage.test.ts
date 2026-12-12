@@ -246,8 +246,12 @@ describe('strict audio browser discovery contract', () => {
 });
 
 describe('approved footage-root configuration', () => {
-  it('defaults only to the service user Videos folder, without checking existence', () => {
-    expect(createConfig().mediaRoots).toEqual([path.join(os.homedir(), 'Videos')]);
+  it('defaults to the service user Videos, Music and Pictures folders, without checking existence', () => {
+    expect(createConfig().mediaRoots).toEqual([
+      path.join(os.homedir(), 'Videos'),
+      path.join(os.homedir(), 'Music'),
+      path.join(os.homedir(), 'Pictures'),
+    ]);
   });
 
   it('parses JSON paths with spaces/colons and keeps configured missing roots', async () => {

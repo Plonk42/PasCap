@@ -545,7 +545,7 @@ natural-name sorting; the 2,000-entry limit per kind has explicit guidance to ch
 narrower folder. The cache branch is excluded and symlink/path checks remain enforced.
 
 `PASCAP_MEDIA_ROOTS` accepts a JSON array of at most 32 unique absolute paths;
-the default is the service user's `~/Videos`, and `[]` disables both footage and music browsing.
+the default is the service user's `~/Videos`, `~/Music` and `~/Pictures`, and `[]` disables both footage and music browsing.
 Missing/unreadable roots stay visible as unavailable, not a service-startup failure.
 Selected-path requests accept at most 5,000 video paths inside approved roots.
 Read-only fingerprint/probe checks and the existing queue report accepted/rejected

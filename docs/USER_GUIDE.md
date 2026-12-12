@@ -99,7 +99,7 @@ it and can queue substantial work. Use it deliberately, with a narrow folder.
 It may target a path outside approved locations, but does not add a location.
 Startup, library reads and hovering never prepare old unprepared recordings.
 
-Approved roots default to the service user's Videos folder. `PASCAP_MEDIA_ROOTS`
+Approved roots default to the service user's Videos, Music and Pictures folders. `PASCAP_MEDIA_ROOTS`
 configures them; unavailable roots remain visible, symlinks are rejected and the
 cache branch is excluded. Selected-path requests accept at most 5,000 recordings.
 There is **no upload, browser file picker or optional copy mode**. External desktop
