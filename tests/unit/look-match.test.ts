@@ -218,20 +218,26 @@ describe('Match HSL', () => {
     blue: { hue: 0, saturation: -0.45, lightness: -0.085 },
   };
   const HSL_LOOK = { ...LOOK, hsl: HSL };
+  const COPIED = { ...HSL, orange: { hue: 0, saturation: -0.16, lightness: 0 } };
   const heroOutput = apply(hero, eleven(LOOK), HSL_LOOK);
   const shot = frame(scene(1, { gain: 0.6, light: [1.15, 1, 0.85] }));
 
-  it('takes a graded reference’s HSL on a clip whose HSL is neutral, whatever the scene', () => {
+  it('takes a graded reference’s HSL without hue shifts on a clip whose HSL is neutral, whatever the scene', () => {
     const result = match(hero, HSL_LOOK, shot);
-    expect(result.hsl).toEqual(HSL);
+    expect(result.hsl).toEqual(COPIED);
     const after = difference(
       apply(shot, result.correction, { ...createColorSettings(), hsl: result.hsl! }),
       heroOutput,
     );
     expect(after).toBeLessThan(0.03);
     expect(difference(apply(shot, result.correction), heroOutput)).toBeGreaterThan(after);
-    expect(match(hero, HSL_LOOK, frame(scene(50))).hsl).toEqual(HSL);
+    expect(match(hero, HSL_LOOK, frame(scene(50))).hsl).toEqual(COPIED);
     expect(match(hero, LOOK, shot).hsl).toBeNull();
+  });
+
+  it('copies no hue shift: one fitted to the reference’s colors pushes another scene’s past them', () => {
+    const hues = { ...createHslSettings(), cyan: { hue: 10, saturation: 0, lightness: 0 } };
+    expect(match(hero, { ...LOOK, hsl: hues }, shot).hsl).toBeNull();
   });
 
   it('never changes HSL the clip has', () => {

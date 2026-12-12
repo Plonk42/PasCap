@@ -134,9 +134,11 @@ different shots. The match follows the fit as far as the scenes are alike: from 
 similarity of 0.5 or less to the fit at 0.9 or more, linearly between (`likeness`), Contrast and
 Saturation geometrically.
 
-**HSL.** A clip whose eight HSL ranges are all neutral takes the **reference's HSL** whatever
-the scenes, like the reference's eleven settings, and the fit above runs with it; HSL the user
-set is never changed. HSL is copied, not fitted: which hues a frame shows depends on the scene,
+**HSL.** A clip whose eight HSL ranges are all neutral takes the **reference's HSL** without
+its hue shifts whatever the scenes, like the reference's eleven settings, and the fit above
+runs with it; HSL the user set is never changed. A hue shift is fitted to the reference's
+colors: one turning its cyan sky blue turns another clip's blue sky violet. HSL is copied, not
+fitted: which hues a frame shows depends on the scene,
 so one frame cannot tell a range's setting from its content. **Intensity** scales each range
 from neutral (0%) to the reference's (100%).
 

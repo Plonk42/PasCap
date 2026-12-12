@@ -20,8 +20,8 @@ export const WHITE_BALANCE = Object.freeze({
   coolStrength: 0.85,
   /** …and of a warm one: warm light such as a sunset is only partly neutralized. */
   warmStrength: 0.6,
-  /** Share of a green or magenta cast removed. */
-  tintStrength: 0.8,
+  /** Share of a green or magenta cast removed: daylight barely leaves the blue–amber axis, so such a cast is mostly the scene's own color (foliage, earth, shade lit by the sky). */
+  tintStrength: 0.3,
   /** Soft limits m·tanh(x / m) of the captured values. */
   temperatureLimit: 0.5,
   tintLimit: 0.3,

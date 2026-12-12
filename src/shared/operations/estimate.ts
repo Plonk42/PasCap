@@ -134,7 +134,7 @@ export const estimate = defineOperation({
       ),
       hsl: described(
         matchedHslSchema.optional(),
-        "match with a reference frame, for a clip whose HSL is neutral: the reference's HSL ranges that are not neutral, at the intensity asked; absent when the clip has HSL of its own, which a match keeps, or the reference none. Keyframes never set them.",
+        "match with a reference frame, for a clip whose HSL is neutral: the reference's HSL ranges without their hue shifts (fitted to its colors, they would push another scene's past them), where not neutral, at the intensity asked; absent when the clip has HSL of its own, which a match keeps, or nothing is left. Keyframes never set them.",
       ),
       curves: described(
         curvesSchema.optional(),

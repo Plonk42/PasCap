@@ -310,7 +310,7 @@ export interface FrameMatch {
    * null when the clip has curves of its own, which a match never changes.
    */
   curves: ColorCurves | null;
-  /** The reference's HSL for a clip whose HSL is neutral; null when the clip has HSL of its own or the reference none. */
+  /** The reference's HSL without hue shifts for a clip whose HSL is neutral; null when the clip has HSL of its own or nothing is left. */
   hsl: HslSettings | null;
   /** The reference's HDR and Local contrast, each for a clip where it is 0 and the reference's is not. */
   effects: MatchEffects;
@@ -723,7 +723,8 @@ function matchCurves(
  * fitted picture as far as the scenes are alike: statistics of different scenes differ by what they show, which no
  * grade should copy. A target whose curves are all identity takes the reference's curves, fitted with them, and
  * per-channel curves for the levels left, which follow the picture more strictly still; one whose HSL is neutral takes
- * the reference's HSL, and one without HDR or Local contrast the reference's, all fitted with them. Null when either
+ * the reference's HSL without hue shifts, and one without HDR or Local contrast the reference's, all fitted with them.
+ * Null when either
  * frame has no usable pixels.
  */
 export function matchFrame(reference: GradedFrame, target: GradedFrame): FrameMatch | null {
@@ -733,8 +734,7 @@ export function matchFrame(reference: GradedFrame, target: GradedFrame): FrameMa
   const color = chromaBalance(rendered([small], unsaturated(elevenOf(reference.color)), reference.color));
   const start = frameStart(reference, target);
   const ownCurves = !identityCurves(target.color.curves);
-  const hsl =
-    isNeutralHsl(target.color.hsl) && !isNeutralHsl(reference.color.hsl) ? structuredClone(reference.color.hsl) : null;
+  const hsl = isNeutralHsl(target.color.hsl) ? withoutHueShifts(reference.color.hsl) : null;
   const effects: MatchEffects = Object.fromEntries(
     MATCH_EFFECTS.filter((key) => target.color[key] === 0 && reference.color[key] !== 0).map((key) => [
       key,
@@ -756,6 +756,17 @@ export function matchFrame(reference: GradedFrame, target: GradedFrame): FrameMa
   const [output] = rendered([reduced(target.frame)], correction, base);
   const curves = matchCurves(referenceOutput!, output!, base.curves, likeness ** 2);
   return { correction, curves, hsl, effects, likeness };
+}
+
+/**
+ * The reference's HSL ranges without their hue shifts, null when nothing is left: a shift fitted to one scene's colors
+ * (a cyan sky turned blue) pushes another scene's past them (a blue sky turned violet).
+ */
+function withoutHueShifts(hsl: Readonly<HslSettings>): HslSettings | null {
+  const copied = Object.fromEntries(
+    Object.entries(hsl).map(([band, { saturation, lightness }]) => [band, { hue: 0, saturation, lightness }]),
+  ) as unknown as HslSettings;
+  return isNeutralHsl(copied) ? null : copied;
 }
 
 /** HDR and Local contrast of a match moved `intensity` (0–1) of the way from 0, their value on the clip it is for. */

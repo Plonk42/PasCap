@@ -143,6 +143,18 @@ describe('automatic white balance estimator', () => {
     expect(-warm.temperature).toBeLessThan(cool.temperature);
   });
 
+  it('removes only a small share of a green or magenta cast, mostly the scene’s own color outdoors', () => {
+    for (const gains of [
+      [1, 0.85, 1],
+      [0.9, 1.15, 0.9],
+    ] as const) {
+      const raw = estimate(cast(gains));
+      const result = poolWhiteBalance([raw])!;
+      expect(Math.sign(result.tint)).toBe(Math.sign(raw.tint));
+      expect(Math.abs(result.tint)).toBeLessThan(0.35 * Math.abs(raw.tint));
+    }
+  });
+
   it('is deterministic', () => {
     const frames = [cast([1.1, 1, 0.9], 4), cast([1.1, 1, 0.9], 5), neutral(6)];
     const first = poolWhiteBalance(frames.map(frameIlluminant));

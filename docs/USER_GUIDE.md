@@ -587,7 +587,8 @@ The result is previewed in the image. **Intensity** moves each clip from its gra
 match (100%). **Apply** sets the eleven settings Auto sets in each clip's grade in one Undo step,
 or with **Keyframe at playhead** keys them there for one clip, so you can match a clip at
 several frames whose light changes. Animated settings are left unchanged and listed. A clip
-whose HSL, curves, HDR or Local contrast you never changed also takes the reference's, plus red,
+whose HSL, curves, HDR or Local contrast you never changed also takes the reference's (HSL
+without its hue shifts), plus red,
 green and blue curves for what the settings cannot match, such as cool shadows under warm
 highlights; the line **Also sets …** names them. What you set yourself is never changed, and
 keyframes never set them. A clip taking HDR or Local contrast exports on the slower composited

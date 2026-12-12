@@ -121,7 +121,10 @@ the sun or a passing subject does not decide; confidence halves when the robust 
 the window. With $\mathrm{soft}(x,m)=m\tanh(x/m)$, the captured values are
 $T'=\mathrm{soft}(k\beta T,0.5)$, with $\beta=0.85$ for a cool cast ($T>0$) and $0.6$ for a
 warm one, which viewers accept more readily (a sunset stays warm), and
-$I'=\mathrm{soft}(0.8kI,0.3)$, rounded to thousandths. No frame with an estimate is an
+$I'=\mathrm{soft}(0.3kI,0.3)$, rounded to thousandths. Tint is trusted far less than
+Temperature: daylight barely leaves the blue–amber axis, so a green or magenta estimate is
+mostly the scene's own color (foliage, earth, shade lit by the sky), and removing it turns a
+blue sky cyan or a landscape magenta. No frame with an estimate is an
 explicit error.
 
 **Capture.** The result is captured at the source frame the clip shows at the real playhead, exactly like the two capture diamonds: it creates the grade keyframe there or joins the existing one, adopting the
