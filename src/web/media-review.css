@@ -62,6 +62,42 @@
   clip-path: polygon(0 0, 100% 0, 50% 100%);
 }
 
+/* List view scrubs across the review button: this strip shows that span as the whole recording, kept ranges lit. */
+.media-scrub-strip {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -5px;
+  height: 3px;
+  border-radius: 2px;
+  background: #ffffff1f;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms;
+}
+
+.media-scrub-strip > span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 2px;
+  background: var(--accent);
+  opacity: 0.7;
+}
+
+.media-item:hover .media-scrub-strip {
+  opacity: 1;
+}
+
+.media-items.list .media-item-main > .media-hover-marker {
+  bottom: -5px;
+}
+
+.media-items.grid .media-item[data-scrubs='true'] .media-thumb,
+.media-items.list .media-item[data-scrubs='true'] .media-item-main {
+  cursor: ew-resize;
+}
+
 .source-review {
   /* Keep hovered rows stable: the source viewer sits outside the list flow. */
   position: absolute;

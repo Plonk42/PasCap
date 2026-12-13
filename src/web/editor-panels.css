@@ -390,6 +390,12 @@
   color: var(--accent);
 }
 
+.editor-media .library-view-separator {
+  width: 1px;
+  margin: 5px 2px;
+  background: #2f4035;
+}
+
 .editor-media .library-filters {
   display: flex;
   flex-wrap: nowrap;

@@ -52,7 +52,9 @@ describe('review target controls', () => {
     expect(controls.remove(['a'])).toBe(true);
     expect(setReview).toHaveBeenLastCalledWith(null);
     controls.source({ mediaId: 'b', frame: 1 }, false);
-    controls.endHover();
     expect(controls.current()).toEqual({ mediaId: 'b', frame: 1 });
+    controls.endHover();
+    expect(controls.current()).toBeNull();
+    expect(setReview).toHaveBeenLastCalledWith(null);
   });
 });

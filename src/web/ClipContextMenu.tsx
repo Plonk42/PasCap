@@ -2,9 +2,11 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import './editor-panels.css';
 import type { EditCommand } from '../shared/commands.js';
 import type { ColorSettings } from '../shared/color.js';
+import type { MediaAsset } from '../shared/media.js';
 import type { ProjectDocument } from '../shared/model.js';
 import { calculateLayout } from '../shared/timeline.js';
 import { clipReference, sameReference, setColorReference, useColorReference } from './color-reference.js';
+import { mediaReady } from './display.js';
 import { Icon } from './icons.js';
 import {
   copiedColor,
@@ -26,6 +28,8 @@ export interface ClipMenuAnchor {
 interface Props {
   anchor: ClipMenuAnchor;
   onDuplicate: () => void;
+  onShowSource: (clipId: string) => void;
+  assets: readonly MediaAsset[];
   project: ProjectDocument;
   /** The playhead: a clip's reference frame is the one shown there, or its middle frame when it is off the clip. */
   playhead: number;
@@ -37,10 +41,34 @@ interface Props {
   onClose: (restoreFocus: boolean) => void;
 }
 
+/** Opens the clip's recording in Source preview; unprepared recordings cannot show there. */
+function ShowSourceButton({ recording, onShow }: Readonly<{ recording: MediaAsset | undefined; onShow: () => void }>) {
+  const blocked = recording && mediaReady(recording) ? null : 'Prepare this clip’s recording first.';
+  return (
+    <button
+      className="secondary-button small"
+      aria-label="Show clip recording in Source preview"
+      title={
+        blocked ??
+        'Open its recording in Source preview, with its kept ranges, at this clip’s frame under the playhead (its first frame when the playhead is off it)'
+      }
+      aria-disabled={blocked !== null}
+      onClick={() => {
+        if (blocked === null) onShow();
+      }}
+    >
+      <Icon name="video" size={15} />
+      Show in Source preview
+    </button>
+  );
+}
+
 /** Right-click (or Menu key) actions for one clip or adjustment; Ctrl+D remains the keyboard shortcut. */
 export function ClipContextMenu({
   anchor,
   onDuplicate,
+  onShowSource,
+  assets,
   project,
   playhead,
   selected,
@@ -61,6 +89,7 @@ export function ClipContextMenu({
   const adjustment = clip ? undefined : project.adjustments.find((item) => item.id === target.id);
   const placed = clip ? calculateLayout(project).clips.find((item) => item.clip.id === target.id) : undefined;
   const reference = placed ? clipReference(placed, playhead) : null;
+  const mediaId = placed?.clip.mediaId;
   const current = useColorReference(project.id);
   const panel = useRef<HTMLFieldSetElement>(null);
   const [position, setPosition] = useState<{ left: number; top: number } | null>(null);
@@ -132,6 +161,10 @@ export function ClipContextMenu({
             <Icon name="layers" size={15} />
             Move to new track
           </button>
+          <ShowSourceButton
+            recording={assets.find((asset) => asset.id === mediaId)}
+            onShow={() => onShowSource(target.id)}
+          />
         </>
       )}
       <button

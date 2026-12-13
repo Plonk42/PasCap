@@ -65,6 +65,8 @@ interface Props {
   /** `choose` remembers the recording to return to once hovering ends. */
   onReview: (review: ReviewTarget, choose: boolean) => void;
   onReviewHoverEnd: () => void;
+  /** Scrolls a recording into view, clearing a search or filter that hides it. */
+  reveal: MediaReveal | null;
   /** The music recording shown in Source preview, and opening one there. */
   musicReview: string | null;
   onReviewMusic: (id: string) => void;
@@ -80,10 +82,14 @@ export interface ReviewTarget {
   mediaId: string;
   frame: number;
 }
+export interface MediaReveal {
+  mediaId: string;
+  serial: number;
+}
 interface HoverRequest {
   projectId: string | null;
   mediaId: string;
-  element: HTMLButtonElement;
+  element: HTMLElement;
   clientX: number;
 }
 interface HoverMarker {
@@ -146,6 +152,38 @@ function Duration({ label, className }: Readonly<{ label: string; className?: st
     <span className={className}>
       {label.slice(0, point)}
       <span className="library-tenths">{label.slice(point)}</span>
+    </span>
+  );
+}
+
+// Crossing from one card to the next keeps the hover preview instead of closing it in between.
+const HOVER_END_DELAY_MS = 150;
+
+/** The part of a card that hover-scrubs: the thumbnail in grid view, the whole review button in list view. */
+function scrubZone(card: HTMLElement, view: 'list' | 'grid'): HTMLElement | null {
+  return card.querySelector<HTMLElement>(view === 'grid' ? '.media-thumb' : '.media-item-main');
+}
+
+function contains(bounds: DOMRect, x: number, y: number): boolean {
+  return x >= bounds.left && x < bounds.right && y >= bounds.top && y < bounds.bottom;
+}
+
+/** List view's scrub zone spans the card: this strip maps it to the whole recording and its kept ranges. */
+function ScrubStrip({
+  frameCount,
+  kept,
+}: Readonly<{ frameCount: number; kept: ProjectDocument['selects'][string] | undefined }>) {
+  return (
+    <span className="media-scrub-strip" aria-hidden="true">
+      {(kept ?? [{ sourceIn: 0, sourceOut: frameCount }]).map((range) => (
+        <span
+          key={range.sourceIn}
+          style={{
+            left: `${(range.sourceIn / frameCount) * 100}%`,
+            width: `${((range.sourceOut - range.sourceIn) / frameCount) * 100}%`,
+          }}
+        />
+      ))}
     </span>
   );
 }
@@ -348,6 +386,7 @@ export function MediaLibrary({
   currentReview,
   onReview,
   onReviewHoverEnd,
+  reveal,
   musicReview,
   onReviewMusic,
   imageReview,
@@ -362,6 +401,7 @@ export function MediaLibrary({
   const [view, setView] = useState<'list' | 'grid'>(() =>
     readPreference('pascap-media-view') === 'grid' ? 'grid' : 'list',
   );
+  const [hoverPreview, setHoverPreview] = useState(() => readPreference('pascap-media-hover-preview') !== 'off');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const rangeIdPrefix = useId();
   const selectAll = useRef<HTMLInputElement>(null);
@@ -372,10 +412,15 @@ export function MediaLibrary({
   const [hover, setHover] = useState<HoverMarker | null>(null);
   const hoverRequest = useRef<HoverRequest | null>(null);
   const hoverAnimation = useRef<number | null>(null);
+  const hoverEnd = useRef<number | null>(null);
   const projectId = project?.id ?? null;
   const latestLibrary = useRef({ assets, projectId });
   latestLibrary.current = { assets, projectId };
 
+  const cancelHoverEnd = (): void => {
+    if (hoverEnd.current !== null) clearTimeout(hoverEnd.current);
+    hoverEnd.current = null;
+  };
   const clearHover = useCallback((): void => {
     if (hoverAnimation.current !== null) cancelAnimationFrame(hoverAnimation.current);
     hoverAnimation.current = null;
@@ -390,7 +435,9 @@ export function MediaLibrary({
     setRemoving(null);
     return () => {
       if (hoverAnimation.current !== null) cancelAnimationFrame(hoverAnimation.current);
+      if (hoverEnd.current !== null) clearTimeout(hoverEnd.current);
       hoverAnimation.current = null;
+      hoverEnd.current = null;
       hoverRequest.current = null;
     };
   }, [clearHover, projectId]);
@@ -422,13 +469,17 @@ export function MediaLibrary({
     const bounds = request.element.getBoundingClientRect();
     if (bounds.width <= 0) return false;
     const ratio = sourcePointerRatio(request.clientX, bounds.left, bounds.width);
+    cancelHoverEnd();
     onReview({ mediaId: asset.id, frame: sourceFrameAtRatio(ratio, asset.metadata.frameCount) }, choose);
     setHover({ projectId: request.projectId, mediaId: asset.id, ratio });
     return true;
   };
-  const queueHover = (event: PointerEvent<HTMLButtonElement>, asset: MediaAsset): void => {
-    if (!mediaReady(asset) || event.pointerType === 'touch' || event.buttons !== 0) return;
-    hoverRequest.current = { projectId, mediaId: asset.id, element: event.currentTarget, clientX: event.clientX };
+  /** Only the scrub zone moves the preview; the card's other controls hold the last hovered frame. */
+  const queueHover = (event: PointerEvent<HTMLElement>, asset: MediaAsset): void => {
+    if (!hoverPreview || !mediaReady(asset) || event.pointerType === 'touch' || event.buttons !== 0) return;
+    const zone = scrubZone(event.currentTarget, view);
+    if (!zone || !contains(zone.getBoundingClientRect(), event.clientX, event.clientY)) return;
+    hoverRequest.current = { projectId, mediaId: asset.id, element: zone, clientX: event.clientX };
     if (hoverAnimation.current !== null) return;
     hoverAnimation.current = requestAnimationFrame(() => {
       hoverAnimation.current = null;
@@ -437,11 +488,24 @@ export function MediaLibrary({
       if (request) applyHover(request);
     });
   };
-  const leaveHover = (mediaId: string): void => {
-    // Without a chosen recording, the final hovered frame stays paused.
-    if (hoverRequest.current?.mediaId === mediaId) applyHover(hoverRequest.current);
+  const endHover = (): void => {
+    cancelHoverEnd();
     clearHover();
     onReviewHoverEnd();
+  };
+  const leaveHover = (): void => {
+    if (hoverAnimation.current !== null) cancelAnimationFrame(hoverAnimation.current);
+    hoverAnimation.current = null;
+    hoverRequest.current = null;
+    setHover(null);
+    cancelHoverEnd();
+    hoverEnd.current = window.setTimeout(endHover, HOVER_END_DELAY_MS);
+  };
+  const toggleHoverPreview = (): void => {
+    const next = !hoverPreview;
+    setHoverPreview(next);
+    writePreference('pascap-media-hover-preview', next ? 'on' : 'off');
+    if (!next) endHover();
   };
   const activateReview = (asset: MediaAsset): void => {
     if (!mediaReady(asset)) return;
@@ -487,6 +551,25 @@ export function MediaLibrary({
         }),
     [assets, done, filter, search, sort, usage],
   );
+  const revealed = useRef(reveal?.serial ?? 0);
+  useEffect(() => {
+    if (!reveal || reveal.serial === revealed.current) return;
+    if (!visible.some((asset) => asset.id === reveal.mediaId)) {
+      // Runs again once the cleared search and filter show it.
+      setSearch('');
+      setFilter('all');
+      return;
+    }
+    revealed.current = reveal.serial;
+    const card = document.querySelector<HTMLElement>(`.media-item[data-media-id="${CSS.escape(reveal.mediaId)}"]`);
+    const list = card?.closest<HTMLElement>('.media-items');
+    if (!card || !list) return;
+    // Scrolls only the list: scrollIntoView could also scroll the workspace.
+    const item = card.getBoundingClientRect();
+    const bounds = list.getBoundingClientRect();
+    if (item.top < bounds.top) list.scrollTop -= bounds.top - item.top;
+    else if (item.bottom > bounds.bottom) list.scrollTop += item.bottom - bounds.bottom;
+  }, [reveal, visible]);
   const selectedAssets = useMemo(() => assets.filter((asset) => selected.has(asset.id)), [assets, selected]);
   const selectionKey = [...selected].join('|');
   const best = useBestRanges(selectedAssets, project?.selects);
@@ -636,6 +719,20 @@ export function MediaLibrary({
           )}
         </div>
         <div className="library-view-controls">
+          <button
+            className={`icon-button ${hoverPreview ? 'active' : ''}`}
+            aria-label="Preview on hover"
+            title={
+              hoverPreview
+                ? 'Preview on hover: the pointer over a thumbnail (a whole card in list view) shows its recording in Source preview until it leaves. Click to turn off'
+                : 'Preview on hover is off: click a recording to show it in Source preview. Click to turn on'
+            }
+            aria-pressed={hoverPreview}
+            onClick={toggleHoverPreview}
+          >
+            <Icon name="scrub" size={15} />
+          </button>
+          <span className="library-view-separator" aria-hidden="true" />
           <button
             className={`icon-button ${view === 'list' ? 'active' : ''}`}
             aria-label="List view"
@@ -841,11 +938,15 @@ export function MediaLibrary({
           const lost = missing.has(asset.id);
           const status = cardStatus(asset, lost, excerptCount > 0 ? `${excerptLabel} in timeline` : 'Ready');
           const usable = mediaReady(asset) && !lost;
+          const marker = hover?.projectId === projectId && hover.mediaId === asset.id && (
+            <span className="media-hover-marker" style={{ left: `${hover.ratio * 100}%` }} aria-hidden="true" />
+          );
           return (
             <article
               key={asset.id}
               className={`media-item ${selected.has(asset.id) ? 'selected' : ''} ${reviewedAsset?.id === asset.id ? 'reviewing' : ''}`}
               data-media-id={asset.id}
+              data-scrubs={hoverPreview && mediaReady(asset)}
               draggable={usable}
               onDragStart={(event) => {
                 clearHover();
@@ -857,6 +958,8 @@ export function MediaLibrary({
                 onDragMedia(ids);
               }}
               onDragEnd={() => onDragMedia(null)}
+              onPointerMove={(event) => queueHover(event, asset)}
+              onPointerLeave={leaveHover}
             >
               <input
                 className="media-checkbox"
@@ -874,9 +977,6 @@ export function MediaLibrary({
                   activateReview(asset);
                 }}
                 onFocus={() => activateReview(asset)}
-                onPointerEnter={(event) => queueHover(event, asset)}
-                onPointerMove={(event) => queueHover(event, asset)}
-                onPointerLeave={() => leaveHover(asset.id)}
                 onDoubleClick={() => {
                   if (project && !busy && usable) onInsert([asset.id]);
                 }}
@@ -911,6 +1011,7 @@ export function MediaLibrary({
                       aria-hidden="true"
                     />
                   )}
+                  {view === 'grid' && marker}
                 </span>
                 <span className="media-item-info">
                   <strong>{shortName(asset.name)}</strong>
@@ -946,9 +1047,10 @@ export function MediaLibrary({
                     </span>
                   )}
                 </span>
-                {hover?.projectId === projectId && hover.mediaId === asset.id && (
-                  <span className="media-hover-marker" style={{ left: `${hover.ratio * 100}%` }} aria-hidden="true" />
+                {view === 'list' && hoverPreview && mediaReady(asset) && (
+                  <ScrubStrip frameCount={count} kept={project?.selects[asset.id]} />
                 )}
+                {view === 'list' && marker}
               </button>
               <button
                 className="media-done"

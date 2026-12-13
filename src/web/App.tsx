@@ -80,7 +80,7 @@ import {
   useClipGroup,
 } from './clip-selection.js';
 import { previewCommands, registerLivePreview } from './live-preview.js';
-import { MediaLibrary, type ReviewTarget } from './MediaLibrary.js';
+import { MediaLibrary, type MediaReveal, type ReviewTarget } from './MediaLibrary.js';
 import { nextLayerName } from './move-to-track.js';
 import type { ImageImportResult, ImportActions, ImportKind, ImportResult, RelinkTarget } from './ImportDialog.js';
 import { useProjectImages } from './images.js';
@@ -369,6 +369,9 @@ export function App() {
   const [viewerMode, setViewerMode] = useState<'timeline' | 'source'>('timeline');
   const viewer = useRef(viewerMode);
   viewer.current = viewerMode;
+  // The viewer shown before a Media hover preview, restored when the hover ends without a click.
+  const hoverViewer = useRef<'timeline' | 'source' | null>(null);
+  const [mediaReveal, setMediaReveal] = useState<MediaReveal | null>(null);
   const sourcePlayback = useRef<SourcePlayback | null>(null);
   const [review, reviews] = useReviewTarget(sourcePlayback);
   // A music recording shown in Source preview instead of a video one, and its session-only ranges.
@@ -1861,8 +1864,9 @@ export function App() {
     importMusicPath: (path) => importMusic(() => callOperation('register_music_path', { path }, IMPORT_OPTIONS)),
     importImagePath: (path) => importImages(() => callOperation('register_image_path', { path }, IMPORT_OPTIONS)),
   };
-  const openMedia = (): void => {
+  const openMedia = (focusSearch = false): void => {
     workspace.update({ mediaOpen: true, ...(workspace.viewport.width < 980 ? { inspectorOpen: false } : {}) });
+    if (!focusSearch) return;
     requestAnimationFrame(() =>
       document.querySelector<HTMLInputElement>('[aria-label="Search media"]')?.focus({ preventScroll: true }),
     );
@@ -1906,10 +1910,35 @@ export function App() {
   const reviewSource = (next: ReviewTarget, choose: boolean): void => {
     // Hovering a video recording never interrupts the music or image shown in Source preview.
     if (!choose && stillReviewOpen.current) return;
+    if (choose) hoverViewer.current = null;
+    else hoverViewer.current ??= viewer.current;
     setMusicReview(null);
     setImageReview(null);
     reviews.source(next, choose);
     if (viewer.current !== 'source') setViewerMode('source');
+  };
+  const endReviewHover = (): void => {
+    const previous = hoverViewer.current;
+    hoverViewer.current = null;
+    reviews.endHover();
+    if (previous && previous !== viewer.current) setViewerMode(previous);
+  };
+  // Using Source preview while hovering keeps the hovered recording once the pointer leaves Media.
+  const keepHoveredReview = (): void => {
+    if (hoverViewer.current === null) return;
+    hoverViewer.current = null;
+    reviews.chooseShown();
+  };
+  const showClipSource = (id: string): void => {
+    if (drafting.current || !current.current) return;
+    const placed = calculateLayout(current.current).clips.find((item) => item.clip.id === id);
+    const asset = placed && latestAssets.current.find((item) => item.id === placed.clip.mediaId);
+    if (!placed || !asset || !mediaReady(asset)) return;
+    const playhead = engine.current?.diagnostics().frame ?? placed.start;
+    const offset = playhead >= placed.start && playhead < placed.end ? playhead - placed.start : 0;
+    reviewSource({ mediaId: asset.id, frame: placed.retiming.sourceAt(offset) }, true);
+    if (!workspace.layout.mediaOpen) openMedia();
+    setMediaReveal((previous) => ({ mediaId: asset.id, serial: (previous?.serial ?? 0) + 1 }));
   };
   const reviewMusic = (id: string): void => {
     reviews.close();
@@ -2414,7 +2443,8 @@ export function App() {
               review={review}
               currentReview={reviews.current}
               onReview={reviewSource}
-              onReviewHoverEnd={reviews.endHover}
+              onReviewHoverEnd={endReviewHover}
+              reveal={mediaReveal}
               musicReview={musicReview}
               onReviewMusic={reviewMusic}
               imageReview={imageReview}
@@ -2489,7 +2519,7 @@ export function App() {
                 onSeek={seek}
                 onSeekBoundary={seekBoundary}
                 onRetry={retryPreview}
-                onMedia={openMedia}
+                onMedia={() => openMedia(true)}
                 onImport={() => requestImport()}
                 loading={previewIsLoading(connection, previewReady, previewStartupError)}
                 startupError={previewStartupError}
@@ -2505,6 +2535,8 @@ export function App() {
               role="tabpanel"
               aria-labelledby="source-view-tab"
               hidden={viewerMode !== 'source'}
+              onPointerDownCapture={keepHoveredReview}
+              onFocusCapture={keepHoveredReview}
             >
               <Suspense
                 fallback={
@@ -2741,6 +2773,7 @@ export function App() {
             onSplit={split}
             onDelete={remove}
             onDuplicate={duplicate}
+            onShowSource={showClipSource}
             onQuickTrim={quickTrim}
             timeRange={timeRange}
             onTimeRange={setTimeRange}

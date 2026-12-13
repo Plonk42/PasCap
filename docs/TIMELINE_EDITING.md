@@ -841,8 +841,17 @@ worker, reusing ready/in-flight work. Manual preparation remains for legacy
 unprepared sources and explicit failed/canceled retries; manual batches confirm
 before starting multiple jobs. Startup and hover never queue old recordings.
 
-Prepared recording buttons hover-scrub across the complete source range and show
-a mouse-following marker. The source viewer is separate from the project playhead
+Prepared recordings hover-scrub with a mouse-following marker: in grid view over the thumbnail,
+in list view over the whole review button, where a thin strip along its bottom edge maps that
+width to the whole recording with its kept ranges lit. The card's other controls (checkbox,
+**Range selection done**, add, remove) hold the hovered frame instead of ending the hover. Leaving
+the card without a click returns Source preview to the chosen recording, or closes it, and returns
+to Timeline preview when the hover started there. **Preview on hover** (beside the view buttons,
+an editor preference) turns hover previews off; click and focus still open a recording.
+The clip context menu's **Show in Source preview** opens the clip's recording there, at the
+clip's frame under the playhead (its first frame when the playhead is off it, through retiming
+and reverse), and scrolls Media to it, clearing a search or filter that hides it.
+The source viewer is separate from the project playhead
 and stays out of list flow so recording cards never move under an active hover/drag. Review
 IN/OUT handles, numeric fields and I/O marks are non-destructive. OUT is
 exclusive; handle drafts cancel/release independently of timeline history/autosave.

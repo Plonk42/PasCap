@@ -45,6 +45,7 @@ export function reviewControls(
       if (!hovering) return;
       hovering = false;
       if (chosen) move(chosen);
+      else open(null);
     },
     displayed(next) {
       shown = next;

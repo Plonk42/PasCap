@@ -149,6 +149,8 @@ interface Props {
   draggedMediaIds: readonly string[] | null;
   ranges: MediaSelections;
   onDuplicate: () => void;
+  /** Opens a clip's recording in Source preview at the clip's frame under the playhead. */
+  onShowSource: (clipId: string) => void;
   onQuickTrim: (edge: TrimEdge) => void;
   timeRange: TimelineRange | null;
   onTimeRange: (range: TimelineRange | null) => void;
@@ -806,6 +808,7 @@ export function Timeline(props: Readonly<Props>) {
     draggedMediaIds,
     ranges,
     onDuplicate,
+    onShowSource,
     onScrub,
   } = props;
   const [snapping, setSnapping] = useState(true);
@@ -2147,6 +2150,11 @@ export function Timeline(props: Readonly<Props>) {
             setClipMenu(null);
             onDuplicate();
           }}
+          onShowSource={(clipId) => {
+            setClipMenu(null);
+            onShowSource(clipId);
+          }}
+          assets={assets}
           project={project}
           playhead={frame}
           selected={gradeSelection}
