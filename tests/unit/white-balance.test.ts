@@ -212,6 +212,21 @@ describe('automatic white balance estimator', () => {
     expect(Math.abs(result.temperature)).toBeLessThan(0.15);
   });
 
+  it('does not let a bright textured sky and haze above a neutral landscape warm it', () => {
+    const landscape = frame(320, 180, (x, y) => {
+      if (y < 60) {
+        // Bright sky and distant haze with some cloud texture, so both estimates see it.
+        const cloud = 0.9 + 0.2 * hash(Math.floor(x / 3), Math.floor(y / 3), 11);
+        return [0.45 * cloud, 0.6 * cloud, 0.85 * cloud];
+      }
+      const level = groundLevel(x, y, 12) * 0.6;
+      return [level, level, level];
+    });
+    const result = poolWhiteBalance([estimate(landscape)])!;
+    // A third of the frame is sky: it may tilt the estimate a little, never decide it.
+    expect(Math.abs(result.temperature)).toBeLessThan(0.2);
+  });
+
   it('keeps a sunset warm', () => {
     const sunset = frame(320, 180, (x, y) => {
       if (y < 110) {

@@ -103,10 +103,13 @@ reader is released when done, failed or canceled.
 channel at 250 or more, and their 3 × 3 neighbors, are clipped; linear luma below
 0.002 is noise; both are ignored. Two estimates of the light $e$ in linear BT.709:
 
-- Shades of Gray: $e_c=\big(\tfrac1n\sum c^6\big)^{1/6}$;
+- Shades of Gray: $e_c=\big(\tfrac1n\sum c^2\big)^{1/2}$;
 - 1st-order Gray-Edge: a 3 × 3 binomial blur, central-difference gradient magnitudes
-  per channel, $e_c=\big(\tfrac1n\sum|\nabla c|^6\big)^{1/6}$, away from ignored pixels.
+  per channel, $e_c=\big(\tfrac1n\sum|\nabla c|^2\big)^{1/2}$, away from ignored pixels.
   Large uniform sky, sea or grass have almost no gradient, so they barely count.
+
+The norm is 2: with a higher one the brightest pixels decide, and in landscapes those are the
+blue sky and distant haze, read as a cool light that warms the whole picture.
 
 The frame's light is their per-channel geometric mean, with confidence
 $k=1-\min(1,\angle(e_{SoG},e_{GE})/8°)$. Fewer than 256 usable pixels or edge samples,

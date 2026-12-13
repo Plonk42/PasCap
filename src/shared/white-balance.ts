@@ -2,8 +2,8 @@ import { decode709 } from './color.js';
 
 /** Automatic white balance (#218): starting values, tuned on real footage. */
 export const WHITE_BALANCE = Object.freeze({
-  /** Minkowski norm of Shades of Gray (Finlayson & Trezzi) and 1st-order Gray-Edge (van de Weijer et al.). */
-  norm: 6,
+  /** Minkowski norm of Shades of Gray (Finlayson & Trezzi) and 1st-order Gray-Edge (van de Weijer et al.): a higher one lets bright sky and haze stand for the light. */
+  norm: 2,
   /** A pixel with any channel at or above this code is clipped: it and its 3×3 neighborhood are ignored. */
   clippedCode: 250,
   /** Pixels darker than this linear luma are too noisy to carry color. */
