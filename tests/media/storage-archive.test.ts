@@ -27,7 +27,7 @@ describe.skipIf(!enabled)('current-schema storage/archive integration · generat
     await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
   });
 
-  it('loads strict current-schema grades, fourteen-setting grade keyframes and Opacity keys, and preserves unsupported earlier versions', async () => {
+  it('loads strict current-schema grades, fifteen-setting grade keyframes and Opacity keys, and preserves unsupported earlier versions', async () => {
     const root = await temp();
     const store = new ProjectStore(root);
     const project = createProject('strict-current', 'Strict current document');
@@ -60,7 +60,7 @@ describe.skipIf(!enabled)('current-schema storage/archive integration · generat
     expect(saved.adjustments).toEqual(project.adjustments);
     expect(saved.layers[0]!.transform.keyframes).toEqual(project.layers[0]!.transform.keyframes);
     for (const keyframe of saved.adjustments[0]!.keyframes) {
-      expect(Object.keys(keyframe.values)).toHaveLength(14);
+      expect(Object.keys(keyframe.values)).toHaveLength(15);
       expect(keyframe.values).not.toHaveProperty('speed');
       expect(keyframe.values).not.toHaveProperty('opacity');
       expect(keyframe.values).toHaveProperty('temperature');

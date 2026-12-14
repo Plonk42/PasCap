@@ -57,14 +57,29 @@ function ordinaryKeys<K extends SavedKey>(keys: readonly K[], base: object): K[]
   return result.sort((left, right) => left.frame - right.frame);
 }
 
-/** The keyframes of a saved project as schema 33 opens them. */
+/** A grade as schema 34 opens an earlier one: Shadow tint neutral and keyed nowhere. */
+function shadowTinted<G extends { color: object; keyframes: readonly SavedKey[] }>(grade: G): G {
+  return {
+    ...grade,
+    color: { ...grade.color, shadowTint: 0 },
+    keyframes: grade.keyframes.map((key) => ({
+      ...key,
+      values: { ...key.values, shadowTint: null },
+      easing: { ...key.easing, shadowTint: null },
+    })),
+  };
+}
+
+/** The keyframes of a saved project as this build opens them, with a neutral Shadow tint. */
 function ordinary(saved: ProjectDocument): Pick<ProjectDocument, 'clips' | 'adjustments' | 'layers'> {
   return {
     clips: saved.clips.map((clip) => ({
       ...clip,
-      grade: { ...clip.grade, keyframes: ordinaryKeys(clip.grade.keyframes, clip.grade.color) },
+      grade: shadowTinted({ ...clip.grade, keyframes: ordinaryKeys(clip.grade.keyframes, clip.grade.color) }),
     })),
-    adjustments: saved.adjustments.map((item) => ({ ...item, keyframes: ordinaryKeys(item.keyframes, item.color) })),
+    adjustments: saved.adjustments.map((item) =>
+      shadowTinted({ ...item, keyframes: ordinaryKeys(item.keyframes, item.color) }),
+    ),
     layers: saved.layers.map((layer) => ({
       ...layer,
       transform: { ...layer.transform, keyframes: ordinaryKeys(layer.transform.keyframes, layer.transform.base) },
@@ -214,10 +229,11 @@ describe('project compatibility', () => {
     expect(look.keyframes.map((key) => key.frame)).toEqual([2, 47, 48]);
     expect(look.keyframes[1]!.values.exposure).toBeNull();
     expect(new Set(Object.values(look.keyframes[1]!.easing).filter(Boolean))).toEqual(new Set(['hold']));
+    // Shadow tint came with schema 34: neutral before.
     for (let frame = 0; frame < look.duration; frame += 0.25)
       for (const setting of GRADE_SETTINGS)
         expect(gradeColorAt(look, frame)[setting]).toBe(
-          savedValue(savedLook.keyframes, setting, frame, savedLook.color[setting]),
+          setting in savedLook.color ? savedValue(savedLook.keyframes, setting, frame, savedLook.color[setting]) : 0,
         );
     expect(JSON.stringify(loaded)).not.toContain('"reset"');
     const frozen = JSON.parse(await readFile(path.join(FIXTURES, 'schema-33.json'), 'utf8')) as ProjectDocument;
@@ -271,6 +287,19 @@ describe('project compatibility', () => {
     expect(() => upgradeProject(saved)).toThrow(
       `Clip ${clip.id} would need 65 keyframes, more than 64, to keep its default keyframes as ordinary ones.`,
     );
+  });
+
+  it('opens schema-33 grades with a neutral Shadow tint, and keeps the Shadow tint of schema-34 grades', async () => {
+    const older = JSON.parse(await readFile(path.join(FIXTURES, 'schema-33.json'), 'utf8')) as ProjectDocument;
+    const before = structuredClone(older);
+    const upgraded = projectSchema.parse(upgradeProject(older));
+    expect(upgraded).toEqual({ ...older, ...ordinary(older), schemaVersion: PROJECT_SCHEMA_VERSION });
+    expect(older).toEqual(before);
+    for (const clip of upgraded.clips) expect(gradeColorAt(clip.grade, 0).shadowTint).toBe(0);
+    const saved = JSON.parse(await readFile(path.join(FIXTURES, 'schema-34.json'), 'utf8')) as ProjectDocument;
+    const tinted = saved.clips.find((clip) => clip.grade.color.shadowTint !== 0)!;
+    expect(tinted.grade.keyframes.some((key) => key.values.shadowTint !== null)).toBe(true);
+    expect(projectSchema.parse(upgradeProject(saved))).toEqual(saved);
   });
 
   it('rejects projects saved with track Color or British field names, with the reason, and leaves their files unchanged', async () => {

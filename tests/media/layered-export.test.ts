@@ -947,7 +947,7 @@ describe.skipIf(!enabled)('current-schema layered native export · disposable sy
     120_000,
   );
 
-  it('exports shared track opacity and nine independently participating color channels over clip speed curves across dissolves, gaps and hidden black holds', async () => {
+  it('exports shared track opacity and ten independently participating color channels over clip speed curves across dissolves, gaps and hidden black holds', async () => {
     const project = createProject('native-compound', 'Compound keyed layers');
     project.layers.push(layer('video-2'), layer('video-3'), { ...layer('video-4'), enabled: false });
     faded(project.layers[0]!, 0.7);
@@ -965,11 +965,20 @@ describe.skipIf(!enabled)('current-schema layered native export · disposable sy
       opacityKey(10, 0.8, 'smooth'),
       opacityKey(24, 0.45, 'hold'),
     ];
-    // The nine channels animate independently in project time on an adjustment grading the whole film.
+    // The ten channels animate independently in project time on an adjustment grading the whole film.
     const channels = [
       gradePoint(
         0,
-        { temperature: -0.8, exposure: -0.5, hue: -25, saturation: 0.7, vibrance: 0.3, whites: -0.4, blacks: -0.2 },
+        {
+          temperature: -0.8,
+          shadowTint: -0.6,
+          exposure: -0.5,
+          hue: -25,
+          saturation: 0.7,
+          vibrance: 0.3,
+          whites: -0.4,
+          blacks: -0.2,
+        },
         'smooth',
       ),
       gradePoint(4, { brightness: 0.02, contrast: 1.1, tint: 0.6 }, 'ease-in'),
@@ -978,7 +987,7 @@ describe.skipIf(!enabled)('current-schema layered native export · disposable sy
         { temperature: 0.9, exposure: 0.4, hue: 30, saturation: 1.2, vibrance: -0.25, whites: -0.35 },
         'ease-out',
       ),
-      gradePoint(12, { brightness: 0.06, contrast: 1.25, blacks: -0.1, tint: -0.7 }),
+      gradePoint(12, { brightness: 0.06, contrast: 1.25, blacks: -0.1, tint: -0.7, shadowTint: 0.5 }),
       gradePoint(18, { whites: 0.3, blacks: 0.15 }, 'hold'),
     ];
     // Shadows, Highlights and HDR are source-tap stages, covered by tests/media/spatial-transforms.test.ts.

@@ -2,7 +2,7 @@
 
 Current contract for Phase 1 of [#167](https://github.com/Plonk42/PasCap/issues/167), writing
 clip grades since [#285](https://github.com/Plonk42/PasCap/issues/285): an **Auto** action that
-analyzes a clip and writes a balanced correction into eleven scalar settings of its
+analyzes a clip and writes a balanced correction into twelve scalar settings of its
 [clip grade](ROW_APPEARANCE.md#clip-grades), either as the grade's values or as a keyframe at the
 playhead. It only chooses values: no schema, grade stage, render, export or decoder changes, and
 it makes no CapCut parity claim. The clip grade replaces the clip-owned correction #167 planned
@@ -43,14 +43,14 @@ of its own:
 
 - **Grade values** (whole clip; **each clip's grade** for every clip) replaces the values of
   each analyzed clip's grade, from any source.
-- **Keyframe** (at playhead) keys the eleven settings of the clip's grade at the source frame
+- **Keyframe** (at playhead) keys the twelve settings of the clip's grade at the source frame
   shown at the playhead. A keyframe takes the light at the playhead, so it needs the Playhead
   source: with This clip it is unavailable (**needs Playhead**), with every clip too (**this clip
   only**: keyframes go to the selected clip only, at the playhead), and choosing either returns
   Apply as to Grade values. It is also unavailable, with the reason, when the grade holds
   64 keyframes and none is at that source frame.
 
-Auto opens on This clip and Grade values while the grade animates none of the eleven settings, on
+Auto opens on This clip and Grade values while the grade animates none of the twelve settings, on
 Playhead and Keyframe once it animates any of them and the playhead is on the clip. Changing the
 source starts its own analysis; changing Apply as reuses it. While it runs the popover shows
 **Analyzing n/N frames…** (16 per analyzed clip) and **Cancel**. Then:
@@ -67,13 +67,13 @@ source starts its own analysis; changing Apply as reuses it. While it runs the p
 - **Apply** commits one Undo step and closes the popover. Hue, HDR, Local contrast, HSL,
   curves, adjustments, the tracks, Detail and other clips are untouched.
   - Grade values: one `color` edit per analyzed clip (`clipIds` of one clip), the scaled
-    correction replacing its grade's Temperature, Tint, Saturation, Vibrance, Exposure,
-    Brightness, Contrast, Highlights, Shadows, Whites and Blacks, except the ones that grade
-    animates; no keyframe changes. Apply is unavailable when nothing would change.
-  - Keyframe: the eleven settings are captured at the source frame exactly like their
+    correction replacing its grade's Temperature, Tint, Shadow tint, Saturation, Vibrance,
+    Exposure, Brightness, Contrast, Highlights, Shadows, Whites and Blacks, except the ones that
+    grade animates; no keyframe changes. Apply is unavailable when nothing would change.
+  - Keyframe: the twelve settings are captured at the source frame exactly like their
     diamonds, in one transaction: a new keyframe gets Linear Easing; an existing one is
     joined (each joining setting adopts the Easing the keyframe's settings agree on, else
-    Linear) and its values of the eleven are overwritten. The grade's values and other
+    Linear) and its values of the twelve are overwritten. The grade's values and other
     keyframes are untouched.
 - **Cancel**, Escape anywhere in the popover (a slider drag first cancels itself) or a
   click outside closes it and restores the preview, without an edit.
@@ -92,13 +92,13 @@ interpolation follows the light between them, within the clip only.
 The editor keeps each analysis in session memory, never saved or in history: one per
 clip, one per clip and playhead and one per track's clips as analyzed. Reopening Auto on the
 same frames skips decoding and starts at the intensity last applied, so the user can
-lower it later; **Apply** then replaces the eleven settings again, including manual edits to
+lower it later; **Apply** then replaces the twelve settings again, including manual edits to
 them. The memory is dropped when a clip's source range or its proxy changes, on another
 project and on reload.
 
 Intensity $p$ scales the fitted correction from neutral by $a=p/80\%$ (`balancedIntensity`):
-Temperature, Tint, Vibrance, Exposure, Brightness, Highlights, Shadows, Whites and Blacks by $a$,
-Contrast and Saturation as $A^a$, each kept within its setting's range and rounded to
+Temperature, Tint, Shadow tint, Vibrance, Exposure, Brightness, Highlights, Shadows, Whites and
+Blacks by $a$, Contrast and Saturation as $A^a$, each kept within its setting's range and rounded to
 thousandths. So 40% is half the correction and 100% is 1.25 times it. Temperature, Tint and
 Exposure are log-gains, so half the correction is the geometric midpoint of the light change.
 
@@ -221,6 +221,25 @@ then pushed it as far as the scene's muted colors (#225). The 90th percentile ma
 the limit apply where strong colors fill a tenth of the frame or more, such as a sky,
 not to a small red jacket. Intensity above 80% raises both settings for a bolder look.
 
+**Shadow tint** ([#342](https://github.com/Plonk42/PasCap/issues/342)). Fitted last, on the
+output of Auto's own grade (white balance, tone, Saturation and Vibrance), from the same pixel
+subsamples. The output shadows' cast is measured as a Tint, $\log_2\big(G^2/(RB)\big)$ of each
+frame's weighted mean linear color, each pixel weighted by
+[`shadowTintWeight`](TEMPERATURE_AND_TINT.md#shadow-tint) of the encoded mean of its channels
+times $\min(1,\ \text{level}/0.1)$ (`shadowFloor`: near-black pixels are mostly noise).
+Luma instead of the channels' mean would count blue and magenta pixels as darker than green
+ones and find a magenta cast in neutral shade. The cast is the median over the frames whose
+shadows weigh at least 5% of their sampled pixels (`shadowShare`). When it is magenta
+(negative), bisection finds the green (negative) Shadow tint that removes `shadowTintStrength`
+(1: all) of it, then soft-limits it to $0.6\tanh(S/0.6)$ (`shadowTintLimit`: a strong cast, such as
+haze over shaded distant slopes, is mostly but not wholly removed); Auto never sets a magenta Shadow
+tint, and leaves 0 when the shadows are green,
+neutral or too few. Daylight barely leaves the blue–amber axis, but shadows lit by a blue sky
+on reddish rock and earth turn violet in drone footage, and Shadows, Saturation and Vibrance
+make it show. Tint stays trusted little (0.3 of its estimate, see
+[white balance](TEMPERATURE_AND_TINT.md#automatic-white-balance)) so skies do not turn cyan:
+Shadow tint fixes the shadows without moving the sky.
+
 ### Differences from the issue's proposal
 
 The issue's starting estimator was tuned on synthetic fixtures, and could not meet its own
@@ -291,11 +310,13 @@ color as with Saturation alone. No owner recording was analyzed for this change.
 - The strong-color limit does not know what a sky is: any strong colors filling a tenth
   of the frame take Saturation's share away from the whole picture, and a sky paler than
   0.7 saturation may rise to it.
+- Shadow tint only removes a magenta cast, never a green one, and does not know what the shade
+  shows: dark violet or magenta subjects filling it count as a cast and are greened too.
 - The scalar tone settings approximate, not reproduce, a camera's flat-to-Rec.709
   conversion; Auto never sets color curves.
 - The unit tests use synthetic fixtures only: neutral, flat, under- and overexposed, casts,
   hazy, snow, night, sunset, sky and sea, skies over snow or filling the frame, muted and
-  monochrome color, and an outlier frame. The constants were then set
+  monochrome color, sky-lit shade, and an outlier frame. The constants were then set
   on the real flights above; neither qualifies other cameras, color profiles or scenes.
 
 ## Validation
@@ -312,7 +333,9 @@ outlier frame among 16; hazy, snow, night, sunset,
 sky and sea; a sky filling the frame whose strongest tenth rises by at most 0.05 and a sky
 over snow kept within 0.05 of its saturation, Saturation giving way first; muted colors
 raised by both settings, very
-colorful ones lowered by Saturation, monochrome ones untouched; intensity scaling, exaggeration within bounds and frame selection. Editor tests cover the target (the graded clip, wherever the playhead is, and each clip of its track) and the keyframe window (reversed and retimed), the clip grade edits (one per clip, one Undo step, kept through a trim), the keyframe capture at the source frame (new, joined, 64-keyframe limit), the initial choice, animated settings and session memory. A
+colorful ones lowered by Saturation, monochrome ones untouched; violet sky-lit shade made
+neutral by a green Shadow tint without moving Tint, green or neutral shade keeping Shadow tint 0;
+intensity scaling, exaggeration within bounds and frame selection. Editor tests cover the target (the graded clip, wherever the playhead is, and each clip of its track) and the keyframe window (reversed and retimed), the clip grade edits (one per clip, one Undo step, kept through a trim), the keyframe capture at the source frame (new, joined, 64-keyframe limit), the initial choice, animated settings and session memory. A
 browser test checks, on a generated flat proxy, that Apply at the initial 80% writes
 exactly the estimator's result for the pixels the page decodes into the clip's grade, as values and as keyframes at two frames, and each clip's own correction for every clip of a track; it previews without editing and covers
 Undo, intensity including 100%, reuse without decoding, animated settings, cancellation, selecting another clip and failures, including a black clip named among the track's. The analyzed pixels equal the compositor input, as checked for Auto white

@@ -79,9 +79,9 @@ navigation and show Import guidance without a POST. Internal ready-Media-to-Time
 dragging remains supported. Imports reference originals; generated proxies/
 thumbnails, project/registry metadata, exports/receipts and scratch are the only
 new local data, not duplicate original footage. Projects use the strict current schema with
-a complete required grade on every clip (Color, including Temperature/Tint/Vibrance/Whites/Blacks/HDR/Local
-contrast and static HSL/curves, and keyframes with fourteen nullable channels: twelve scalar
-color settings, including `temperature`, `tint`, `vibrance`, `whites` and `blacks`, `hdr` and
+a complete required grade on every clip (Color, including Temperature/Tint/Shadow tint/Vibrance/Whites/Blacks/HDR/Local
+contrast and static HSL/curves, and keyframes with fifteen nullable channels: thirteen scalar
+color settings, including `temperature`, `tint`, `shadowTint`, `vibrance`, `whites` and `blacks`, `hdr` and
 `localContrast`), the project's `adjustments`,
 no clip color/correction/opacity/spatial fields, a required boolean clip `reverse`, required video track `transform` base/per-setting project-frame keyframes,
 Opacity (0–1, 1 on new tracks) included, and

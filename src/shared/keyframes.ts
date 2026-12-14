@@ -7,7 +7,7 @@ export const interpolationSchema = z.enum(['hold', 'linear', 'ease-in', 'ease-ou
 export type Interpolation = z.infer<typeof interpolationSchema>;
 export type KeyframeSetting = 'opacity' | ScalarColorSetting;
 
-/** One ordered control catalog for the fifteen independently participating track channels. */
+/** One ordered control catalog for the sixteen independently participating track channels. */
 export const KEYFRAME_SETTINGS = Object.freeze(
   (
     [
@@ -25,6 +25,7 @@ export const layerKeyValuesSchema = z
     opacity: described(z.number().min(0).max(1), 'Opacity, 0 (transparent) to 1 (opaque).').nullable(),
     temperature: colorSchema.shape.temperature.nullable(),
     tint: colorSchema.shape.tint.nullable(),
+    shadowTint: colorSchema.shape.shadowTint.nullable(),
     exposure: colorSchema.shape.exposure.nullable(),
     brightness: colorSchema.shape.brightness.nullable(),
     contrast: colorSchema.shape.contrast.nullable(),
@@ -52,6 +53,7 @@ export const EMPTY_KEY_VALUES: Readonly<LayerKeyValues> = Object.freeze({
   opacity: null,
   temperature: null,
   tint: null,
+  shadowTint: null,
   exposure: null,
   brightness: null,
   contrast: null,

@@ -75,7 +75,7 @@ describe('strict current-schema static advanced grade color', () => {
           }).success,
         ).toBe(false);
     }
-    expect(KEYFRAME_SETTINGS).toHaveLength(15);
+    expect(KEYFRAME_SETTINGS).toHaveLength(16);
     expect(
       projectSchema.safeParse({ ...document, clips: [{ ...createClip('c', 'm', 0, 2), color: NEUTRAL_COLOR }] })
         .success,

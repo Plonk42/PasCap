@@ -169,7 +169,7 @@ async function pageFrame(
   };
 }
 
-const eleven = (color: ColorSettings): AutoCorrection =>
+const autoValues = (color: ColorSettings): AutoCorrection =>
   Object.fromEntries(AUTO_ADJUST_SETTINGS.map((setting) => [setting, color[setting]])) as AutoCorrection;
 const gradeOf = (document: ProjectDocument, clipId: string) => document.clips.find((clip) => clip.id === clipId)!.grade;
 const images = (page: Page) => page.getByRole('region', { name: 'Images', exact: true });
@@ -268,7 +268,7 @@ test('matches clips to an image of the project, as shot, until it leaves the pro
   const matched = matchFrame({ frame: reference, color: createColorSettings() }, { frame: target, color: shotColor })!;
   await apply.click();
   await expect
-    .poll(async () => eleven(gradeOf(await current(page), 'shot').color))
+    .poll(async () => autoValues(gradeOf(await current(page), 'shot').color))
     .toEqual(towardsMatch(shotColor, matched.correction, 1));
   expect(gradeOf(await current(page), 'hero')).toEqual(gradeOf(before, 'hero'));
 

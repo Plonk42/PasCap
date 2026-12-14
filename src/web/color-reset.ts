@@ -11,7 +11,7 @@ import { colorTarget, ownerTarget, type ColorOwner } from './color-owner.js';
 
 /** Visible grouping of the Color section; storage and keyframe channel order stay unchanged. */
 export const COLOR_GROUPS: readonly { name: string; settings: readonly ScalarColorSetting[] }[] = [
-  { name: 'Color', settings: ['temperature', 'tint', 'hue', 'saturation', 'vibrance'] },
+  { name: 'Color', settings: ['temperature', 'tint', 'shadowTint', 'hue', 'saturation', 'vibrance'] },
   { name: 'Light', settings: ['exposure', 'brightness', 'contrast', 'highlights', 'shadows', 'whites', 'blacks'] },
   { name: 'Effects', settings: ['hdr', 'localContrast'] },
 ];

@@ -51,8 +51,8 @@ Usage belongs in [the user guide](../USER_GUIDE.md) and
 - Video contracts do not change: 1–8 uniform tracks, required Ripple/transitions/
   opening/closing fades and video track-owned Transform base/per-setting project-frame
   keyframes, Opacity (0–1) included. Color belongs to clip grades and adjustments, whose
-  keyframes have fourteen nullable channels: twelve scalar color fields (including
-  `temperature`, `tint`, `vibrance`, `whites` and `blacks`), `hdr` and `localContrast`;
+  keyframes have fifteen nullable channels: thirteen scalar color fields (including
+  `temperature`, `tint`, `shadowTint`, `vibrance`, `whites` and `blacks`), `hdr` and `localContrast`;
   HSL/curves remain static. Video tracks have no Color, Opacity or keyframes of their own,
   and there is no clip color/correction or clip opacity. Clip-only constant/custom source-frame
   speed retains its ownership and retiming, plus a required boolean clip `reverse`.

@@ -40,6 +40,7 @@ test.beforeEach(async ({ page, request }) => {
         {
           temperature: 0.3,
           tint: -0.2,
+          shadowTint: -0.25,
           exposure: 0.5,
           brightness: 0.1,
           contrast: 1.2,
@@ -154,8 +155,8 @@ test('all participants reuse their main control bounds and resets with one exact
     );
   }
   const row = await editAdjustmentPoint(page, 10);
-  expect(COLOR_CONTROLS).toHaveLength(14);
-  await expect(row.locator('.layer-keyframe-point-values').getByRole('spinbutton')).toHaveCount(14);
+  expect(COLOR_CONTROLS).toHaveLength(15);
+  await expect(row.locator('.layer-keyframe-point-values').getByRole('spinbutton')).toHaveCount(15);
   for (const setting of COLOR_CONTROLS) {
     const name = `${setting.label} keyframe value 10`;
     await expect(row.getByRole('spinbutton', { name, exact: true })).toBeEnabled();

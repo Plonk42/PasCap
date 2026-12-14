@@ -151,7 +151,7 @@ Import guidance, **without a POST**. Internal dragging of ready registered Media
 into Timeline remains unchanged. Uncertain registration results are not retried
 automatically; check Media/Activity before resubmitting.
 
-The strict current schema requires a complete clip grade (Color with Temperature/Tint/Vibrance/Whites/Blacks/HDR/Local contrast and static HSL/curves, plus keyframes), project adjustments, track Transform with Opacity, a boolean clip `reverse`, per-track Ripple, transitions and fades, and a required
+The strict current schema requires a complete clip grade (Color with Temperature/Tint/Shadow tint/Vibrance/Whites/Blacks/HDR/Local contrast and static HSL/curves, plus keyframes), project adjustments, track Transform with Opacity, a boolean clip `reverse`, per-track Ripple, transitions and fades, and a required
 0–8 music track `music` array of clips joined by transitions (`[]` without music); proxy/PCM formats are
 unchanged and the registries are version 3 (videos) and 2 (music), with full-content checksums. Only generated
 proxies/thumbnails, metadata,
@@ -418,9 +418,9 @@ and undoable, and never move music, other tracks, Transform keyframes or adjustm
 ## Keyframes, time ruler and transitions
 
 Color keyframes belong to a **clip grade** or an **adjustment**, never to a video track. Each
-has fourteen required nullable channels: twelve scalar color settings, **HDR** (`hdr`) and
+has fifteen required nullable channels: thirteen scalar color settings, **HDR** (`hdr`) and
 **Local contrast** (`localContrast`), enabled independently.
-In control order: `temperature`, `tint`, `exposure`,
+In control order: `temperature`, `tint`, `shadowTint`, `exposure`,
 `brightness`, `contrast`, `hue`, `saturation`, `vibrance`, `highlights`, `shadows`, `whites`, `blacks`, `hdr`, `localContrast`.
 Static HSL/curves are not animation channels; speed is clip-only.
 A clip grade's keyframes sit at source frames of its recording and travel with its footage
@@ -557,7 +557,7 @@ shortcuts.
 ### Channel navigation
 
 Each section's keyframe line has one native **Previous/Next** pair, beside the keyframe count it visits.
-Color visits the twelve scalar, HDR and Local contrast keyframes of the clip grade or adjustment
+Color visits the thirteen scalar, HDR and Local contrast keyframes of the clip grade or adjustment
 it edits. Speed visits all
 retained custom speed source keyframes of the selected clip, including off-trim
 keyframes and original exclusive OUT, previewing the nearest mapped image through
@@ -776,8 +776,8 @@ snapshots are independent of the open project. Projects and receipt snapshots sa
 current schema, with track Color or British spelling, are rejected with the reason and left unchanged, without
 fabricated defaults or upgrade. There is no automatic deletion. Saved `clip.opacity` and a
 track's `color`, `opacity` or `keyframes` are rejected, not ignored or defaulted. Grade
-keyframes require exactly fourteen nullable channels: twelve scalar color fields (including
-required `temperature`, `tint`, `vibrance`, `whites` and `blacks`), `hdr` and `localContrast`.
+keyframes require exactly fifteen nullable channels: thirteen scalar color fields (including
+required `temperature`, `tint`, `shadowTint`, `vibrance`, `whites` and `blacks`), `hdr` and `localContrast`.
 Every grade requires those bases and static HSL/curves; missing fields are invalid.
 Recreate such projects and deliberately import recordings/music
 to reuse registered sources/verified ready proxies. Confirmed project deletion removes only its saved
@@ -1112,4 +1112,4 @@ qualification are tracked in [#6](https://github.com/Plonk42/PasCap/issues/6),
 PasCap runs natively ([DEPLOYMENT.md](DEPLOYMENT.md)). Actual-commit correctness results are available in
 [GitHub Actions](https://github.com/Plonk42/PasCap/actions).
 
-Every clip grade and adjustment includes static **HSL ranges** and **Color curves**, each in its own collapsible section of the Color tab after Color. They stay active whether or not its twelve scalar channels are keyed, travel with the clip grade or stay with the adjustment, and are copied by split, cut and duplicate with the grade. They are not speed curves or new animation channels. See [the HSL/curves contract](design/HSL_AND_CURVES.md).
+Every clip grade and adjustment includes static **HSL ranges** and **Color curves**, each in its own collapsible section of the Color tab after Color. They stay active whether or not its thirteen scalar channels are keyed, travel with the clip grade or stay with the adjustment, and are copied by split, cut and duplicate with the grade. They are not speed curves or new animation channels. See [the HSL/curves contract](design/HSL_AND_CURVES.md).

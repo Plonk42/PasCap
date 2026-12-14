@@ -130,7 +130,10 @@ export const editCommandSchema = z.discriminatedUnion('type', [
     {
       clipIds: described(z.array(idSchema).min(1).optional(), 'Clips whose grade to set, each once; or adjustmentId.'),
       adjustmentId: colorAdjustmentId,
-      color: described(colorSchema, 'Every Color setting: twelve scalar settings, hdr, localContrast, hsl and curves.'),
+      color: described(
+        colorSchema,
+        'Every Color setting: thirteen scalar settings, hdr, localContrast, hsl and curves.',
+      ),
     },
   ),
   command(

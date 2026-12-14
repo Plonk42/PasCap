@@ -352,7 +352,7 @@ test('Color groups its sliders under labeled headings, each with a one-step grou
   await fixture(page, document);
   await inspectorTab(page, 'Adjustment');
   const groups = {
-    Color: ['Temperature', 'Tint', 'Hue', 'Saturation', 'Vibrance'],
+    Color: ['Temperature', 'Tint', 'Shadow tint', 'Hue', 'Saturation', 'Vibrance'],
     Light: ['Exposure', 'Brightness', 'Contrast', 'Highlights', 'Shadows', 'Whites', 'Blacks'],
     Effects: ['HDR', 'Local contrast'],
   };
@@ -893,9 +893,9 @@ test('common widgets fit 270px inspectors at the default and minimum viewports w
             };
           }),
       );
-      // Clip: speed rate and three Detail values; clip grade: fourteen Color and three HSL; adjustment: fourteen
+      // Clip: speed rate and three Detail values; clip grade: fifteen Color and three HSL; adjustment: fifteen
       // Color, three HSL and three stored values; Track: nine Transform settings including Opacity; Audio: gain.
-      const expected = { Clip: 4, 'Clip grade': 17, Adjustment: 20, Track: 9, Audio: 1 }[tab];
+      const expected = { Clip: 4, 'Clip grade': 18, Adjustment: 21, Track: 9, Audio: 1 }[tab];
       expect(widgets.length, `${width}px ${tab}`).toBe(expected);
       for (const widget of widgets) {
         expect(widget.inputs, `${width}px ${widget.name}`).toBe(2);

@@ -7,6 +7,8 @@ import {
   encode709,
   gradePixel,
   isNeutralAdvancedColor,
+  SHADOW_TINT_RANGE,
+  shadowTintWeight,
   temperatureTintGains,
   type RGB,
 } from '../../src/shared/color.js';
@@ -27,7 +29,7 @@ describe('normalized linear Temperature and Tint', () => {
     expect(compilePixelGrade(settings)(input)).toBe(input);
     expect(createClip('shot', 'rec', 0, 10).grade.color).toEqual(settings);
     expect(createAdjustment('look', 0, 10).color).toEqual(settings);
-    expect(Object.keys(layerKeyAsGradeKey(layerKeyframe(0, EMPTY_KEY_VALUES, 'linear')).values)).toHaveLength(14);
+    expect(Object.keys(layerKeyAsGradeKey(layerKeyframe(0, EMPTY_KEY_VALUES, 'linear')).values)).toHaveLength(15);
     const project = createProject('strict', 'Strict');
     expect(project.schemaVersion).toBe(PROJECT_SCHEMA_VERSION);
     for (const schemaVersion of EARLIER_SCHEMA_VERSIONS)
@@ -120,5 +122,47 @@ describe('normalized linear Temperature and Tint', () => {
         }
       }
     }
+  });
+});
+
+describe('Shadow tint', () => {
+  const tinted = (code: number, shadowTint: number): RGB =>
+    gradePixel([code, code, code], { ...createColorSettings(), shadowTint });
+  const linearLuma = (rgb: RGB): number =>
+    rgb.reduce((sum, code, channel) => sum + decode709(code) * luma[channel]!, 0);
+
+  it('fades from whole in the shadows to none from the light, by encoded luma', () => {
+    const [full, none] = SHADOW_TINT_RANGE;
+    expect(shadowTintWeight(0)).toBe(1);
+    expect(shadowTintWeight(full)).toBe(1);
+    expect(shadowTintWeight((full + none) / 2)).toBeCloseTo(0.5, 12);
+    expect(shadowTintWeight(none)).toBe(0);
+    expect(shadowTintWeight(1)).toBe(0);
+  });
+
+  it('greens or magentas the dark tones only, keeping a gray its luminance', () => {
+    for (const shadowTint of [-1, -0.4, 0.4, 1]) {
+      const dark = tinted(0.15, shadowTint);
+      expect((dark[0] - dark[1]) * shadowTint).toBeGreaterThan(0);
+      expect(dark[0]).toBeCloseTo(dark[2], 12);
+      expect(linearLuma(dark)).toBeCloseTo(decode709(0.15), 12);
+      const light = tinted(0.7, shadowTint);
+      light.forEach((code) => expect(code).toBeCloseTo(0.7, 12));
+    }
+    // Half of it halfway through the fade, and all of it in the shadows: a Tint of the same size on the dark tones.
+    const shadow = gradePixel([0.15, 0.15, 0.15], { ...createColorSettings(), tint: -0.6 });
+    tinted(0.15, -0.6).forEach((code, channel) => expect(code).toBeCloseTo(shadow[channel]!, 12));
+    const middle = tinted(0.4, -0.6);
+    const half = gradePixel([0.4, 0.4, 0.4], { ...createColorSettings(), tint: -0.3 });
+    middle.forEach((code, channel) => expect(code).toBeCloseTo(half[channel]!, 12));
+  });
+
+  it('is a strict −1…1 setting, neutral at 0, like every Color setting', () => {
+    const settings = createColorSettings();
+    expect(settings.shadowTint).toBe(0);
+    for (const value of [-1.000001, 1.000001, NaN, null])
+      expect(colorSchema.safeParse({ ...settings, shadowTint: value }).success).toBe(false);
+    const { shadowTint: _shadowTint, ...missing } = settings;
+    expect(colorSchema.safeParse(missing).success).toBe(false);
   });
 });

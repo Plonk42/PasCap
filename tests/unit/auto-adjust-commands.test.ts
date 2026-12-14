@@ -67,6 +67,7 @@ const grade = (document: ProjectDocument, clipId: string) => document.clips.find
 const CORRECTION: AutoCorrection = {
   temperature: 0.3,
   tint: -0.1,
+  shadowTint: -0.15,
   saturation: 1.44,
   vibrance: 0.25,
   exposure: 0.6,
@@ -142,7 +143,7 @@ describe('Auto adjust edit', () => {
   }
   const look = (document: ProjectDocument) => adjustmentColorOwner(document.adjustments[0]!, 'look');
 
-  it('replaces the eleven settings with the scaled correction in one Color edit and one Undo step', () => {
+  it('replaces the twelve settings with the scaled correction in one Color edit and one Undo step', () => {
     const document = adjusted();
     const item = document.adjustments[0]!;
     item.color = { ...item.color, hue: 12, vibrance: 0.4, hdr: 0.3, localContrast: 0.2, exposure: -1 };
@@ -185,7 +186,7 @@ describe('Auto adjust edit', () => {
     expect(next.adjustments[0]!.keyframes).toEqual(item.keyframes);
   });
 
-  it('has nothing to apply when all eleven settings are animated', () => {
+  it('has nothing to apply when all twelve settings are animated', () => {
     const document = adjusted();
     document.adjustments[0]!.keyframes = [
       layerKeyAsGradeKey(
@@ -195,6 +196,7 @@ describe('Auto adjust edit', () => {
             ...EMPTY_KEY_VALUES,
             temperature: 0,
             tint: 0,
+            shadowTint: 0,
             saturation: 1,
             vibrance: 0,
             exposure: 0,
@@ -375,7 +377,7 @@ describe('Auto adjust keyframe', () => {
     expect(autoAdjustTarget(context(document, 'a', 11), 'playhead').target).not.toBeNull();
   });
 
-  it('keys the eleven settings at the source frame shown, in one Undo step, joining or overwriting a keyframe there', () => {
+  it('keys the twelve settings at the source frame shown, in one Undo step, joining or overwriting a keyframe there', () => {
     const document = project();
     grade(document, 'a').color.exposure = -0.4;
     grade(document, 'a').keyframes = [

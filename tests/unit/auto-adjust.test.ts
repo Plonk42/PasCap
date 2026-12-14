@@ -9,7 +9,7 @@ import {
   toneStatistics,
   type AutoCorrection,
 } from '../../src/shared/auto-adjust.js';
-import { decode709, encode709, temperatureTintGains } from '../../src/shared/color.js';
+import { decode709, encode709, shadowTintWeight, temperatureTintGains } from '../../src/shared/color.js';
 import {
   frameIlluminant,
   poolWhiteBalance,
@@ -386,12 +386,61 @@ describe('Auto adjust estimator', () => {
       meanSaturation(saturations(view, isSky)) + AUTO_ADJUST.strongMargin,
     );
   });
+
+  /** Neutral sunlit ground on the right, its shade lit by a sky of light `shade` on the left, three stops darker. */
+  const shaded = (shade: Linear) =>
+    frames(6, (seed) => (x, y) => {
+      const ground = scene(seed, { chroma: 0.3 })(x, y);
+      return x < 64 ? (ground.map((value, channel) => value * 0.125 * shade[channel]!) as unknown as Linear) : ground;
+    });
+  /** The Tint of the output shadows' weighted mean color, as Auto measures it: negative is magenta. */
+  const shadeCast = (input: readonly AnalysisFrame[]): number => {
+    const sums = [0, 0, 0];
+    for (const { data } of input)
+      for (let index = 0; index < data.length; index += 4) {
+        const linear = [0, 1, 2].map((channel) => decode709(data[index + channel]! / 255));
+        const level = encode709((linear[0]! + linear[1]! + linear[2]!) / 3);
+        const weight = shadowTintWeight(level) * Math.min(1, level / AUTO_ADJUST.shadowFloor);
+        linear.forEach((value, channel) => (sums[channel]! += weight * value));
+      }
+    return Math.log2((sums[1]! * sums[1]!) / (sums[0]! * sums[2]!));
+  };
+
+  it('takes most of the violet out of sky-lit shade with a green Shadow tint, keeping the white balance of the light', () => {
+    const input = shaded([1, 0.8, 1.35]);
+    const correction = analyze(input);
+    expect(correction.shadowTint).toBeLessThan(-0.15);
+    expect(correction.shadowTint).toBeGreaterThan(-AUTO_ADJUST.shadowTintLimit);
+    expect(Math.abs(correction.tint)).toBeLessThan(0.05);
+    const before = shadeCast(input.map((item) => apply(item, { ...correction, shadowTint: 0 })));
+    const after = shadeCast(input.map((item) => apply(item, correction)));
+    expect(before).toBeLessThan(-0.5);
+    // A cast this strong reaches the soft limit: about three quarters of it go, and never past neutral.
+    expect(after).toBeGreaterThan(0.3 * before);
+    expect(after).toBeLessThan(0);
+  });
+
+  it('removes all of a mild magenta cast from the shade', () => {
+    const input = shaded([1, 0.92, 1.12]);
+    const correction = analyze(input);
+    expect(correction.shadowTint).toBeLessThan(-0.05);
+    expect(shadeCast(input.map((item) => apply(item, { ...correction, shadowTint: 0 })))).toBeLessThan(-0.15);
+    expect(Math.abs(shadeCast(input.map((item) => apply(item, correction))))).toBeLessThan(0.03);
+  });
+
+  it('never adds magenta: green or neutral shade keeps Shadow tint 0', () => {
+    expect(analyze(shaded([0.9, 1.1, 0.95])).shadowTint).toBe(0);
+    expect(analyze(shaded([1, 1, 1])).shadowTint).toBeGreaterThan(-0.03);
+    // Strong colors in every direction: their dark ones need not average to gray exactly.
+    expect(analyze(frames(6, (seed) => scene(seed))).shadowTint).toBeGreaterThan(-0.05);
+  });
 });
 
 describe('Auto adjust intensity and frames', () => {
   const correction: AutoCorrection = {
     temperature: 0.4,
     tint: -0.2,
+    shadowTint: -0.3,
     saturation: 1.44,
     vibrance: 0.4,
     exposure: 1,
@@ -410,6 +459,7 @@ describe('Auto adjust intensity and frames', () => {
     expect(half).toEqual({
       temperature: 0.2,
       tint: -0.1,
+      shadowTint: -0.15,
       saturation: 1.2,
       vibrance: 0.2,
       exposure: 0.5,
@@ -431,6 +481,7 @@ describe('Auto adjust intensity and frames', () => {
     expect(scaleCorrection(correction, 1)).toEqual({
       temperature: 0.5,
       tint: -0.25,
+      shadowTint: -0.375,
       saturation: 1.577,
       vibrance: 0.5,
       exposure: 1.25,

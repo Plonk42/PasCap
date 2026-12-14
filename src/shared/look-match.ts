@@ -172,15 +172,15 @@ function reduced(frame: AnalysisFrame): AnalysisFrame {
   return { width, height, data: Uint8ClampedArray.from(sums, (sum) => Math.round(sum / area)) };
 }
 
-/** The frames as PasCap grades them with the eleven settings and `base`'s others, Shadows and Highlights on flat areas. */
+/** The frames as PasCap grades them with Auto's settings and `base`'s others, Shadows and Highlights on flat areas. */
 function rendered(
   frames: readonly AnalysisFrame[],
   correction: Readonly<AutoCorrection>,
   base: Readonly<ColorSettings>,
 ): AnalysisFrame[] {
-  const { temperature, tint, saturation, vibrance, ...tone } = correction;
+  const { temperature, tint, shadowTint, saturation, vibrance, ...tone } = correction;
   const gains = temperatureTintGains({ temperature, tint });
-  const render = renderFlat({ temperature, tint }, tone, { saturation, vibrance }, base);
+  const render = renderFlat({ temperature, tint }, tone, { saturation, vibrance }, { ...base, shadowTint });
   const balanced = new Float64Array(3);
   return frames.map(({ width, height, data }) => {
     const output = new Uint8ClampedArray(data.length);
@@ -271,13 +271,8 @@ function gradedLook(
   return finishedLook(rendered(frames, correction, base), rendered(frames, unsaturated(correction), base));
 }
 
-const elevenOf = (color: Readonly<ColorSettings>): AutoCorrection =>
-  Object.fromEntries(
-    ['temperature', 'tint', 'saturation', 'vibrance', ...Object.keys(NEUTRAL_TONE)].map((key) => [
-      key,
-      color[key as keyof AutoCorrection],
-    ]),
-  ) as AutoCorrection;
+const autoValuesOf = (color: Readonly<ColorSettings>): AutoCorrection =>
+  Object.fromEntries(AUTO_ADJUST_SETTINGS.map((key) => [key, color[key]])) as AutoCorrection;
 
 /**
  * How frames look through `color`, a grade's settings at the analyzed frames: measured on the frames as graded
@@ -289,7 +284,7 @@ export function measureLook(
   color: Readonly<ColorSettings> = createColorSettings(),
 ): LookProfile | null {
   const small = frames.map(reduced);
-  return isNeutralColor(color) ? finishedLook(small) : gradedLook(small, elevenOf(color), color);
+  return isNeutralColor(color) ? finishedLook(small) : gradedLook(small, autoValuesOf(color), color);
 }
 
 /** A frame and the Color its grade gives it there: neutral for footage as shot. */
@@ -302,7 +297,7 @@ export interface GradedFrame {
 export const MATCH_EFFECTS = ['hdr', 'localContrast'] as const;
 export type MatchEffects = Partial<Record<(typeof MATCH_EFFECTS)[number], number>>;
 
-/** A frame match: the eleven settings, and how far they follow the picture rather than its light and look. */
+/** A frame match: the twelve settings, and how far they follow the picture rather than its light and look. */
 export interface FrameMatch {
   correction: AutoCorrection;
   /**
@@ -348,9 +343,10 @@ function autoCorrectionOf(frame: AnalysisFrame): AutoCorrection | null {
  * Where a frame match starts: the reference's settings, moved by the difference between the two frames' Auto
  * corrections in Exposure, Temperature and Tint. Auto brings both frames to the same balance, so the reference's
  * settings on top of that difference give the target the reference's light and look, whatever each scene shows.
+ * Shadow tint stays the reference's, like a look: the color fit already moves the whole picture to it.
  */
 function frameStart(reference: GradedFrame, target: GradedFrame): AutoCorrection {
-  const values = elevenOf(reference.color);
+  const values = autoValuesOf(reference.color);
   const theirs = autoCorrectionOf(reference.frame);
   const ours = autoCorrectionOf(target.frame);
   if (theirs && ours)
@@ -496,7 +492,7 @@ function fitChroma(
 }
 
 /**
- * The eleven settings, from `start`, that make `frames` graded through `base` (the grade's other settings) look like
+ * The twelve settings, from `start`, that make `frames` graded through `base` (the grade's other settings) look like
  * `look`: Temperature and Tint from the casts, then the tone, then Saturation and Vibrance, each within its reach of
  * the start; Brightness, Highlights and Shadows keep their start. The tone and color fits search through models of
  * the grade; each pass measures the graded frames and aims the models past their difference from the real output.
@@ -606,7 +602,7 @@ function blended(start: Readonly<AutoCorrection>, fitted: Readonly<AutoCorrectio
 }
 
 /**
- * A grade's eleven settings moved `intensity` (0–1) of the way from `current` to a match: the match's Intensity, 0
+ * A grade's twelve settings moved `intensity` (0–1) of the way from `current` to a match: the match's Intensity, 0
  * leaving the grade as it is and 1 applying the match.
  */
 export function towardsMatch(
@@ -616,7 +612,7 @@ export function towardsMatch(
 ): AutoCorrection {
   if (!Number.isFinite(intensity) || intensity < 0 || intensity > 1)
     throw new Error('Intensity must be between 0 and 100%.');
-  return blended(elevenOf(current), matched, intensity);
+  return blended(autoValuesOf(current), matched, intensity);
 }
 
 export const identityCurves = (curves: Readonly<ColorCurves>): boolean =>
@@ -718,7 +714,7 @@ function matchCurves(
 }
 
 /**
- * The eleven settings that make `target`, with its grade's other settings, look like `reference` as its grade shows
+ * The twelve settings that make `target`, with its grade's other settings, look like `reference` as its grade shows
  * it. They start from the reference's settings with the frames' difference of light (see frameStart), then follow the
  * fitted picture as far as the scenes are alike: statistics of different scenes differ by what they show, which no
  * grade should copy. A target whose curves are all identity takes the reference's curves, fitted with them, and
@@ -731,7 +727,7 @@ export function matchFrame(reference: GradedFrame, target: GradedFrame): FrameMa
   const look = measureLook([reference.frame], reference.color);
   if (!look) return null;
   const small = reduced(reference.frame);
-  const color = chromaBalance(rendered([small], unsaturated(elevenOf(reference.color)), reference.color));
+  const color = chromaBalance(rendered([small], unsaturated(autoValuesOf(reference.color)), reference.color));
   const start = frameStart(reference, target);
   const ownCurves = !identityCurves(target.color.curves);
   const hsl = isNeutralHsl(target.color.hsl) ? withoutHueShifts(reference.color.hsl) : null;
@@ -752,7 +748,7 @@ export function matchFrame(reference: GradedFrame, target: GradedFrame): FrameMa
   const likeness = sceneLikeness(frameSimilarity(reference.frame, target.frame));
   const correction = blended(start, fitted, likeness);
   if (ownCurves) return { correction, curves: null, hsl, effects, likeness };
-  const [referenceOutput] = rendered([small], elevenOf(reference.color), reference.color);
+  const [referenceOutput] = rendered([small], autoValuesOf(reference.color), reference.color);
   const [output] = rendered([reduced(target.frame)], correction, base);
   const curves = matchCurves(referenceOutput!, output!, base.curves, likeness ** 2);
   return { correction, curves, hsl, effects, likeness };
@@ -804,7 +800,7 @@ export function curvesTowardsMatch(curves: Readonly<ColorCurves>, intensity: num
 }
 
 /**
- * The eleven settings bringing `target` towards a registered style's look, within Auto's bounds: from Auto's own
+ * The twelve settings bringing `target` towards a registered style's look, within Auto's bounds: from Auto's own
  * correction of the frame, fitted to the style's statistics. Null when the frame has no usable pixels.
  */
 export function matchStyle(look: Readonly<LookProfile>, target: GradedFrame): AutoCorrection | null {

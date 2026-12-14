@@ -15,6 +15,10 @@ export const colorSchema = z
   .object({
     temperature: described(z.number().min(-2).max(2), 'White balance, neutral 0: positive warms, negative cools.'),
     tint: described(z.number().min(-1).max(1), 'Neutral 0: positive adds magenta, negative adds green.'),
+    shadowTint: described(
+      z.number().min(-1).max(1),
+      'Tint of the dark tones only, neutral 0: positive adds magenta, negative adds green.',
+    ),
     exposure: described(z.number().min(-3).max(3), 'Exposure in stops, neutral 0.'),
     brightness: described(z.number().min(-0.5).max(0.5), 'Neutral 0: raises or lowers the midtones.'),
     contrast: described(z.number().min(0).max(2), 'Neutral 1: above 1 deepens shadows and brightens highlights.'),
@@ -53,6 +57,7 @@ export function createColorSettings(): ColorSettings {
   return {
     temperature: 0,
     tint: 0,
+    shadowTint: 0,
     exposure: 0,
     brightness: 0,
     contrast: 1,
@@ -82,6 +87,7 @@ export const NEUTRAL_COLOR: Readonly<ColorSettings> = Object.freeze(neutral);
 export const COLOR_CONTROLS = [
   { key: 'temperature', label: 'Temperature', min: -2, max: 2, step: 0.01, unit: '' },
   { key: 'tint', label: 'Tint', min: -1, max: 1, step: 0.01, unit: '' },
+  { key: 'shadowTint', label: 'Shadow tint', min: -1, max: 1, step: 0.01, unit: '' },
   { key: 'exposure', label: 'Exposure', min: -3, max: 3, step: 0.01, unit: 'EV' },
   { key: 'brightness', label: 'Brightness', min: -0.5, max: 0.5, step: 0.005, unit: '' },
   { key: 'contrast', label: 'Contrast', min: 0, max: 2, step: 0.01, unit: '×' },
@@ -126,6 +132,15 @@ export function temperatureTintGains(settings: Pick<ColorSettings, 'temperature'
   const blue = 2 ** (-temperature / 2 + tint / 4);
   const luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
   return [red / luminance, green / luminance, blue / luminance];
+}
+
+/** Encoded luma below which Shadow tint applies whole, and from which it no longer applies, by a smoothstep between. */
+export const SHADOW_TINT_RANGE = [0.2, 0.6] as const;
+/** The share of Shadow tint at encoded luma `v`: 1 in the shadows, including the shade of a sunny scene, 0 in the light. */
+export function shadowTintWeight(v: number): number {
+  const [full, none] = SHADOW_TINT_RANGE;
+  const t = clamp01((v - full) / (none - full));
+  return 1 - t * t * (3 - 2 * t);
 }
 
 /** Authoritative SDR transform. See docs/COLOR_AND_TIMING.md; no FFmpeg eq approximation. */
@@ -189,17 +204,26 @@ function compileScalarGrade(
 ): (linearRed: number, linearGreen: number, linearBlue: number, out: Float64Array) => void {
   const [redGain, greenGain, blueGain] = temperatureTintGains(settings);
   const exposure = 2 ** settings.exposure;
-  const { contrast, brightness, saturation, vibrance, whites, blacks } = settings;
+  const { contrast, brightness, saturation, vibrance, whites, blacks, shadowTint } = settings;
   const tonal = contrast !== 1 || brightness !== 0 || whites !== 0 || blacks !== 0;
   const blackGain = blacks < 0 ? 0 : (2 - contrast) * (1 + 2 * brightness);
   const angle = (settings.hue * Math.PI) / 180;
   const cos = Math.cos(angle);
   const sin = Math.sin(angle);
   return (linearRed, linearGreen, linearBlue, out) => {
-    const baseRed = linearRed * redGain * exposure;
-    const baseGreen = linearGreen * greenGain * exposure;
-    const baseBlue = linearBlue * blueGain * exposure;
+    let baseRed = linearRed * redGain * exposure;
+    let baseGreen = linearGreen * greenGain * exposure;
+    let baseBlue = linearBlue * blueGain * exposure;
     const y = clamp01(0.2126 * baseRed + 0.7152 * baseGreen + 0.0722 * baseBlue);
+    if (shadowTint !== 0) {
+      // Green against red and blue, normalized like Temperature/Tint: a gray keeps its luminance.
+      const magenta = 2 ** ((shadowTint * shadowTintWeight(encode709(y))) / 4);
+      const green = 1 / magenta;
+      const luminance = (0.2126 + 0.0722) * magenta + 0.7152 * green;
+      baseRed *= magenta / luminance;
+      baseGreen *= green / luminance;
+      baseBlue *= magenta / luminance;
+    }
     let gain = 1;
     let lift = 0;
     if (tonal) {
