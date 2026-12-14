@@ -37,6 +37,7 @@ import { mediaReady, sourceSeconds } from './display.js';
 import { HelpPopover } from './HelpPopover.js';
 import { callOperation } from './operations.js';
 import { Icon } from './icons.js';
+import { OmittedHatching } from './omitted-hatching.js';
 import {
   areaUnder,
   availableSeries,
@@ -585,8 +586,8 @@ export interface MotionLanesProps {
   asset: MediaAsset;
   smooth: SmoothRangeState;
   view: CameraMotionView;
-  /** The range shown on the strip above, including a trim draft. */
-  range: MediaSelection;
+  /** The kept ranges shown on the strip above, including a trim draft or a range being drawn. */
+  kept: readonly SelectRange[];
   /** The strip's playhead, read out while the pointer is away. */
   playhead: number;
   disabled: boolean;
@@ -602,13 +603,13 @@ export function MotionLanes(props: Readonly<MotionLanesProps>) {
 
 /**
  * Image jolts, picture movement and their limits, then one lane per chosen flight data
- * value; the range omitted by IN/OUT is hatched as on the strip.
+ * value; the footage outside the kept ranges is hatched as on the strip.
  */
 function Lanes({
   asset,
   smooth,
   view,
-  range,
+  kept,
   playhead,
   profile,
   disabled,
@@ -704,16 +705,7 @@ function Lanes({
           limits={flightLimits[index]!}
         />
       ))}
-      <span
-        className="source-motion-omitted"
-        style={{ left: 0, width: `${(range.sourceIn / count) * 100}%` }}
-        aria-hidden="true"
-      />
-      <span
-        className="source-motion-omitted"
-        style={{ left: `${(range.sourceOut / count) * 100}%`, right: 0 }}
-        aria-hidden="true"
-      />
+      <OmittedHatching kept={kept} count={count} className="source-motion-omitted" />
       <DamageMarks damage={asset.damage} count={count} className="source-motion-damaged" />
       {hover !== null && <span className="source-motion-cursor" style={{ left: at(hover) }} aria-hidden="true" />}
     </div>

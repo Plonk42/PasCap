@@ -27,6 +27,7 @@ import './media-review.css';
 import './media-import.css';
 import { MediaMusicList, musicMatchesFilter } from './MediaMusicList.js';
 import { imageMatchesFilter, MediaImageList } from './MediaImageList.js';
+import { OmittedHatching } from './omitted-hatching.js';
 import './rush-source.css';
 import { PanelCollapseButton, type SidePanel } from './PanelToggle.js';
 import { readPreference, writePreference } from './preferences.js';
@@ -159,6 +160,7 @@ function Duration({ label, className }: Readonly<{ label: string; className?: st
 
 // Crossing from one card to the next keeps the hover preview instead of closing it in between.
 const HOVER_END_DELAY_MS = 150;
+const NO_KEPT: ProjectDocument['selects'][string] = [];
 
 /** The part of a card that hover-scrubs: the thumbnail in grid view, the whole card in list view. */
 function scrubZone(card: HTMLElement, view: 'list' | 'grid'): HTMLElement | null {
@@ -997,20 +999,11 @@ export function MediaLibrary({
                   ) : (
                     <Icon name="video" size={23} />
                   )}
-                  {range.sourceIn > 0 && (
-                    <span
-                      className="media-thumb-omitted before"
-                      style={{ width: `${(range.sourceIn / count) * 100}%` }}
-                      aria-hidden="true"
-                    />
-                  )}
-                  {range.sourceOut < count && (
-                    <span
-                      className="media-thumb-omitted after"
-                      style={{ width: `${((count - range.sourceOut) / count) * 100}%` }}
-                      aria-hidden="true"
-                    />
-                  )}
+                  <OmittedHatching
+                    kept={project?.selects[asset.id] ?? NO_KEPT}
+                    count={count}
+                    className="media-thumb-omitted"
+                  />
                   {view === 'grid' && marker}
                 </span>
                 <span className="media-item-info">

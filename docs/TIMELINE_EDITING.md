@@ -826,8 +826,8 @@ See [the multiple-music contract](design/MULTIPLE_MUSIC.md).
 
 The default compact list has small thumbnails and independent vertical scrolling;
 the alternative grid uses two columns. Each thumbnail maps the whole original
-(frame 0 left, exclusive OUT right) and hatches the head/tail omitted by the
-recording's applied source-review range, without a text badge; the exact frames
+(frame 0 left, exclusive OUT right) and hatches the footage outside every kept range
+(head, gaps and tail), without a text badge; the exact frames of the applied range
 are the review button's accessible description. Unapplied numeric drafts and
 existing clips do not change it. Search, with **List view / Grid view** beside it, and
 the readiness/usage filter and sort (name/duration/newest) below it, are always visible. A plain
@@ -864,7 +864,9 @@ displayed frame; it is dimmed with its reason when the range already covers the 
 The numeric pair applies on Enter or when focus leaves both fields, validating IN and OUT
 together; invalid drafts keep an inline error until corrected or restored with Escape.
 The source range strip below the image spans the whole original with its five prepared
-snapshots; hatching identifies omitted footage and timeline-style **IN / OUT**
+snapshots; hatching identifies the footage outside every kept range (the selected one as
+drafted), its stripes anchored to the strip so they never move when another range is selected,
+and timeline-style **IN / OUT**
 handles (24 px pointer targets) trim, while the rest of the track scrubs. Drag
 feedback previews IN or the last included frame (OUT − 1) with an overlay hint on
 the image; Escape, pointer cancellation, capture loss or window blur restores the
@@ -968,7 +970,7 @@ is identity-checked and only its subtitle track is read.
 
 Opening a recording reads its analysis, once per session. Directly under the range strip,
 in the same column, the **motion timeline** stacks lanes, each labeled at its top-left;
-one playhead line runs through the strip and every lane, and the footage omitted by IN/OUT
+one playhead line runs through the strip and every lane, and the footage outside every kept range
 (including a trim draft) is hatched across them. The 44 px image lane plots the **jolts**
 (amber area: how abruptly the camera itself changes speed or direction, measured on the camera motion
 fit, so near and far ground sliding past each other does not count; % of image width per s², up to 8),

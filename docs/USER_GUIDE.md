@@ -175,7 +175,7 @@ Details: [kept ranges](TIMELINE_EDITING.md#kept-ranges).
 
 The source range strip under the image shows snapshots across the whole recording, like
 a timeline clip. Its **IN / OUT** handles restore omitted footage as well as trim;
-hatched parts are outside the selected range, and clicking elsewhere on the strip
+hatched parts are outside every kept range, and clicking elsewhere on the strip
 scrubs. Dragging previews the boundary frame; release applies, while Escape/capture
 loss/cancellation/window blur restores the prior choice. The round **Play / Pause**
 button left of the strip reviews the applied range, without audio, from the current frame or IN.
@@ -194,8 +194,8 @@ keeps the same source open at the same frame/range. **Clip added · mark another
 confirms a successful addition.
 The **Show N clips** button beside the recording name lists existing ranges; **Show** selects,
 seeks and reveals one on the timeline. Reuse badges count clips, not copied files.
-In Media, a hatched head/tail on a recording's thumbnail shows the omitted part of
-its applied range, like a miniature timeline.
+In Media, hatching on a recording's thumbnail shows the footage outside its kept
+ranges, like a miniature timeline.
 Media **+**, double-click and drag/drop (dragging a selected recording carries the
 whole selection) also copy the applied range
 (or the full recording without a choice). Later source choices never alter existing

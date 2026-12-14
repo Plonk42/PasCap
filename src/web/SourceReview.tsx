@@ -35,6 +35,7 @@ import { sameReference, setColorReference, useColorReference, type ColorReferenc
 import { DamageMarks } from './DamageMarks.js';
 import { mediaReady, sourceSeconds } from './display.js';
 import { Icon } from './icons.js';
+import { OmittedHatching } from './omitted-hatching.js';
 import { Popover } from './Popover.js';
 import { readPreference, SOURCE_PLAY_SCOPE_PREFERENCE, writePreference } from './preferences.js';
 import {
@@ -127,7 +128,7 @@ interface RangeProps {
   transport: ReactNode;
   readout: ReactNode;
   /** Camera motion lanes stacked under the strip, sharing its playhead and range. */
-  motion: Omit<MotionLanesProps, 'range' | 'playhead'> | null;
+  motion: Omit<MotionLanesProps, 'kept' | 'playhead'> | null;
   ref: Ref<RangeCommands>;
 }
 interface RangeDrag {
@@ -756,6 +757,9 @@ function SourceRangeEditor({
   const [error, setError] = useState('');
   const errorId = useId();
   const selected = draft ?? range;
+  // The selected range (or the one being drawn) in place of its saved value: other stretches never move.
+  const shownKept =
+    drawing || !kept.length ? [...kept, selected] : kept.map((item, index) => (index === activeKept ? selected : item));
   const bounds = keptRangeBounds(kept, activeKept, count);
   const rate = asset.metadata.frameRate;
   const numbersDirty = numbers.sourceIn !== String(range.sourceIn) || numbers.sourceOut !== String(range.sourceOut);
@@ -1088,19 +1092,7 @@ function SourceRangeEditor({
               ))}
             </span>
             {!snapshotsAvailable && <span className="source-filmstrip-missing">Snapshots unavailable</span>}
-            <span
-              className="source-range-omitted before"
-              style={{ width: `${(selected.sourceIn / count) * 100}%` }}
-              aria-hidden="true"
-            />
-            <span
-              className="source-range-omitted after"
-              style={{
-                left: `${(selected.sourceOut / count) * 100}%`,
-                width: `${((count - selected.sourceOut) / count) * 100}%`,
-              }}
-              aria-hidden="true"
-            />
+            <OmittedHatching kept={shownKept} count={count} className="source-range-omitted" />
             <DamageMarks damage={asset.damage} count={count} className="source-range-damaged" />
             {kept.map((item, index) =>
               index === activeKept && !drawing ? null : (
@@ -1171,7 +1163,7 @@ function SourceRangeEditor({
               );
             })}
           </div>
-          {motion && <MotionLanes {...motion} range={selected} playhead={frame} />}
+          {motion && <MotionLanes {...motion} kept={shownKept} playhead={frame} />}
           <span
             className="source-range-head"
             style={{ left: `${count === 1 ? 0 : (frame / (count - 1)) * 100}%` }}

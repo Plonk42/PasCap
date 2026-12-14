@@ -27,16 +27,17 @@
   top: 0;
   bottom: 0;
   background: repeating-linear-gradient(135deg, #050906d6 0 3px, #050906a8 3px 6px);
+  box-shadow:
+    inset 1px 0 var(--accent),
+    inset -1px 0 var(--accent);
   pointer-events: none;
 }
 
 .media-thumb-omitted.before {
-  left: 0;
   box-shadow: inset -1px 0 var(--accent);
 }
 
 .media-thumb-omitted.after {
-  right: 0;
   box-shadow: inset 1px 0 var(--accent);
 }
 
@@ -376,7 +377,7 @@
   pointer-events: none;
 }
 
-/* Another kept range of the recording, lifted out of the omitted hatching. */
+/* Another kept range of the recording, beside the selected one. */
 .source-range-kept {
   position: absolute;
   top: 0;

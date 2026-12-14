@@ -164,3 +164,61 @@ test('a clip menu shows its recording in Source preview at its frame under the p
   await nextFrames(page);
   await expect(sourceTab(page)).toHaveAttribute('aria-selected', 'true');
 });
+
+/** Each hatched stretch, and where its stripe pattern starts, in strip pixels. */
+async function hatching(page: Page, selector: string) {
+  return page.locator(selector).evaluateAll((spans) =>
+    spans.map((span) => {
+      const strip = span.parentElement!.getBoundingClientRect();
+      const bounds = span.getBoundingClientRect();
+      const style = getComputedStyle(span);
+      const size = (parseFloat(style.backgroundSize) / 100) * bounds.width;
+      const position = (parseFloat(style.backgroundPositionX) / 100) * (bounds.width - size);
+      return {
+        left: Math.round(bounds.left - strip.left),
+        width: Math.round(bounds.width),
+        origin: Math.round(bounds.left - strip.left + position) || 0,
+        size: Math.round(size),
+        strip: Math.round(strip.width),
+      };
+    }),
+  );
+}
+
+test('every stretch outside the kept ranges is hatched with stripes that stay put when the selected range changes', async ({
+  page,
+}) => {
+  const document = projectSchema.parse(await page.evaluate(() => window.pascapLab!.project()));
+  const kept = [
+    { sourceIn: 12, sourceOut: 36 },
+    { sourceIn: 60, sourceOut: 96 },
+  ];
+  document.selects = { [ids['pattern-a.mp4']!]: kept };
+  await page.evaluate((project) => window.pascapLab!.setDocument(project), document);
+
+  const thumb = await hatching(page, `.media-item[data-media-id="${ids['pattern-a.mp4']}"] .media-thumb-omitted`);
+  expect(thumb).toHaveLength(3);
+  for (const [index, [from, to]] of (
+    [
+      [0, 12],
+      [36, 60],
+      [96, 120],
+    ] as const
+  ).entries()) {
+    const span = thumb[index]!;
+    expect(Math.abs(span.left - (span.strip * from) / 120)).toBeLessThanOrEqual(1);
+    expect(Math.abs(span.width - (span.strip * (to - from)) / 120)).toBeLessThanOrEqual(1);
+    expect(span).toMatchObject({ origin: 0, size: span.strip });
+  }
+
+  await page.getByRole('button', { name: 'Review pattern-a.mp4', exact: true }).click();
+  const strip = page.locator('.source-range-strip');
+  await expect(strip).toHaveAttribute('data-source-in', '12');
+  const first = await hatching(page, '.source-range-strip > .source-range-omitted');
+  expect(first).toHaveLength(3);
+  expect(first.every((span) => span.origin === 0 && span.size === span.strip)).toBe(true);
+  const bounds = (await strip.boundingBox())!;
+  await page.mouse.click(bounds.x + (bounds.width * 78) / 120, bounds.y + bounds.height / 2);
+  await expect(strip).toHaveAttribute('data-source-in', '60');
+  expect(await hatching(page, '.source-range-strip > .source-range-omitted')).toEqual(first);
+});

@@ -2179,12 +2179,13 @@ test('the motion timeline shows jolts, their maximum and the best steady range; 
   await page.mouse.up();
   await expect(tolerance).toHaveAttribute('y1', String(lineY(MAX_JOLTS.initial)));
   await expect(row).toHaveAttribute('data-smooth-in', String(steady.sourceIn));
-  // The lanes hatch the footage outside IN/OUT like the strip.
+  // The lanes hatch the footage outside the kept range like the strip; an empty head or tail has no hatching.
   const omitted = await timeline
     .locator('.source-motion-omitted')
     .evaluateAll((spans) => spans.map((span) => span.getBoundingClientRect().width));
-  expect(omitted[0]).toBeCloseTo((timelineBox!.width * steady.sourceIn) / 120, 0);
-  expect(omitted[1]).toBeCloseTo((timelineBox!.width * (120 - steady.sourceOut)) / 120, 0);
+  const hatched = [steady.sourceIn, 120 - steady.sourceOut].filter((frames) => frames > 0);
+  expect(omitted).toHaveLength(hatched.length);
+  hatched.forEach((frames, index) => expect(omitted[index]).toBeCloseTo((timelineBox!.width * frames) / 120, 0));
 
   await page.getByRole('slider', { name: 'Maximum jolts', exact: true }).fill(String(MAX_JOLTS.max));
   await expect(row).toHaveAttribute('data-smooth-in', String(tolerant.sourceIn));
