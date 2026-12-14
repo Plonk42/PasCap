@@ -179,6 +179,7 @@ export class PreviewEngine {
   #clockHeld = false;
   #lastDrawnFrame = -1;
   #surfaceKey: string | null = null;
+  #visible = true;
   #prewarming = false;
   #prewarmTimer: ReturnType<typeof setTimeout> | undefined;
   #dirty = true;
@@ -697,6 +698,17 @@ export class PreviewEngine {
     if (!this.#playing && !this.#busy && this.#status === 'paused' && !this.#drawFrame(this.#frame))
       void this.seek(this.#frame);
   }
+  /**
+   * A hidden preview keeps its clock, music and decoded textures but draws nothing: a canvas that is not
+   * displayed never slows its draws down, so a software renderer would queue unbounded work.
+   */
+  setVisible(visible: boolean): void {
+    if (this.#disposed || this.#visible === visible) return;
+    this.#visible = visible;
+    if (!visible) return;
+    this.#dirty = true;
+    this.#redrawPaused();
+  }
   /** Editor-only bypass of Color and clip detail filters: keep source clocks, coverage and saved settings. */
   setUngraded(enabled: boolean | OriginalMode): void {
     const mode = enabled === true ? 'all' : enabled || null;
@@ -802,6 +814,12 @@ export class PreviewEngine {
     if (!this.#document || !this.#compositor.available) return false;
     const layers = sampleTimeline(this.#document, frame, this.#layout);
     if (layers.some((layer) => !this.#shows(this.#laneOf(layer.clipId), layer))) return false;
+    // A diagnostic readback (`wait`) needs the image even while hidden.
+    if (!this.#visible && !wait) {
+      this.#dirty = true;
+      this.#frame = frame;
+      return true;
+    }
     // Transition timeslots need no decoded image, so any texture can back them.
     const slots = sampleSlots(this.#document, frame, this.#layout).map((layer) => ({
       layer,

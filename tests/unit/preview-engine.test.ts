@@ -1138,6 +1138,39 @@ describe('playback on one clock', () => {
     await engine.play();
     expect(engine.diagnostics()).toMatchObject({ status: 'playing', frame: 0 });
   });
+
+  it('keeps playing without drawing while hidden, then draws the current frame when shown again', async () => {
+    const project = singleProject();
+    const { engine, anchor } = await playing(project, 8);
+    const draws = compositor().drawFrame.mock.calls.length;
+    engine.setVisible(false);
+    for (const frame of [9, 10, 11]) {
+      tick(anchor, frame - 8);
+      expect(engine.diagnostics()).toMatchObject({ status: 'playing', frame });
+    }
+    expect(compositor().drawFrame).toHaveBeenCalledTimes(draws);
+    expect(compositor().uploadFrame.mock.calls.map(([, frame]) => frame.sourceFrame)).toEqual([8, 9, 10, 11]);
+    engine.setVisible(true);
+    tick(anchor, 4);
+    expectSurface(engine, project, 12);
+    expect(compositor().drawFrame).toHaveBeenCalledTimes(draws + 1);
+    expect(engine.diagnostics()).toMatchObject({ stalls: 0, droppedDecodedFrames: 0 });
+  });
+
+  it('seeks without drawing while hidden, then redraws that frame without decoding when shown again', async () => {
+    const project = singleProject();
+    const engine = await paused(project, 8);
+    const draws = compositor().drawFrame.mock.calls.length;
+    engine.setVisible(false);
+    await engine.seek(9);
+    expect(engine.diagnostics()).toMatchObject({ status: 'paused', frame: 9 });
+    expect(compositor().drawFrame).toHaveBeenCalledTimes(draws);
+    const starts = streams().starts.length;
+    engine.setVisible(true);
+    expectSurface(engine, project, 9);
+    expect(compositor().drawFrame).toHaveBeenCalledTimes(draws + 1);
+    expect(streams().starts).toHaveLength(starts);
+  });
 });
 
 describe('appearance without reloading timing', () => {

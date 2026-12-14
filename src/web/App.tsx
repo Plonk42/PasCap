@@ -1290,6 +1290,9 @@ export function App() {
       }
     }
   }, [project, draft, previewReady]);
+  useEffect(() => {
+    engine.current?.setVisible(viewerMode === 'timeline');
+  }, [viewerMode, previewReady]);
   const trackingJobs = jobs.some((job) => ['queued', 'running'].includes(job.state));
   useEffect(() => {
     if ((!trackingJobs && !showActivity) || connection.state !== 'ready') return;
