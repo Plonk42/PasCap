@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import path from 'node:path';
+import { createAdjustment } from '../../src/shared/grade.js';
 import { createClip, createProject, type ProjectDocument } from '../../src/shared/model.js';
 import {
   adjustmentFrom0,
@@ -223,6 +224,52 @@ test('scalar keys do not disable static HSL or curves and Reset keys preserves t
   await expect.poll(async () => (await current(page)).adjustments[0]!.keyframes[0]!.values.exposure).toBe(0);
   expect((await current(page)).adjustments[0]!.color.hsl.red.hue).toBe(7);
   expect((await current(page)).adjustments[0]!.color.curves.master[0]!.y).toBe(0.05);
+});
+
+test('curve drags preview and restore the playhead of a trimmed later clip and of a later adjustment', async ({
+  page,
+}) => {
+  const document = memory.snapshot();
+  const [clip] = document.clips;
+  document.clips = [clip!, { ...createClip('two', clip!.mediaId, 30, 90), start: 120 }];
+  document.layers[0]!.transitions = [{ leftId: 'one', rightId: 'two', type: 'cut', duration: 0 }];
+  document.adjustments = [adjustmentFrom0(120), createAdjustment('later', 120, 60)];
+  memory.seed(document);
+  await page.reload();
+  await page.waitForFunction(() => window.pascapLab?.engine.diagnostics().status === 'paused');
+  await page.locator('[data-clip-id="two"] .timeline-clip-body').press('Enter');
+  await expect(page.locator('[data-clip-id="two"]')).toHaveClass(/\bselected\b/);
+  // Clip two shows source frame 60 at project frame 150, 30 frames into the later adjustment.
+  await page.evaluate(() => window.pascapLab!.engine.seek(150));
+  const diagnostics = () => page.evaluate(() => window.pascapLab!.engine.diagnostics());
+  await expect.poll(diagnostics).toMatchObject({ status: 'paused', frame: 150 });
+  const drag = async (commit: boolean): Promise<void> => {
+    const node = page.getByRole('button', { name: 'Color curve control node 2', exact: true });
+    await node.scrollIntoViewIfNeeded();
+    const box = (await node.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 - 20, { steps: 3 });
+    await expect(page.locator('.color-curve-editor')).toHaveAttribute('data-dirty', 'true');
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    expect(await diagnostics()).toMatchObject({ frame: 150, requestedFrame: 150 });
+    if (!commit) await page.keyboard.press('Escape');
+    await page.mouse.up();
+    await expect.poll(diagnostics).toMatchObject({ status: 'paused', frame: 150, requestedFrame: 150 });
+  };
+  await inspectorTab(page, 'Clip grade');
+  await expect(page.locator('[data-clip-id="two"]')).toHaveClass(/\bselected\b/);
+  await openSection(page, 'Color curves');
+  const saves = memory.saves;
+  await drag(false);
+  expect(memory.saves).toBe(saves);
+  await drag(true);
+  await expect.poll(async () => (await current(page)).clips[1]!.grade.color.curves.master[1]!.y).toBeGreaterThan(0.5);
+  await inspectorTab(page, 'Adjustment');
+  await expect(page.locator('[data-adjustment-id="later"]')).toHaveClass(/\bselected\b/);
+  await drag(true);
+  await expect.poll(async () => (await current(page)).adjustments[1]!.color.curves.master[1]!.y).toBeGreaterThan(0.5);
+  expect((await current(page)).adjustments[0]!.color.curves.master[1]!.y).toBe(0.5);
 });
 
 for (const cancellation of ['pointercancel', 'lostcapture', 'windowblur'] as const) {

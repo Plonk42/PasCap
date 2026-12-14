@@ -1102,7 +1102,7 @@ function ColorTab(props: Readonly<ColorTabProps>) {
         key={`hsl:${project.id}:${owner.id}`}
         project={project}
         layer={owner}
-        frame={frame}
+        playhead={props.frame}
         disabled={drafting}
         onEdit={onEdit}
         onPause={onPause}
@@ -1112,7 +1112,7 @@ function ColorTab(props: Readonly<ColorTabProps>) {
         key={`curves:${project.id}:${owner.id}`}
         project={project}
         layer={owner}
-        frame={frame}
+        playhead={props.frame}
         disabled={drafting}
         onEdit={onEdit}
         onPause={onPause}

@@ -32,7 +32,8 @@ import { ValueControl } from './ValueControl.js';
 interface Props {
   project: ProjectDocument;
   layer: ColorOwner;
-  frame: number;
+  /** The project frame at the playhead, which a curve drag previews and restores. */
+  playhead: number;
   disabled: boolean;
   onEdit: (command: EditCommand) => void;
   onPause: () => void;
@@ -200,7 +201,7 @@ interface Capture {
   element: HTMLButtonElement;
   project: ProjectDocument;
   color: ColorSettings;
-  frame: number;
+  playhead: number;
   index: number;
   origin: ColorCurvePoint;
   x: number;
@@ -215,7 +216,7 @@ interface Capture {
 function CurveEditor({
   project,
   layer,
-  frame,
+  playhead,
   disabled,
   onEdit,
   onPause,
@@ -238,7 +239,7 @@ function CurveEditor({
     capture.current = null;
     setDraft(null);
     setError('');
-    latest.current.onPreview(null, active.frame);
+    latest.current.onPreview(null, active.playhead);
     if (active.element.hasPointerCapture(active.pointer)) active.element.releasePointerCapture(active.pointer);
     return active;
   };
@@ -298,7 +299,7 @@ function CurveEditor({
       element: event.currentTarget,
       project,
       color: layer.color,
-      frame,
+      playhead,
       index: at,
       origin: points[at]!,
       x: event.clientX,
@@ -313,7 +314,7 @@ function CurveEditor({
     onPause();
     setError('');
     setDraft(points);
-    onPreview({ document: project, frame });
+    onPreview({ document: project, frame: playhead });
   };
   const move = (event: PointerEvent<HTMLButtonElement>): void => {
     const active = capture.current;
@@ -339,7 +340,10 @@ function CurveEditor({
       ...colorTarget(layer),
       color: { ...active.color, curves: { ...active.color.curves, [channel]: active.points } },
     };
-    onPreview({ document: active.error ? active.project : applyCommand(active.project, command), frame: active.frame });
+    onPreview({
+      document: active.error ? active.project : applyCommand(active.project, command),
+      frame: active.playhead,
+    });
   };
   const finish = (event: PointerEvent<HTMLButtonElement>): void => {
     if (capture.current?.pointer !== event.pointerId) return;
