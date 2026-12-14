@@ -6,7 +6,8 @@ function setup(shownMedia: () => string | null) {
   const show = vi.fn((mediaId: string) => mediaId === shownMedia());
   const playback = { current: { toggle: vi.fn(), show } satisfies SourcePlayback };
   const setReview = vi.fn();
-  return { show, setReview, controls: reviewControls(playback, setReview) };
+  const setChosen = vi.fn();
+  return { show, setReview, setChosen, controls: reviewControls(playback, setReview, setChosen) };
 }
 
 describe('review target controls', () => {
@@ -43,6 +44,21 @@ describe('review target controls', () => {
     controls.source({ mediaId: 'b', frame: 2 }, false);
     controls.endHover();
     expect(setReview).toHaveBeenLastCalledWith({ mediaId: 'a', frame: 7 });
+  });
+
+  it('reports the chosen recording only when a click, focus or close changes it, never on hover', () => {
+    const { setChosen, controls } = setup(() => 'a');
+    controls.source({ mediaId: 'a', frame: 1 }, false);
+    expect(setChosen).not.toHaveBeenCalled();
+    controls.source({ mediaId: 'a', frame: 2 }, true);
+    controls.source({ mediaId: 'a', frame: 3 }, true);
+    controls.source({ mediaId: 'b', frame: 3 }, false);
+    controls.endHover();
+    expect(setChosen.mock.calls).toEqual([['a']]);
+    controls.source({ mediaId: 'b', frame: 4 }, false);
+    controls.chooseShown();
+    controls.close();
+    expect(setChosen.mock.calls).toEqual([['a'], ['b'], [null]]);
   });
 
   it('closes a removed recording and forgets a removed choice', () => {

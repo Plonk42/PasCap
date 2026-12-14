@@ -142,9 +142,9 @@ the camera card may give an undamaged file.
 Hover a ready recording to preview it in **Source preview**: in grid view the pointer's
 position over the thumbnail scrubs its full source range; in list view the whole card
 scrubs, with a strip along its bottom edge showing the recording and its kept ranges. The
-timeline playhead never moves. The card's own buttons keep the hovered frame. Moving the
-pointer off the card returns to what was shown before: the clicked recording and frame,
-or Timeline preview. Clicking a recording keeps it in **Source preview**. Turn hover
+timeline playhead never moves. Moving the
+pointer off the list returns to what was shown before: the clicked recording and frame
+(the outlined card), or Timeline preview. Clicking a recording keeps it in **Source preview**. Turn hover
 previews off with **Preview on hover** beside the view buttons. A timeline clip's
 right-click **Show in Source preview** opens its recording at the clip's frame under the
 playhead and scrolls Media to it.

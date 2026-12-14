@@ -373,7 +373,7 @@ export function App() {
   const hoverViewer = useRef<'timeline' | 'source' | null>(null);
   const [mediaReveal, setMediaReveal] = useState<MediaReveal | null>(null);
   const sourcePlayback = useRef<SourcePlayback | null>(null);
-  const [review, reviews] = useReviewTarget(sourcePlayback);
+  const [review, reviews, chosenReview] = useReviewTarget(sourcePlayback);
   // A music recording shown in Source preview instead of a video one, and its session-only ranges.
   const [musicReview, setMusicReview] = useState<string | null>(null);
   // An image shown in Source preview instead of a recording.
@@ -2440,7 +2440,7 @@ export function App() {
               onSelectionDone={(mediaId, done) => edit({ type: 'select-done', mediaId, done }, true)}
               onImport={() => requestImport()}
               importRevision={importRevision}
-              review={review}
+              chosenReview={chosenReview}
               currentReview={reviews.current}
               onReview={reviewSource}
               onReviewHoverEnd={endReviewHover}

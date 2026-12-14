@@ -61,7 +61,8 @@ async function addOverlay(page: Page): Promise<string> {
 async function sourceAtPointer(page: Page, name: string, ratio: number): Promise<number> {
   const button = page.getByRole('button', { name: `Review ${name}`, exact: true });
   await button.scrollIntoViewIfNeeded();
-  const bounds = (await button.boundingBox())!;
+  // List view scrubs across the whole card.
+  const bounds = (await page.locator('.media-item').filter({ has: button }).boundingBox())!;
   await page.mouse.move(bounds.x + bounds.width * ratio, bounds.y + bounds.height / 2);
   const expected = Math.round(ratio * 119);
   await expect

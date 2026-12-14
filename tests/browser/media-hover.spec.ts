@@ -30,8 +30,7 @@ const sourceFrame = async (page: Page) =>
 const card = (page: Page, name: string) => page.locator(`.media-item[data-media-id="${ids[name]}"]`);
 
 async function hoverAt(page: Page, name: string, ratio: number): Promise<void> {
-  const zone = page.getByRole('button', { name: `Review ${name}`, exact: true });
-  const bounds = (await zone.boundingBox())!;
+  const bounds = (await card(page, name).boundingBox())!;
   await page.mouse.move(bounds.x + bounds.width * ratio, bounds.y + bounds.height / 2);
   await expect.poll(() => sourceFrame(page)).toBe(Math.round(ratio * 119));
 }
@@ -45,27 +44,32 @@ async function nextFrames(page: Page): Promise<void> {
   );
 }
 
-test('a hover preview returns to Timeline preview, and the Done toggle neither ends nor jumps it', async ({ page }) => {
+test('a list card scrubs across its whole width, controls included, and returns to Timeline preview', async ({
+  page,
+}) => {
   await expect(timelineTab(page)).toHaveAttribute('aria-selected', 'true');
   await hoverAt(page, 'pattern-b.mp4', 0.1);
   await expect(sourceTab(page)).toHaveAttribute('aria-selected', 'true');
   await expect(card(page, 'pattern-b.mp4').locator('.media-scrub-strip')).toHaveCSS('opacity', '1');
+  // Hovering previews without marking the card as the chosen recording.
+  await expect(page.locator('.media-item.reviewing')).toHaveCount(0);
 
-  const zone = (await page.getByRole('button', { name: 'Review pattern-b.mp4', exact: true }).boundingBox())!;
+  const zone = (await card(page, 'pattern-b.mp4').boundingBox())!;
+  const at = (x: number) => Math.round(((x - zone.x) / zone.width) * 119);
   const done = page.getByRole('button', { name: 'Range selection of pattern-b.mp4 done', exact: true });
   const toggle = (await done.boundingBox())!;
   const x = toggle.x + toggle.width / 2;
   await page.mouse.move(x, toggle.y + toggle.height / 2, { steps: 4 });
-  await expect.poll(() => sourceFrame(page)).toBe(Math.round(((x - zone.x) / zone.width) * 119));
+  await expect.poll(() => sourceFrame(page)).toBe(at(x));
   await expect(page.locator('.source-preview')).toHaveAttribute('data-media-id', ids['pattern-b.mp4']!);
   await page.mouse.down();
   await page.mouse.up();
   await expect(done).toHaveAttribute('aria-pressed', 'true');
-  // Another card control holds the frame.
-  const held = await sourceFrame(page);
-  await page.getByRole('button', { name: 'Remove pattern-b.mp4 from project', exact: true }).hover();
-  await nextFrames(page);
-  expect(await sourceFrame(page)).toBe(held);
+  const remove = page.getByRole('button', { name: 'Remove pattern-b.mp4 from project', exact: true });
+  const button = (await remove.boundingBox())!;
+  const right = button.x + button.width / 2;
+  await page.mouse.move(right, button.y + button.height / 2, { steps: 4 });
+  await expect.poll(() => sourceFrame(page)).toBe(at(right));
   await expect(sourceTab(page)).toHaveAttribute('aria-selected', 'true');
 
   await leaveMedia(page);
@@ -74,12 +78,34 @@ test('a hover preview returns to Timeline preview, and the Done toggle neither e
   await expect(page.locator('canvas[data-source-decoder]')).toHaveCount(0);
 });
 
-test('a hover preview returns to the clicked recording and frame', async ({ page }) => {
+test('moving from card to card keeps the hover preview without returning to Timeline preview', async ({ page }) => {
+  await hoverAt(page, 'pattern-a.mp4', 0.3);
+  await page.evaluate(() => {
+    const tab = globalThis.document.querySelector('#timeline-view-tab')!;
+    new MutationObserver(() => {
+      if (tab.getAttribute('aria-selected') === 'true') tab.setAttribute('data-shown-during-hover', 'true');
+    }).observe(tab, { attributes: true, attributeFilter: ['aria-selected'] });
+  });
+  const from = (await card(page, 'pattern-a.mp4').boundingBox())!;
+  const to = (await card(page, 'recording-03.mp4').boundingBox())!;
+  await page.mouse.move(from.x + from.width * 0.3, to.y + to.height / 2, { steps: 12 });
+  await expect(page.locator('.source-preview')).toHaveAttribute('data-media-id', ids['recording-03.mp4']!);
+  await nextFrames(page);
+  await expect(timelineTab(page)).not.toHaveAttribute('data-shown-during-hover');
+  await expect(sourceTab(page)).toHaveAttribute('aria-selected', 'true');
+});
+
+test('a hover preview returns to the clicked recording and frame, which alone keeps the card border', async ({
+  page,
+}) => {
   await hoverAt(page, 'pattern-a.mp4', 0.4);
   await page.mouse.down();
   await page.mouse.up();
+  await expect(card(page, 'pattern-a.mp4')).toHaveClass(/reviewing/);
   await hoverAt(page, 'pattern-b.mp4', 0.8);
   await expect(page.locator('.source-preview')).toHaveAttribute('data-media-id', ids['pattern-b.mp4']!);
+  await expect(card(page, 'pattern-a.mp4')).toHaveClass(/reviewing/);
+  await expect(card(page, 'pattern-b.mp4')).not.toHaveClass(/reviewing/);
   await leaveMedia(page);
   await expect(page.locator('.source-preview')).toHaveAttribute('data-media-id', ids['pattern-a.mp4']!);
   await expect.poll(() => sourceFrame(page)).toBe(Math.round(0.4 * 119));

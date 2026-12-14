@@ -553,6 +553,11 @@
   width: 16px;
 }
 
+/* Ready is the normal state: a check beside the add buttons read as one more button. */
+.editor-media .media-state.ready .media-state-icon {
+  visibility: hidden;
+}
+
 .editor-media .media-state small {
   display: none;
 }

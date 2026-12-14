@@ -59,8 +59,9 @@ interface Props {
   onImport: () => void;
   /** Changes after a successful import, so new media is not hidden by a search or filter. */
   importRevision: number;
-  review: ReviewTarget | null;
-  /** The reviewed recording's latest frame, which `review` does not follow. */
+  /** The clicked recording Source preview returns to after a hover, marked on its card. */
+  chosenReview: string | null;
+  /** The reviewed recording's latest frame. */
   currentReview: () => ReviewTarget | null;
   /** `choose` remembers the recording to return to once hovering ends. */
   onReview: (review: ReviewTarget, choose: boolean) => void;
@@ -159,16 +160,16 @@ function Duration({ label, className }: Readonly<{ label: string; className?: st
 // Crossing from one card to the next keeps the hover preview instead of closing it in between.
 const HOVER_END_DELAY_MS = 150;
 
-/** The part of a card that hover-scrubs: the thumbnail in grid view, the whole review button in list view. */
+/** The part of a card that hover-scrubs: the thumbnail in grid view, the whole card in list view. */
 function scrubZone(card: HTMLElement, view: 'list' | 'grid'): HTMLElement | null {
-  return card.querySelector<HTMLElement>(view === 'grid' ? '.media-thumb' : '.media-item-main');
+  return view === 'grid' ? card.querySelector<HTMLElement>('.media-thumb') : card;
 }
 
 function contains(bounds: DOMRect, x: number, y: number): boolean {
   return x >= bounds.left && x < bounds.right && y >= bounds.top && y < bounds.bottom;
 }
 
-/** List view's scrub zone spans the card: this strip maps it to the whole recording and its kept ranges. */
+/** List view's scrub zone is the whole card: this strip maps its width to the recording and its kept ranges. */
 function ScrubStrip({
   frameCount,
   kept,
@@ -382,7 +383,7 @@ export function MediaLibrary({
   onSelectionDone,
   onImport,
   importRevision,
-  review,
+  chosenReview,
   currentReview,
   onReview,
   onReviewHoverEnd,
@@ -519,7 +520,6 @@ export function MediaLibrary({
     const shown = currentReview();
     onReview(shown?.mediaId === asset.id ? shown : { mediaId: asset.id, frame: range.sourceIn }, true);
   };
-  const reviewedAsset = assets.find((asset) => asset.id === review?.mediaId && mediaReady(asset));
 
   const done = useMemo(() => new Set(project?.selectsDone), [project]);
   const usage = useMemo(() => {
@@ -944,7 +944,7 @@ export function MediaLibrary({
           return (
             <article
               key={asset.id}
-              className={`media-item ${selected.has(asset.id) ? 'selected' : ''} ${reviewedAsset?.id === asset.id ? 'reviewing' : ''}`}
+              className={`media-item ${selected.has(asset.id) ? 'selected' : ''} ${chosenReview === asset.id && mediaReady(asset) ? 'reviewing' : ''}`}
               data-media-id={asset.id}
               data-scrubs={hoverPreview && mediaReady(asset)}
               draggable={usable}
@@ -1047,11 +1047,11 @@ export function MediaLibrary({
                     </span>
                   )}
                 </span>
-                {view === 'list' && hoverPreview && mediaReady(asset) && (
-                  <ScrubStrip frameCount={count} kept={project?.selects[asset.id]} />
-                )}
-                {view === 'list' && marker}
               </button>
+              {view === 'list' && hoverPreview && mediaReady(asset) && (
+                <ScrubStrip frameCount={count} kept={project?.selects[asset.id]} />
+              )}
+              {view === 'list' && marker}
               <button
                 className="media-done"
                 type="button"
