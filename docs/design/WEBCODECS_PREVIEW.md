@@ -101,6 +101,11 @@ or dissolve can start from prefilled frames.
   are closed and credited; the exact required frame of each active clip is
   uploaded. The surface is redrawn only when sources or evaluated composition
   values change, as before.
+- While Source preview hides the Timeline preview, the engine keeps its clock,
+  music, decoders and uploads but draws nothing: a canvas that is not displayed
+  never throttles its draws, so a software renderer would queue unbounded work
+  that stalls the whole browser. Showing it again draws the current frame from the
+  uploaded textures, without decoding. Pixel capture still draws.
 - **Buffering** means a required decoded frame is not yet available. The
   previous image remains on screen. Without music, the wall clock holds at that
   frame and resumes from it once every frame is present. With music, the audio
