@@ -1992,12 +1992,12 @@ export function App() {
     hoverViewer.current = null;
     reviews.chooseShown();
   };
-  const showClipSource = (id: string): void => {
+  const showClipSource = (id: string, at?: number): void => {
     if (drafting.current || !current.current) return;
     const placed = calculateLayout(current.current).clips.find((item) => item.clip.id === id);
     const asset = placed && latestAssets.current.find((item) => item.id === placed.clip.mediaId);
     if (!placed || !asset || !mediaReady(asset)) return;
-    const playhead = engine.current?.diagnostics().frame ?? placed.start;
+    const playhead = at ?? engine.current?.diagnostics().frame ?? placed.start;
     const offset = playhead >= placed.start && playhead < placed.end ? playhead - placed.start : 0;
     reviewSource({ mediaId: asset.id, frame: placed.retiming.sourceAt(offset) }, true);
     if (!workspace.layout.mediaOpen) openMedia();

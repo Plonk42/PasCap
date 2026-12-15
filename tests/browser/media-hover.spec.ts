@@ -165,6 +165,24 @@ test('a clip menu shows its recording in Source preview at its frame under the p
   await expect(sourceTab(page)).toHaveAttribute('aria-selected', 'true');
 });
 
+test('double-clicking a clip shows its recording in Source preview at the clicked frame', async ({ page }) => {
+  const document = projectSchema.parse(await page.evaluate(() => window.pascapLab!.project()));
+  document.clips[0] = { ...document.clips[0]!, reverse: true };
+  await page.evaluate((project) => window.pascapLab!.setDocument(project), document);
+  const placed = calculateLayout(document).clips[0]!;
+  const body = page.locator('[data-clip-id="bottom"] .timeline-clip-body');
+  const bounds = (await body.boundingBox())!;
+  await body.dblclick({ position: { x: bounds.width * 0.75, y: bounds.height / 2 } });
+
+  await expect(sourceTab(page)).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('.source-preview')).toHaveAttribute('data-media-id', ids['pattern-a.mp4']!);
+  await page.waitForFunction(() => window.pascapLab?.engine.diagnostics().status === 'paused');
+  const frame = await page.evaluate(() => window.pascapLab!.engine.diagnostics().frame);
+  expect(frame).toBeGreaterThan(placed.start + 30);
+  await expect.poll(() => sourceFrame(page)).toBe(placed.retiming.sourceAt(frame - placed.start));
+  await expect(card(page, 'pattern-a.mp4')).toHaveClass(/reviewing/);
+});
+
 /** Each hatched stretch, and where its stripe pattern starts, in strip pixels. */
 async function hatching(page: Page, selector: string) {
   return page.locator(selector).evaluateAll((spans) =>

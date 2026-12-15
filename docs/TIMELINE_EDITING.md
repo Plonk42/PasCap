@@ -861,7 +861,8 @@ icon. **Preview on hover** (beside the view buttons,
 an editor preference) turns hover previews off; click and focus still open a recording.
 The clip context menu's **Show in Source preview** opens the clip's recording there, at the
 clip's frame under the playhead (its first frame when the playhead is off it, through retiming
-and reverse), and scrolls Media to it, clearing a search or filter that hides it.
+and reverse), and scrolls Media to it, clearing a search or filter that hides it. Double-clicking
+a clip does the same at the clicked frame.
 The source viewer is separate from the project playhead
 and stays out of list flow so recording cards never move under an active hover/drag. Review
 IN/OUT handles, numeric fields and I/O marks are non-destructive. OUT is

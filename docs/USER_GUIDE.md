@@ -147,7 +147,7 @@ pointer off the list returns to what was shown before: the clicked recording and
 (the outlined card), or Timeline preview. Clicking a recording keeps it in **Source preview**. Turn hover
 previews off with **Preview on hover** beside the view buttons. A timeline clip's
 right-click **Show in Source preview** opens its recording at the clip's frame under the
-playhead and scrolls Media to it.
+playhead and scrolls Media to it; double-clicking the clip does the same at the clicked frame.
 Review opens paused, without audio, and
 uses a separate decoder; it never plays or prepares an original implicitly.
 

@@ -149,8 +149,8 @@ interface Props {
   draggedMediaIds: readonly string[] | null;
   ranges: MediaSelections;
   onDuplicate: () => void;
-  /** Opens a clip's recording in Source preview at the clip's frame under the playhead. */
-  onShowSource: (clipId: string) => void;
+  /** Opens a clip's recording in Source preview at the clip's frame under `frame`, else the playhead. */
+  onShowSource: (clipId: string, frame?: number) => void;
   onQuickTrim: (edge: TrimEdge) => void;
   timeRange: TimelineRange | null;
   onTimeRange: (range: TimelineRange | null) => void;
@@ -1852,7 +1852,7 @@ export function Timeline(props: Readonly<Props>) {
                     aria-label={`Select ${name}, clip ${index + 1}`}
                     aria-pressed={isSelected || grouped}
                     disabled={interactionBlocked}
-                    title={`${name} · ${project.layers.find((layer) => layer.id === clip.layerId)?.name} · ${placed.duration} timeline frames · Ctrl-click to add to the selection, Shift-click to select a range`}
+                    title={`${name} · ${project.layers.find((layer) => layer.id === clip.layerId)?.name} · ${placed.duration} timeline frames · Ctrl-click to add to the selection, Shift-click to select a range, double-click to open its recording in Source preview`}
                     onClick={(event) => {
                       if (event.shiftKey) {
                         onSelectRange(clip.id);
@@ -1869,6 +1869,10 @@ export function Timeline(props: Readonly<Props>) {
                           Math.min(placed.end - 1, event.detail ? frameAt(event.clientX) : placed.start),
                         ),
                       );
+                    }}
+                    onDoubleClick={(event) => {
+                      if (event.shiftKey || event.ctrlKey || event.metaKey) return;
+                      onShowSource(clip.id, Math.max(placed.start, Math.min(placed.end - 1, frameAt(event.clientX))));
                     }}
                   >
                     <span className="clip-filmstrip">
