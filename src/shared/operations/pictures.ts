@@ -57,7 +57,7 @@ export const still = defineOperation({
   name: 'still',
   title: 'Render still',
   description:
-    "Render one project frame as the export composes it (every enabled track with its Color, Detail, Transform, Opacity and transitions), from the 720p editing proxies, as a JPEG. Use crop for a 1:1 detail of the 1280 × 720 composition, for example to judge Sharpen or Denoise, and compare to judge a candidate grade beside the saved or original image in one picture. Width and crop size are limited by the service's image budget.",
+    "Render one project frame as the export composes it (every enabled track with its Color, Detail, Transform, Opacity and transitions), from the 720p editing proxies, as a JPEG. Use crop for a 1:1 detail of the 1280 × 720 composition, for example to judge Sharpen or Denoise, and compare to judge a candidate grade beside the saved or original image in one picture. With resolution original, the crop comes from the original recordings composed at the 3840 × 2160 final export size, to judge Sharpen, Denoise, halos or Local contrast as the 4K export shows them; it takes seconds, or about a minute without a GPU. Width and crop size are limited by the service's image budget.",
   input: z
     .object({
       projectId,
@@ -69,14 +69,24 @@ export const still = defineOperation({
       crop: described(
         z
           .object({
-            x: described(frameSchema, 'Left edge in the 1280 × 720 composition.'),
-            y: described(frameSchema, 'Top edge in the 1280 × 720 composition.'),
+            x: described(
+              frameSchema,
+              'Left edge in the composition: 1280 × 720, or 3840 × 2160 at original resolution.',
+            ),
+            y: described(
+              frameSchema,
+              'Top edge in the composition: 1280 × 720, or 3840 × 2160 at original resolution.',
+            ),
             width: described(z.number().int().positive(), 'Crop width, at most the still width.'),
             height: described(z.number().int().positive(), 'Crop height, at most the still width.'),
           })
           .strict()
           .optional(),
         'Render this region at 1:1 instead of the scaled whole frame.',
+      ),
+      resolution: described(
+        z.enum(['proxy', 'original']).optional(),
+        'proxy (default): from the 720p editing proxies, as the preview shows them. original: from the original recordings at the 3840 × 2160 final export size, crop required.',
       ),
       commands,
       compare: described(

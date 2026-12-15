@@ -54,19 +54,24 @@ function legend(document: Parameters<typeof sampleTimeline>[0], frames: readonly
 
 export const runStill: OperationRunner<typeof still> = async (
   context,
-  { projectId, frame, width, crop, commands, compare },
+  { projectId, frame, width, crop, commands, compare, resolution = 'proxy' },
 ) => {
-  const { images, stills } = context;
+  const { images, stills, signal } = context;
   const size = width ?? images.stillWidth;
   withinBudget(size, images.stillWidth, 'pixels of still width');
   if (crop) withinBudget(Math.max(crop.width, crop.height), images.stillWidth, 'pixels of crop width and height');
+  if (resolution === 'original' && !crop)
+    throw new ServiceError(
+      'A still at original resolution needs a crop: a 1:1 region of the 3840 × 2160 composition.',
+      422,
+    );
   if (compare === 'saved' && !commands)
     throw new ServiceError('Comparing with the saved frame needs the commands of the candidate.', 422);
   const { saved, document } = await renderedProject(context, projectId, commands);
   if (!compare)
     return {
       revision: saved.revision,
-      image: await stills.still(document, frame, size, crop ?? null),
+      image: await stills.still(document, frame, size, crop ?? null, resolution, signal),
       legend: legend(document, [frame]),
     };
   const left = { document: saved, ungraded: compare === 'original' };
@@ -74,7 +79,7 @@ export const runStill: OperationRunner<typeof still> = async (
   const [before, after] = [...legend(saved, [frame]), ...legend(document, [frame])];
   return {
     revision: saved.revision,
-    image: await stills.comparison([left, right], frame, size, crop ?? null),
+    image: await stills.comparison([left, right], frame, size, crop ?? null, resolution, signal),
     legend: [
       { ...before!, shows: compare },
       { ...after!, cell: 1, shows: commands ? ('candidate' as const) : ('saved' as const) },

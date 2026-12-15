@@ -134,7 +134,8 @@ of similar recordings to one that looks and returns the chosen ranges with reaso
 - Compare with still or timeline_sheet: both accept commands to preview a change without saving.
   still with compare shows the candidate beside the saved frame (saved) or the ungraded one
   (original) in one picture: judge a grade there, not in small sheet cells. Judge Detail on a
-  1:1 crop: no halos, no waxy smoothing.
+  1:1 crop: no halos, no waxy smoothing. resolution original crops the frame as the 4K export
+  shows it (slower): use it to confirm Sharpen, Denoise or Local contrast before finishing.
 
 ## 8. Finish
 - Verify with a timeline_sheet across the cut, check_alignment and the duration against the

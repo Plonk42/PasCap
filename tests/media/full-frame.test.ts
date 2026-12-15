@@ -7,7 +7,7 @@ import { createConfig } from '../../src/server/config.js';
 import { startExport } from '../../src/server/export.js';
 import { layeredDecodeFilter } from '../../src/server/layered-export.js';
 import { runProcess } from '../../src/server/process.js';
-import { FULL_FRAME_TARGET, originalFrameArgs } from '../../src/server/stills.js';
+import { cropRgb8, FULL_FRAME_TARGET, originalFrameArgs } from '../../src/server/stills.js';
 import { createAdjustment, createClipGrade } from '../../src/shared/grade.js';
 import type { MediaAsset } from '../../src/shared/media.js';
 import { createClip, createProject, projectSchema, type ProjectDocument } from '../../src/shared/model.js';
@@ -241,6 +241,39 @@ describe.skipIf(!enabled)('full-resolution frames · disposable native fixture',
     expect(images.clip.equals(images.adjustment)).toBe(false);
     expect((await readFile(asset.sourcePath)).equals(before)).toBe(true);
   }, 150_000);
+
+  it('crops an assistant still from the originals at original resolution, beside the ungraded one', async () => {
+    const saved = await service.projects.save(project(), 0);
+    const crop = { x: 1800, y: 1000, width: 240, height: 160 };
+    const still = (payload: object) =>
+      service.app.inject({
+        method: 'POST',
+        url: '/api/ops/still',
+        headers,
+        payload: { projectId: saved.id, frame: 1, ...payload },
+      });
+    const response = await still({ crop, resolution: 'original', compare: 'original' });
+    expect(response.statusCode, response.body).toBe(200);
+    const { image } = response.json<{ image: { data: string; width: number; height: number } }>();
+    expect([image.width, image.height]).toEqual([2 * crop.width + 4, crop.height]);
+    const shown = await runProcess(
+      service.config.ffmpeg,
+      ['-hide_banner', '-loglevel', 'error', '-i', 'pipe:0', '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1'],
+      { input: Buffer.from(image.data, 'base64') },
+    );
+    const { images } = await render(saved, 1);
+    const half = (left: number) => {
+      const rows = Array.from({ length: crop.height }, (_, row) =>
+        shown.subarray((row * image.width + left) * 3, (row * image.width + left + crop.width) * 3),
+      );
+      return Buffer.concat(rows);
+    };
+    // The JPEG encode alone costs about 1 / 255.
+    expect(meanError(half(0), cropRgb8(images.all, crop, FULL_FRAME_TARGET))).toBeLessThan(2.5);
+    expect(meanError(half(crop.width + 4), cropRgb8(images.graded, crop, FULL_FRAME_TARGET))).toBeLessThan(2.5);
+    expect((await still({ resolution: 'original' })).statusCode).toBe(422);
+    expect((await still({ resolution: 'original', crop: { ...crop, x: 3700 } })).statusCode).toBe(422);
+  }, 90_000);
 
   it('keeps only the latest render readable', async () => {
     const first = await render(project(), 0);
