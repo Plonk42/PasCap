@@ -358,6 +358,19 @@ describe('operation routes', () => {
     const original = await runners.still(pictures, { projectId: project.id, frame: 10, compare: 'original' });
     expect(original.legend.map(({ shows }) => shows)).toEqual(['original', 'saved']);
     expect((sides[1] as [{ ungraded: boolean }[]])[0].map((side) => side.ungraded)).toEqual([true, false]);
+    // At original resolution the crop is required; it and the resolution reach the renderer.
+    const region = { x: 1800, y: 1000, width: 240, height: 160 };
+    await runners.still(pictures, {
+      projectId: project.id,
+      frame: 10,
+      compare: 'original',
+      crop: region,
+      resolution: 'original',
+    });
+    expect((sides[2] as unknown[]).slice(3, 5)).toEqual([region, 'original']);
+    await expect(
+      runners.still(pictures, { projectId: project.id, frame: 10, compare: 'original', resolution: 'original' }),
+    ).rejects.toMatchObject({ statusCode: 422 });
     await expect(runners.still(pictures, { projectId: project.id, frame: 10, compare: 'saved' })).rejects.toMatchObject(
       {
         statusCode: 422,

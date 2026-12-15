@@ -482,16 +482,17 @@ Read; for editor. The level of a prepared music recording for drawing its wavefo
 
 #### `still`
 
-Read; for editor and assistant. Render one project frame as the export composes it (every enabled track with its Color, Detail, Transform, Opacity and transitions), from the 720p editing proxies, as a JPEG. Use crop for a 1:1 detail of the 1280 × 720 composition, for example to judge Sharpen or Denoise, and compare to judge a candidate grade beside the saved or original image in one picture. Width and crop size are limited by the service's image budget.
+Read; for editor and assistant. Render one project frame as the export composes it (every enabled track with its Color, Detail, Transform, Opacity and transitions), from the 720p editing proxies, as a JPEG. Use crop for a 1:1 detail of the 1280 × 720 composition, for example to judge Sharpen or Denoise, and compare to judge a candidate grade beside the saved or original image in one picture. With resolution original, the crop comes from the original recordings composed at the 3840 × 2160 final export size, to judge Sharpen, Denoise, halos or Local contrast as the 4K export shows them; it takes seconds, or about a minute without a GPU. Width and crop size are limited by the service's image budget.
 
-| Input       | Type                  | Description                                                                                                                                                                                                                                                                  |
-| ----------- | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `projectId` | string                | ID of the saved project.                                                                                                                                                                                                                                                     |
-| `frame`     | integer               | Project frame to render.                                                                                                                                                                                                                                                     |
-| `width`     | integer               | Picture width in pixels; defaults to, and may not exceed, the service's still width.                                                                                                                                                                                         |
-| `crop`      | object                | Render this region at 1:1 instead of the scaled whole frame.                                                                                                                                                                                                                 |
-| `commands`  | array of object       | Edit commands applied in memory to the saved project before rendering, to compare a candidate change without saving it.                                                                                                                                                      |
-| `compare`   | "saved" or "original" | Show the frame twice side by side in one picture: on the left as saved (saved, which needs commands) or without any Color and Detail (original, the editor's Original preview), on the right with the commands, or as saved without them. Each half has the width asked for. |
+| Input        | Type                  | Description                                                                                                                                                                                                                                                                  |
+| ------------ | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `projectId`  | string                | ID of the saved project.                                                                                                                                                                                                                                                     |
+| `frame`      | integer               | Project frame to render.                                                                                                                                                                                                                                                     |
+| `width`      | integer               | Picture width in pixels; defaults to, and may not exceed, the service's still width.                                                                                                                                                                                         |
+| `crop`       | object                | Render this region at 1:1 instead of the scaled whole frame.                                                                                                                                                                                                                 |
+| `resolution` | "proxy" or "original" | proxy (default): from the 720p editing proxies, as the preview shows them. original: from the original recordings at the 3840 × 2160 final export size, crop required.                                                                                                       |
+| `commands`   | array of object       | Edit commands applied in memory to the saved project before rendering, to compare a candidate change without saving it.                                                                                                                                                      |
+| `compare`    | "saved" or "original" | Show the frame twice side by side in one picture: on the left as saved (saved, which needs commands) or without any Color and Detail (original, the editor's Original preview), on the right with the commands, or as saved without them. Each half has the width asked for. |
 
 #### `timeline_sheet`
 
@@ -973,7 +974,7 @@ registry; the assistant never sees them.
 | `describe_project`   | both      | Compact timeline: tracks with their Transform Opacity and keyframe count, clips with timecodes and grade summaries, transitions, adjustments with what they change, music, recordings with their kept ranges, bookmarks                                                                                                                                                                 |                                                                                        |
 | `describe_track`     | both      | One video track's Transform (Opacity included) and keyframes, what each clip's grade changes with the adjustments over it, its keyed settings, the clip grade and adjustment keyframes on request and the values that apply at requested frames, with the adjustment there ([#252](https://github.com/Plonk42/PasCap/issues/252), [#288](https://github.com/Plonk42/PasCap/issues/288)) | ≤ 32 frames                                                                            |
 | `describe_recording` | both      | Shot descriptors (below) inside the selects, flight data, damage, the steady-range limits applied, an opt-in sheet (`sheet: true`) of each steady range's middle frame ([#239](https://github.com/Plonk42/PasCap/issues/239))                                                                                                                                                           | Computed on request, no cache                                                          |
-| `still`              | both      | One composed project frame from the proxies (`frame`, `width`, `crop?`, `commands?` for a candidate), JPEG ([#238](https://github.com/Plonk42/PasCap/issues/238))                                                                                                                                                                                                                       | Serial, two waiting; refused (409) while an export or reference job runs; image budget |
+| `still`              | both      | One composed project frame from the proxies (`frame`, `width`, `crop?`, `commands?` for a candidate), or a crop from the originals (`resolution: original`), JPEG ([#238](https://github.com/Plonk42/PasCap/issues/238))                                                                                                                                                                | Serial, two waiting; refused (409) while an export or reference job runs; image budget |
 | `timeline_sheet`     | both      | Contact sheet of project frames (`frames[]`, `commands?`), JPEG plus legend                                                                                                                                                                                                                                                                                                             | Same as still                                                                          |
 | `recording_sheet`    | both      | Contact sheet of a recording's proxy frames (`mediaId`, `frames[]`), ungraded, JPEG plus legend                                                                                                                                                                                                                                                                                         | Same as still                                                                          |
 | `compare_recordings` | assistant | Candidate shots of several recordings in one ungraded sheet, by default each one's best steady range, 1–4 cells each, with a legend                                                                                                                                                                                                                                                     | Same as still                                                                          |
@@ -1019,7 +1020,10 @@ left as saved (`saved`, with the candidate `commands` on the right) or without a
 Detail (`original`, composed like the editor's **Original** preview, keeping geometry, Opacity and
 fades), its legend naming what each half `shows`. Stills
 show the 720p proxy composition: the export at 4K differs in resolution only, as the preview
-does ([detail filters](DETAIL_FILTERS.md#kernel)).
+does ([detail filters](DETAIL_FILTERS.md#kernel)). With `resolution: original` a `still` crop
+(required) comes from the originals instead, composed like the
+[full-resolution frames](#full-resolution-frames) and cropped from the 3840 × 2160 composition,
+alone or in a comparison, within the same crop budget.
 
 The image budget is service configuration with conservative defaults:
 `PASCAP_ASSISTANT_STILL_WIDTH` (480; still width and largest crop side, 160–1280),
@@ -1044,9 +1048,10 @@ the GPU worker is not used.
 
 ### Full-resolution frames
 
-Implemented for the editor ([#346](https://github.com/Plonk42/PasCap/issues/346),
-`render_full_frame`). Project frame $f$ is composed from the originals at the `final4k` size
-(3840 × 2160), exactly as that export composes it:
+Implemented ([#346](https://github.com/Plonk42/PasCap/issues/346)) for the editor's
+`render_full_frame` and the assistant's `still` crops at `resolution: original`. Project frame
+$f$ is composed from the originals at the `final4k` size (3840 × 2160), exactly as that export
+composes it:
 
 1. Each source decodes original frame `sourceFrame` as a one-frame reversed excerpt: the
    export's own seeked decode, with its strict decoding, damage repair and fit (a native test
@@ -1055,11 +1060,13 @@ Implemented for the editor ([#346](https://github.com/Plonk42/PasCap/issues/346)
 2. The tracks compose like stills at 3840 × 2160. Groups that need the neighborhood kernel go
    to the export's GPU worker, started while the originals decode when the frame needs it; a
    GPU that is unavailable or fails leaves them to the CPU pool.
-3. Four images: graded, then as each **Original** mode shows it (without Color and Detail,
-   without clip grades and Detail, without adjustments). A mode that shows the same sources as
-   an earlier one shares its image.
-4. Each is an 8-bit RGB PNG (Sub-filtered rows, fast deflate), kept in memory for the latest
-   render only, for 30 minutes, and read from `/api/full-frame/<key>/<variant>`.
+3. The editor gets four images: graded, then as each **Original** mode shows it (without Color
+   and Detail, without clip grades and Detail, without adjustments); a `still` the graded frame,
+   or both sides of its comparison. A version that shows the same sources as an earlier one
+   shares its image.
+4. The editor's are 8-bit RGB PNGs (Sub-filtered rows, fast deflate), kept in memory for the
+   latest render only, for 30 minutes, and read from `/api/full-frame/<key>/<variant>`; a
+   `still` crops and encodes its JPEG like the others.
 
 It shares the stills' serial queue (refused while an export or reference renders), with a
 5-minute render limit; closing the request cancels it. On a synthetic UHD recording with local
