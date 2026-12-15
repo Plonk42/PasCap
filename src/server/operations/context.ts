@@ -59,11 +59,14 @@ export interface ServiceContext {
     | 'sourceSheet'
     | 'analysisFrames'
     | 'lumaFrames'
+    | 'fullFrame'
   >;
   assistant: Pick<AssistantConnection, 'url' | 'tokenFile' | 'lastClient' | 'seen'>;
   images: AssistantImageBudget;
   styles: Pick<StyleLibrary, 'list' | 'get' | 'create' | 'remove'>;
   autoEdits: Pick<AutoEditResults, 'save' | 'get'>;
+  /** Aborts when the editor's request closes before its reply. */
+  signal?: AbortSignal;
 }
 
 /** The service parts every surface shares; each surface adds its caller. */

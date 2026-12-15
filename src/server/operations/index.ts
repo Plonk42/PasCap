@@ -10,6 +10,7 @@ import { runDescribeTrack } from './describe-track.js';
 import { runEdit } from './edit.js';
 import { runEstimate } from './estimate.js';
 import { runExportPreflight, runStartExport, runStartReference } from './exports.js';
+import { runRenderFullFrame } from './full-frame.js';
 import { runHandOffReadiness } from './hand-off.js';
 import { runListImages, runRegisterImagePath, runRegisterImages } from './images.js';
 import { runCancelJob, runGetJob, runListJobs } from './jobs.js';
@@ -121,6 +122,7 @@ export const runners: OperationRunners = {
   export_preflight: runExportPreflight,
   start_export: runStartExport,
   start_reference: runStartReference,
+  render_full_frame: runRenderFullFrame,
 };
 
 export async function runOperation(operation: Operation, context: ServiceContext, input: unknown): Promise<unknown> {
@@ -133,8 +135,13 @@ export async function runOperation(operation: Operation, context: ServiceContext
 
 /** `POST /api/ops/<name>` for every operation, behind the service's loopback and client guards. */
 export function registerOperations(app: FastifyInstance, resources: ServiceResources): void {
-  const context: ServiceContext = { ...resources, caller: 'editor' };
   for (const operation of operations) {
-    app.post(`/api/ops/${operation.name}`, async (request) => runOperation(operation, context, request.body));
+    app.post(`/api/ops/${operation.name}`, async (request, reply) => {
+      const closed = new AbortController();
+      reply.raw.once('close', () => {
+        if (!reply.raw.writableFinished) closed.abort();
+      });
+      return runOperation(operation, { ...resources, caller: 'editor', signal: closed.signal }, request.body);
+    });
   }
 }

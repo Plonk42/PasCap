@@ -51,7 +51,8 @@
   white-space: nowrap;
 }
 
-.preview-comparison-toggle {
+.preview-comparison-toggle,
+.full-frame-toggle {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -69,7 +70,8 @@
   white-space: nowrap;
 }
 
-.preview-comparison-toggle[aria-pressed='true'] {
+.preview-comparison-toggle[aria-pressed='true'],
+.full-frame-toggle[aria-pressed='true'] {
   border-color: var(--accent);
   background: var(--accent-dim);
   color: var(--accent);

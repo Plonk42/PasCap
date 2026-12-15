@@ -903,6 +903,15 @@ Write; for editor. Queues a native reference render of a project snapshot, to co
 | ---------- | ------ | ----------------------------------- |
 | `document` | object | The project as the editor shows it. |
 
+#### `render_full_frame`
+
+Read; for editor. Renders one project frame from the original recordings at the final 4K export size, as that export composes it, graded and as each Original preview shows it. The lossless PNGs are read from `/api/full-frame/<key>/<variant>` until the next render.
+
+| Input      | Type    | Description                         |
+| ---------- | ------- | ----------------------------------- |
+| `document` | object  | The project as the editor shows it. |
+| `frame`    | integer | Project frame to render.            |
+
 #### Edit commands
 
 The `commands` of `edit`; their fields are described in the JSON Schema of the tool.
@@ -1032,6 +1041,30 @@ Measured read-only on the owner's flight (one track, Shadows keyed; 16-thread ho
 takes 0.6–0.8 s and a 9-frame sheet 6 s. Shadows, Highlights, HDR, Local contrast and Detail
 use the neighborhood kernel, about 3 s per 720p frame in process and 1 s on the pool;
 the GPU worker is not used.
+
+### Full-resolution frames
+
+Implemented for the editor ([#346](https://github.com/Plonk42/PasCap/issues/346),
+`render_full_frame`). Project frame $f$ is composed from the originals at the `final4k` size
+(3840 × 2160), exactly as that export composes it:
+
+1. Each source decodes original frame `sourceFrame` as a one-frame reversed excerpt: the
+   export's own seeked decode, with its strict decoding, damage repair and fit (a native test
+   compares it with the export's forward decode across GOPs and B-frames). Source identity is
+   checked before and after.
+2. The tracks compose like stills at 3840 × 2160. Groups that need the neighborhood kernel go
+   to the export's GPU worker, started while the originals decode when the frame needs it; a
+   GPU that is unavailable or fails leaves them to the CPU pool.
+3. Four images: graded, then as each **Original** mode shows it (without Color and Detail,
+   without clip grades and Detail, without adjustments). A mode that shows the same sources as
+   an earlier one shares its image.
+4. Each is an 8-bit RGB PNG (Sub-filtered rows, fast deflate), kept in memory for the latest
+   render only, for 30 minutes, and read from `/api/full-frame/<key>/<variant>`.
+
+It shares the stills' serial queue (refused while an export or reference renders), with a
+5-minute render limit; closing the request cancels it. On a synthetic UHD recording with local
+tone, Detail and an adjustment, a render takes about 4 s with the GPU worker and 50 s on the
+CPU pool (16 threads).
 
 ### Shot descriptors
 

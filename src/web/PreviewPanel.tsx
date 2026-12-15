@@ -1,6 +1,9 @@
-import { useCallback, useEffect, useRef, type KeyboardEvent, type PointerEvent, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from 'react';
 import type { OriginalMode, PreviewDiagnostics } from '../preview/engine.js';
+import type { ProjectDocument } from '../shared/model.js';
+import type { TimelineLayout } from '../shared/timeline.js';
 import { formatTimecode } from '../shared/timing.js';
+import { FullFrameButton, FullFrameLayer, useFullFrame } from './FullFrame.js';
 import { HelpPopover } from './HelpPopover.js';
 import { Icon } from './icons.js';
 import './preview-comparison.css';
@@ -12,6 +15,9 @@ import { useDelayedFlag } from './use-delayed-flag.js';
 interface Props {
   canvas: RefObject<HTMLCanvasElement | null>;
   diagnostics: PreviewDiagnostics | null;
+  /** The project as the preview shows it, for full-resolution renders. */
+  document: ProjectDocument;
+  layout: TimelineLayout;
   duration: number;
   drafting: boolean;
   onTogglePlayback: () => void;
@@ -110,6 +116,8 @@ function originalMode(event: { shiftKey: boolean; altKey: boolean }): OriginalMo
 export function PreviewPanel({
   canvas,
   diagnostics,
+  document,
+  layout,
   duration,
   drafting,
   onTogglePlayback,
@@ -140,14 +148,22 @@ export function PreviewPanel({
   const label = { playing: 'Playing', paused: 'Paused' }[status as 'playing' | 'paused'] ?? status;
   const caption = previewCaption(loading, diagnostics, startupError);
   const holding = useRef<OriginalMode | false>(false);
+  const [held, setHeld] = useState<OriginalMode | false>(false);
   const hold = useCallback(
     (mode: OriginalMode | false) => {
       if (holding.current === mode || (holding.current && mode)) return;
       holding.current = mode;
+      setHeld(mode);
       onHoldOriginal(mode);
     },
     [onHoldOriginal],
   );
+  const fullFrame = useFullFrame(document, layout, Math.min(frame, Math.max(0, duration - 1)));
+  const { close: closeFullFrame } = fullFrame;
+  const playing = diagnostics?.playing ?? false;
+  useEffect(() => {
+    if (playing) closeFullFrame();
+  }, [playing, closeFullFrame]);
   useEffect(() => {
     const release = () => hold(false);
     window.addEventListener('blur', release);
@@ -174,6 +190,10 @@ export function PreviewPanel({
           <span className="preview-quality" title={diagnostics?.renderer}>
             720p · 29.97 fps
           </span>
+          <FullFrameButton
+            fullFrame={fullFrame}
+            unavailable={controlsUnavailable || failed || !diagnostics || status === 'disposed' || playing}
+          />
           <button
             type="button"
             className="preview-comparison-toggle"
@@ -231,6 +251,7 @@ export function PreviewPanel({
             {diagnostics?.message}
           </div>
         )}
+        <FullFrameLayer fullFrame={fullFrame} variant={held || 'graded'} />
         {reference && <img className="preview-reference-overlay" src={reference.url} alt="" />}
         {reference && <span className="preview-comparison-overlay">Reference · {reference.label}</span>}
         {!reference && original && <span className="preview-comparison-overlay">{ORIGINAL_BADGES[original]}</span>}

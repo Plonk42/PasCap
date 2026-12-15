@@ -1,4 +1,5 @@
 import { isNeutralAdvancedColor, NEUTRAL_COLOR } from '../shared/color.js';
+import type { OriginalMode } from '../shared/composition.js';
 import { isNeutralDetail, NEUTRAL_DETAIL } from '../shared/detail.js';
 import { gradeUsesLocalTone, isNeutralClipGrade } from '../shared/grade.js';
 import { PROXY_GOP_FRAMES } from '../shared/media.js';
@@ -25,8 +26,7 @@ export interface OriginalDimensions {
   readonly height: number;
 }
 export type OriginalDimensionsResolver = (mediaId: string) => OriginalDimensions;
-/** What the Original preview bypasses: every grade, clip grades only, or adjustments only. */
-export type OriginalMode = 'all' | 'clip' | 'adjustment';
+export type { OriginalMode };
 export interface PreviewDiagnostics {
   status: PreviewStatus;
   message: string;

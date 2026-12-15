@@ -649,6 +649,25 @@ exports, schema, proxies or originals, or adds decoders. Same-project seeks,
 appearance edits and timing reloads keep the engine's mode while it is held; changing project or reloading
 the editor with a fresh preview engine resets to normal graded preview.
 
+### See a frame at full resolution
+
+The preview shows the 720p editing proxies. To judge grading and detail (Sharpen, Clarity,
+Denoise, Local contrast, HDR) as the 4K export will show them, pause and press **Full resolution**
+in the **Timeline preview** heading (accessible as **Preview in full resolution**). PasCap renders
+the playhead frame from the original recordings at 3840 × 2160, exactly as the 4K export composes
+it; this takes a few seconds, or up to about a minute without a GPU, and **Cancel** stops it.
+
+The frame then replaces the preview: **Fit** shows all of it, **100%** one frame pixel per screen
+pixel; drag (or use the arrow keys) to move, scroll to zoom around the pointer, and double-click
+to switch between Fit and 100%. Hold **Original** (with **Shift** or **Alt** as usual) to see the
+same area without grading, then release to return to the graded frame; the switch is instant
+because every version is rendered with it.
+
+When the playhead moves or an edit changes that frame, the view shows **Out of date**: **Render
+again** renders the playhead frame in place, keeping the zoom and position. **Close**, Escape,
+pressing Full resolution again or playing closes it. Nothing is saved; exports, proxies and
+originals are unchanged.
+
 ### Precise clip speed curves
 
 ![Clip Speed section with presets, a custom curve slowing from 1× to 0.4× and the selected keyframe's fields](images/guide-speed.jpg)
@@ -788,7 +807,8 @@ sets that setting on every selected clip in one Undo step, leaving their other s
 The filters work on the recording before the clip's grade, scaled to the image
 height, so the 720p preview shows what both export profiles produce: a 4K export sharpens
 what the preview sharpens, not grain finer than the preview can show. **Original**
-hides them together with Color. Any detail setting renders through the composited
+hides them together with Color. To see them at 4K before exporting, use
+[Full resolution](#see-a-frame-at-full-resolution). Any detail setting renders through the composited
 exporter and makes it slower, especially in 4K. Details:
 [detail filters](design/DETAIL_FILTERS.md).
 
