@@ -80,7 +80,8 @@ square swatches (a radio group: **HSL range** with eight band-center colors, **C
 with master gray, red, green and blue), and contain exact numeric fields and a compact SVG curve graph.
 The graph draws all four curves at once in their channel colors; only the selected channel's curve is
 full-strength with control nodes and receives pointer, field, Add and Delete edits, while the other three
-are thin, dim, non-interactive lines. Swatch selection is editor-only, never saved or added to history.
+are thin, dim, non-interactive lines. Swatch selection is editor-only, never saved or added to history,
+and stays when another clip or adjustment is selected, so clips can be graded one after another on the same band.
 HSL uses native sliders and exact
 fields, with no diamonds; their tracks are drawn in the selected range's own color
 (see [the control catalog](EDITOR_CONTROLS.md#control-patterns)). The curve footer is one row: exact Input and Output fields for the selected control

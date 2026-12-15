@@ -1099,7 +1099,7 @@ function ColorTab(props: Readonly<ColorTabProps>) {
         />
       </KeyframeNavigationContext.Provider>
       <HslRangesSection
-        key={`hsl:${project.id}:${owner.id}`}
+        key={`hsl:${project.id}`}
         project={project}
         layer={owner}
         playhead={props.frame}
@@ -1109,7 +1109,7 @@ function ColorTab(props: Readonly<ColorTabProps>) {
         onPreview={onPreview}
       />
       <ColorCurvesSection
-        key={`curves:${project.id}:${owner.id}`}
+        key={`curves:${project.id}`}
         project={project}
         layer={owner}
         playhead={props.frame}

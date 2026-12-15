@@ -318,6 +318,11 @@ test('advanced adjustment settings stay with the adjustment; selecting a clip sh
   await page.reload();
   await inspectorTab(page, 'Adjustment');
   await openSection(page, 'HSL ranges');
+  await openSection(page, 'Color curves');
+  const ranges = page.getByRole('radiogroup', { name: 'HSL range' });
+  const channels = page.getByRole('radiogroup', { name: 'Color curve channel' });
+  await ranges.getByRole('radio', { name: 'blue', exact: true }).click();
+  await channels.getByRole('radio', { name: 'green', exact: true }).click();
   const field = page.getByRole('spinbutton', { name: 'HSL hue', exact: true });
   await field.fill('7.123456789');
   await field.press('Enter');
@@ -325,12 +330,15 @@ test('advanced adjustment settings stay with the adjustment; selecting a clip sh
   await field.press('Enter');
   await page.locator('[data-clip-id="two"] .timeline-clip-body').click();
   await expect(page.locator('#inspector-pane .color-target > span')).toHaveText(/ · this clip only$/);
+  // Grading clip after clip keeps the chosen range and curve channel.
+  await expect(ranges.getByRole('radio', { name: 'blue', exact: true })).toBeChecked();
+  await expect(channels.getByRole('radio', { name: 'green', exact: true })).toBeChecked();
   await expect(field).toHaveValue('0');
   await expect(field).toBeEnabled();
   await field.fill('-4.23456789');
   await field.press('Enter');
   const changed = await current(page);
-  expect(changed.adjustments[0]!.color.hsl.red.hue).toBe(7.123456789);
-  expect(changed.clips[1]!.grade.color.hsl.red.hue).toBe(-4.23456789);
+  expect(changed.adjustments[0]!.color.hsl.blue.hue).toBe(7.123456789);
+  expect(changed.clips[1]!.grade.color.hsl.blue.hue).toBe(-4.23456789);
   expect(changed.clips[0]).toEqual(document.clips[0]);
 });
