@@ -15,10 +15,12 @@ import {
   initialChoice,
   keyframeReason,
   rememberAnalysis,
+  rememberChoice,
   settingLabel,
   trackNameOf,
   type AutoAdjustApply,
   type AutoAdjustAvailability,
+  type AutoAdjustChoice,
   type AutoAdjustContext,
   type AutoAdjustSource,
   type AutoAdjustTarget,
@@ -204,6 +206,12 @@ function AutoAdjustPopover({
       setApplyAs(initial.apply);
     } else setPhase({ kind: 'idle' });
   };
+  const choose = (choice: AutoAdjustChoice): void => {
+    setDraft(null);
+    setSource(choice.source);
+    setApplyAs(choice.apply);
+    rememberChoice(projectId, choice);
+  };
 
   const apply = (close: () => void): void => {
     if (!ready) return;
@@ -258,12 +266,10 @@ function AutoAdjustPopover({
                       name={`${id}-source`}
                       aria-label={option.name}
                       checked={source === option.source}
-                      onChange={() => {
-                        setDraft(null);
-                        setSource(option.source);
+                      onChange={() =>
                         // A keyframe takes the light at the playhead only.
-                        if (option.source !== 'playhead') setApplyAs('values');
-                      }}
+                        choose({ source: option.source, apply: option.source === 'playhead' ? applyAs : 'values' })
+                      }
                     />
                     <span>
                       {option.label}
@@ -284,10 +290,7 @@ function AutoAdjustPopover({
                         aria-label={option.name}
                         checked={applyAs === option.apply}
                         disabled={unavailable !== null}
-                        onChange={() => {
-                          setDraft(null);
-                          setApplyAs(option.apply);
-                        }}
+                        onChange={() => choose({ source, apply: option.apply })}
                       />
                       <span>
                         {option.label}

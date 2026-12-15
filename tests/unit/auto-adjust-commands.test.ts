@@ -23,6 +23,7 @@ import {
   initialChoice,
   keyframeReason,
   rememberAnalysis,
+  rememberChoice,
   settingLabel,
   type AutoAdjustContext,
   type AutoAdjustSource,
@@ -428,5 +429,17 @@ describe('Auto adjust keyframe', () => {
     // Off the clip, the playhead cannot be keyed: the whole clip's values.
     expect(initialChoice(context(document, 'a', 350))).toEqual({ source: 'clip', apply: 'values' });
     expect(animatedSettings(gradeOwnerOf(document, 'a')!).map(settingLabel)).toEqual(['Temperature']);
+  });
+
+  it('starts on the last choice made in the project, on every clip, Keyframe giving way where it cannot key', () => {
+    const document = project();
+    rememberChoice(document.id, { source: 'playhead', apply: 'keyframe' });
+    expect(initialChoice(context(document, 'a', 20))).toEqual({ source: 'playhead', apply: 'keyframe' });
+    expect(initialChoice(context(document, 'a', 350))).toEqual({ source: 'playhead', apply: 'values' });
+    rememberChoice(document.id, { source: 'track', apply: 'values' });
+    expect(initialChoice(context(document, 'a', 20))).toEqual({ source: 'track', apply: 'values' });
+    // Another project starts from its grades again.
+    rememberChoice('other', { source: 'playhead', apply: 'values' });
+    expect(initialChoice(context(document, 'a', 20))).toEqual({ source: 'clip', apply: 'values' });
   });
 });

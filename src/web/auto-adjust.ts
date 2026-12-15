@@ -128,8 +128,29 @@ export function keyframeReason(context: AutoAdjustContext, source: AutoAdjustSou
   return keyframeLimitReason(owner, frame, clipOwner(context.clipId));
 }
 
-/** Once the grade animates any setting Auto sets, a keyframe at the playhead is the edit that can change them all. */
-export function initialChoice(context: AutoAdjustContext): { source: AutoAdjustSource; apply: AutoAdjustApply } {
+export interface AutoAdjustChoice {
+  source: AutoAdjustSource;
+  apply: AutoAdjustApply;
+}
+
+// Session memory only: the Source and Apply as last chosen in the open project, so clips are graded alike in a row.
+let choiceProject: string | null = null;
+let lastChoice: AutoAdjustChoice | null = null;
+
+export function rememberChoice(projectId: string, choice: AutoAdjustChoice): void {
+  choiceProject = projectId;
+  lastChoice = choice;
+}
+
+/**
+ * The last choice made in this project, Keyframe giving way to Grade values where the playhead cannot key it; before
+ * any, a keyframe at the playhead once the grade animates a setting Auto sets, since it is the edit that changes them all.
+ */
+export function initialChoice(context: AutoAdjustContext): AutoAdjustChoice {
+  if (lastChoice && choiceProject === context.project.id)
+    return lastChoice.apply === 'keyframe' && keyframeReason(context, lastChoice.source) !== null
+      ? { source: lastChoice.source, apply: 'values' }
+      : lastChoice;
   const owner = gradeOwnerOf(context.project, context.clipId);
   const animated = owner !== null && animatedSettings(owner).length > 0;
   return animated && keyframeReason(context, 'playhead') === null

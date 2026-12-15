@@ -616,9 +616,11 @@ test('explains when it cannot run, and a canceled or failed analysis leaves no e
   );
   await page.getByRole('button', { name: 'Close', exact: true }).click();
 
-  // The dark clip is black throughout: nothing to measure.
+  // The dark clip is black throughout: nothing to measure. Auto keeps the Source chosen on the previous clip.
   await selectClip(page, 'dark');
   await auto(page).click();
+  await expect(choice(page, 'Every clip on Track 1')).toBeChecked();
+  await choice(page, 'This clip').check();
   await expect(page.locator('.auto-adjust-panel').getByRole('alert')).toHaveText(
     'These frames are too dark or too uniform to analyze.',
   );

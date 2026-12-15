@@ -554,7 +554,8 @@ Keyframes always go to the selected clip only, at the playhead. Then choose how 
 - **Keyframe** keys those twelve settings at the image shown at the playhead, from the
   Playhead source only. Run it again at other moments of a clip whose light changes: the
   keyframes follow the light between them. Once the grade animates any of the twelve, Auto
-  starts with Playhead and Keyframe.
+  starts with Playhead and Keyframe. After you change Source or Apply as, Auto keeps your choice
+  from clip to clip, so you can grade clips one after another the same way.
 
 The popover previews the result in the image. **Intensity** starts at 80%, the suggested
 correction: lower it for a lighter touch, or raise it towards 100% for a stronger,

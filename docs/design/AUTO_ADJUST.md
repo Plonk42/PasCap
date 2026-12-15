@@ -51,7 +51,10 @@ of its own:
   64 keyframes and none is at that source frame.
 
 Auto opens on This clip and Grade values while the grade animates none of the twelve settings, on
-Playhead and Keyframe once it animates any of them and the playhead is on the clip. Changing the
+Playhead and Keyframe once it animates any of them and the playhead is on the clip. Once Source or
+Apply as is changed, Auto opens on that last choice instead, on every clip of the project, so clips
+are graded alike in a row (editor-only, never saved); Keyframe gives way to Grade values where the
+playhead cannot key it. Changing the
 source starts its own analysis; changing Apply as reuses it. While it runs the popover shows
 **Analyzing n/N frames…** (16 per analyzed clip) and **Cancel**. Then:
 
