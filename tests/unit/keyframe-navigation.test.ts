@@ -382,7 +382,7 @@ describe('main diamonds with per-setting arrows and stored-channel navigation', 
       ),
     );
     expect(sidebar).toContain('Track options Track 1');
-    expect(COLOR_CONTROLS).toHaveLength(14);
+    expect(COLOR_CONTROLS).toHaveLength(15);
     expect(SPATIAL_CONTROLS.map((control) => control.key)).toContain('opacity');
     expect(inspector).toContain('aria-label="Keyframe Opacity"');
     expect(inspector).not.toContain('Keyframe Track opacity');

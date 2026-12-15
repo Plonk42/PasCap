@@ -33,6 +33,8 @@ const MIGRATIONS: Readonly<Partial<Record<number, Migration>>> = {
   }),
   // Schema 33 removes default keyframes (#298) and keeps what they showed.
   32: withoutDefaultKeyframes,
+  // Schema 34 adds Shadow tint (#342): neutral in every grade, keyed nowhere.
+  33: withShadowTint,
 };
 
 type SavedKeyframe = {
@@ -131,6 +133,29 @@ function withoutDefaultKeyframes(document: SavedProject): SavedProject {
       )
     : document.layers;
   return { ...document, clips, adjustments, layers };
+}
+
+function gradeWithShadowTint<T extends Record<string, unknown>>(owner: T): T {
+  const keyframes = Array.isArray(owner.keyframes)
+    ? owner.keyframes.map((key: unknown) =>
+        isSavedKeyframe(key)
+          ? { ...key, values: { ...key.values, shadowTint: null }, easing: { ...key.easing, shadowTint: null } }
+          : key,
+      )
+    : owner.keyframes;
+  return { ...owner, ...(isRecord(owner.color) && { color: { ...owner.color, shadowTint: 0 } }), keyframes };
+}
+
+function withShadowTint(document: SavedProject): SavedProject {
+  const clips = Array.isArray(document.clips)
+    ? document.clips.map((clip: unknown) =>
+        isRecord(clip) && isRecord(clip.grade) ? { ...clip, grade: gradeWithShadowTint(clip.grade) } : clip,
+      )
+    : document.clips;
+  const adjustments = Array.isArray(document.adjustments)
+    ? document.adjustments.map((item: unknown) => (isRecord(item) ? gradeWithShadowTint(item) : item))
+    : document.adjustments;
+  return { ...document, clips, adjustments };
 }
 
 /**

@@ -5,6 +5,7 @@ import {
   createColorSettings,
   decode709,
   encode709,
+  shadowTintWeight,
   temperatureTintGains,
   type ColorSettings,
   type RGB,
@@ -93,6 +94,18 @@ export const AUTO_ADJUST = Object.freeze({
   strongMargin: 0.05,
   /** Pixels whose colorfulness is measured, shared among the frames. */
   saturationSamples: 20_000,
+  /**
+   * Shadow tint (#342): shadows lit by a blue sky, on reddish rock and earth, turn violet, and Shadows, Saturation
+   * and Vibrance make it show. Daylight barely leaves the blue–amber axis, so Shadow tint removes this share of the
+   * output shadows' magenta cast, never adding any, once the shadows weigh at least `shadowShare` of the frame.
+   * Pixels count by their Shadow tint weight, faded in from black up to `shadowFloor` encoded luma, where color is
+   * mostly noise.
+   */
+  shadowTintStrength: 1,
+  /** Soft limit m·tanh(x / m) of the fitted Shadow tint: a strong cast is mostly, not wholly, removed. */
+  shadowTintLimit: 0.6,
+  shadowShare: 0.05,
+  shadowFloor: 0.1,
   /** Intensity that applies the correction as fitted; above it, up to 100%, the correction is exaggerated. */
   balancedIntensity: 0.8,
 });
@@ -123,10 +136,11 @@ export const NEUTRAL_TONE: Readonly<Tone> = Object.freeze({
   shadows: 0,
 });
 
-/** The eleven Color settings Auto adjust sets, in Color section order. */
+/** The twelve Color settings Auto adjust sets, in Color section order. */
 export const AUTO_ADJUST_SETTINGS = [
   'temperature',
   'tint',
+  'shadowTint',
   'saturation',
   'vibrance',
   'exposure',
@@ -658,8 +672,8 @@ function fitChroma(statistics: ToneStatistics, balance: WhiteBalance, tone: Read
 
 /**
  * A balanced correction for the analyzed frames, by analysis through the real grade: white balance as
- * Auto white balance estimates it, then tone, then Saturation and Vibrance. Null when no frame has usable
- * pixels.
+ * Auto white balance estimates it, then tone, then Saturation and Vibrance, then Shadow tint. Null when no
+ * frame has usable pixels.
  * `illuminants` are the frames' `frameIlluminant` estimates, when the caller already computed them.
  */
 export function analyzeAutoAdjust(
@@ -670,8 +684,67 @@ export function analyzeAutoAdjust(
   const statistics = toneStatistics(frames, balance);
   if (!statistics) return null;
   const tone = fitTone(statistics, balance);
+  const chroma = fitChroma(statistics, balance, tone);
   return scaleCorrection(
-    { ...balance, ...tone, ...fitChroma(statistics, balance, tone) },
+    { ...balance, ...tone, ...chroma, shadowTint: fitShadowTint(statistics.samples, balance, tone, chroma) },
     AUTO_ADJUST.balancedIntensity,
   );
+}
+
+type Render = (balanced: ArrayLike<number>) => RGB;
+
+/**
+ * The output shadows' cast as a Tint, log2(G² / (R·B)) of their weighted mean linear color (negative: magenta), the
+ * median over the frames whose shadows weigh enough; null when none does. Pixels are weighed by the encoded mean of
+ * their channels, not their luma, which would count blue and magenta pixels as darker than green ones and find a
+ * magenta cast in neutral shade.
+ */
+export function shadowCast(samples: readonly Float64Array[], render: Render): number | null {
+  const casts: number[] = [];
+  const linear = [0, 0, 0];
+  for (const frame of samples) {
+    const sums = [0, 0, 0];
+    let weights = 0;
+    for (let offset = 0; offset < frame.length; offset += 3) {
+      const encoded = render(frame.subarray(offset, offset + 3));
+      for (let channel = 0; channel < 3; channel++) linear[channel] = decode709(encoded[channel]!);
+      const level = encode709((linear[0]! + linear[1]! + linear[2]!) / 3);
+      const weight = shadowTintWeight(level) * Math.min(1, level / AUTO_ADJUST.shadowFloor);
+      if (weight <= 0) continue;
+      weights += weight;
+      for (let channel = 0; channel < 3; channel++) sums[channel]! += weight * linear[channel]!;
+    }
+    if (weights < (AUTO_ADJUST.shadowShare * frame.length) / 3 || sums.some((sum) => sum <= 0)) continue;
+    casts.push(Math.log2((sums[1]! * sums[1]!) / (sums[0]! * sums[2]!)));
+  }
+  return casts.length ? median(casts) : null;
+}
+
+/** Bisection steps of the Shadow tint fit: thousandths over its range. */
+const SHADOW_TINT_STEPS = 11;
+/**
+ * The Shadow tint, at most 0 (green), that leaves the output shadows with 1 − shadowTintStrength of their magenta
+ * cast, by bisection (green Shadow tint raises the cast monotonically), soft-limited to shadowTintLimit.
+ */
+function fitShadowTint(
+  samples: readonly Float64Array[],
+  balance: WhiteBalance,
+  tone: Readonly<Tone>,
+  chroma: Readonly<Chroma>,
+): number {
+  const castWith = (shadowTint: number): number =>
+    shadowCast(samples, renderFlat(balance, tone, chroma, { ...createColorSettings(), shadowTint })) ?? 0;
+  const cast = castWith(0);
+  if (cast >= 0) return 0;
+  const target = (1 - AUTO_ADJUST.shadowTintStrength) * cast;
+  let low = BOUNDS.get('shadowTint')!.min;
+  let high = 0;
+  if (castWith(low) >= target)
+    for (let step = 0; step < SHADOW_TINT_STEPS; step++) {
+      const middle = (low + high) / 2;
+      if (castWith(middle) >= target) low = middle;
+      else high = middle;
+    }
+  const limit = AUTO_ADJUST.shadowTintLimit;
+  return limit * Math.tanh(low / limit);
 }

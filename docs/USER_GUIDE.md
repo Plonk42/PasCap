@@ -14,14 +14,14 @@ deliberately adds it to that project's bin and reuses eligible verified proxies.
 Removing a clip or music track does not remove the imported recording.
 
 Projects use **a strict current format**. Every clip has its own **grade** (complete Color with
-Temperature/Tint/Vibrance/Whites/Blacks/HDR/Local contrast and static HSL/curves, plus keyframes
+Temperature/Tint/Shadow tint/Vibrance/Whites/Blacks/HDR/Local contrast and static HSL/curves, plus keyframes
 at source frames of its recording); the project has a required `adjustments` array of up to 1,024
 **adjustments**, each a grade of every video track over a range of the timeline; every video
 track has its Transform (base plus per-setting project-frame keyframes, **Opacity** included),
 Ripple, transitions and opening/closing fades. Projects also require a `bookmarks` array of project frames (`[]` on new projects) and a `music` array of 0–8 independent
 music tracks of clips joined by transitions, with unique required IDs (`[]` without music).
-Grade keyframes have fourteen nullable channels, in control order:
-`temperature`, `tint`, `exposure`, `brightness`, `contrast`, `hue`, `saturation`,
+Grade keyframes have fifteen nullable channels, in control order:
+`temperature`, `tint`, `shadowTint`, `exposure`, `brightness`, `contrast`, `hue`, `saturation`,
 `vibrance`, `highlights`, `shadows`, `whites`, `blacks`, `hdr`, `localContrast`. Clip speed is constant or a 1–256-keyframe custom curve,
 and every clip requires a boolean `reverse`.
 Missing fields and saved clip color, correction or opacity are invalid, not ignored or defaulted.
@@ -383,7 +383,7 @@ no Color: Transform, including **Opacity**, belongs to the video track
 ([Crop, scale, translate and rotate a track](#crop-scale-translate-and-rotate-a-track)).
 The **Color** tab groups its sliders
 under small headings, each with a **Reset** icon that resets the group's editable settings in
-one Undo step: **Color** (Temperature, Tint, Hue, Saturation, Vibrance); **Light**
+one Undo step: **Color** (Temperature, Tint, Shadow tint, Hue, Saturation, Vibrance); **Light**
 (Exposure, Brightness, Contrast, Highlights, Shadows, Whites, Blacks); **Effects** (HDR, Local contrast).
 **Vibrance** saturates muted colors more than strong ones: raise it to bring out a hazy
 sky or dull foliage without making faces or bright colors garish; lower it to mute the
@@ -501,6 +501,13 @@ more than warm ones, so a sunset stays warm, and large uniform areas such as sky
 barely count. Rerun at a keyframe, it replaces only these two values. It needs the playhead on
 the clip and its recording prepared; Escape cancels it.
 
+**Shadow tint**, after Auto white balance, removes or adds a green/magenta cast in the dark
+tones only, such as violet shadows lit by a blue sky on reddish rock and earth: lower it to green
+them, raise it to add magenta. Like Tint it runs **−1…1**, neutral **0**, with the same
+green → magenta slider, but it fades out towards brighter tones, so the sky and sunlit areas keep
+their color. It can be keyframed like the other Color settings. Exact math:
+[Shadow tint](design/TEMPERATURE_AND_TINT.md#shadow-tint).
+
 Sliders, exact fields and the **Reset** icon beside each setting's name (or double-click the name) reset it to 0 and use the same main/stored
 control rules as other scalar Color settings. Main diamonds come with adjacent per-setting Previous/Next buttons; the keyframe line visits
 every Color keyframe, while main and stored-setting chip arrows visit individual
@@ -528,18 +535,19 @@ correction for the clip: it balances white, exposure, contrast, black and white 
 color, restoring footage shot flat, and opens dark shadow areas with Shadows. It raises
 color with Saturation and Vibrance, which lifts muted colors more than strong ones; where
 strong colors such as a blue sky fill much of the frame, it relies on Vibrance so they stay
-close to how they were. It lowers only very colorful footage, with Saturation.
+close to how they were. It lowers only very colorful footage, with Saturation. Where shadows lit
+by the sky turn violet, it greens them with Shadow tint, never making them more magenta.
 First choose its **Source**, what it analyzes: **Playhead** (the second around it, with the
 playhead on the clip), **This clip** (16 frames spread over the whole clip) or **Every clip on** the track (each clip
 analyzed on its own, so each gets its own correction; Apply then reads **Apply to N clips**).
 Keyframes always go to the selected clip only, at the playhead. Then choose how to **Apply as**:
 
-- **Grade values** sets Temperature, Tint, Saturation, Vibrance, Exposure, Brightness,
+- **Grade values** sets Temperature, Tint, Shadow tint, Saturation, Vibrance, Exposure, Brightness,
   Contrast, Highlights, Shadows, Whites and Blacks of the clip's grade (with Track, of each
   clip's grade). Settings a grade animates are left unchanged, and the popover lists them.
-- **Keyframe** keys those eleven settings at the image shown at the playhead, from the
+- **Keyframe** keys those twelve settings at the image shown at the playhead, from the
   Playhead source only. Run it again at other moments of a clip whose light changes: the
-  keyframes follow the light between them. Once the grade animates any of the eleven, Auto
+  keyframes follow the light between them. Once the grade animates any of the twelve, Auto
   starts with Playhead and Keyframe.
 
 The popover previews the result in the image. **Intensity** starts at 80%, the suggested
@@ -584,10 +592,11 @@ clip the reference's light and look instead: copying the statistics of a sky ont
 would darken or wash it out. A line under the result says which it did.
 
 The result is previewed in the image. **Intensity** moves each clip from its grade (0%) to the
-match (100%). **Apply** sets the eleven settings Auto sets in each clip's grade in one Undo step,
+match (100%). **Apply** sets the twelve settings Auto sets in each clip's grade in one Undo step,
 or with **Keyframe at playhead** keys them there for one clip, so you can match a clip at
 several frames whose light changes. Animated settings are left unchanged and listed. A clip
-whose HSL, curves, HDR or Local contrast you never changed also takes the reference's, plus red,
+whose HSL, curves, HDR or Local contrast you never changed also takes the reference's (HSL
+without its hue shifts), plus red,
 green and blue curves for what the settings cannot match, such as cool shadows under warm
 highlights; the line **Also sets …** names them. What you set yourself is never changed, and
 keyframes never set them. A clip taking HDR or Local contrast exports on the slower composited
@@ -815,9 +824,9 @@ The stored **Keyframes** list at the end of the **Color** section belongs to the
 adjustment the tab edits: **Clip keyframes** count in source frames of the recording,
 **Adjustment keyframes** from the adjustment's start. It shows one row per keyframe with its
 enabled-setting chips; Color's keyframe line counts and visits the same keyframes. **Animation
-help** beside its heading combines animation and keyframe-timing guidance. Fourteen settings can
-be keyed independently: the twelve scalar color controls, including
-Temperature, Tint, Vibrance, Whites and Blacks, HDR (`hdr`) and Local contrast (`localContrast`).
+help** beside its heading combines animation and keyframe-timing guidance. Fifteen settings can
+be keyed independently: the thirteen scalar color controls, including
+Temperature, Tint, Shadow tint, Vibrance, Whites and Blacks, HDR (`hdr`) and Local contrast (`localContrast`).
 HSL/curves remain static, Speed is clip-only and Opacity is keyed in **Track → Transform**. At
 most 64 keyframes are allowed per clip grade or adjustment.
 
@@ -1105,7 +1114,7 @@ indicate adjusted settings without expanding everything. Animated channels use
 an amber curve/diamond: dashed between keyframes, filled when the setting is enabled
 at the playhead. **Animation help** beside Color's **Keyframes** heading explains scope,
 capture and keyframe timing; there is no separate Keyframe timing help button.
-All fourteen grade settings and the nine Transform settings retain their unkeyed values, explicit
+All fifteen grade settings and the nine Transform settings retain their unkeyed values, explicit
 capture and stored-keyframe editing.
 Search/filter clear actions,
 mixed select-all and always-visible media Add simplify the library. The Media heading shows

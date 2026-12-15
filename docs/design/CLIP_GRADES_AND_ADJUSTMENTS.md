@@ -68,11 +68,11 @@ versions are unchanged.
 Every clip requires `grade: { color, keyframes }`.
 
 - `color` is the whole Color section, with the same fields, bounds and neutral values as
-  the track `color` it replaces: the twelve scalar settings, `hdr`, `localContrast`, `hsl` and
+  the track `color` it replaces: the thirteen scalar settings, `hdr`, `localContrast`, `hsl` and
   `curves`. No Opacity or Transform. New clips are neutral.
 - `keyframes` are in **original-source frames**, like speed keyframes, so a key stays on its
   image through trims, splits, Reverse and speed changes. Each key is
-  `{ frame, values, easing }` with the fourteen nullable Color channels (`temperature`
+  `{ frame, values, easing }` with the fifteen nullable Color channels (`temperature`
   … `localContrast`, without `opacity`) and one Easing per enabled setting; a setting holds its
   first key's value [before it](../LAYERS_AND_KEYFRAMES.md#before-the-first-keyframe). Frames are
   unique ascending integers in `[0, frameCount]` of the recording; keys outside the trim are kept,

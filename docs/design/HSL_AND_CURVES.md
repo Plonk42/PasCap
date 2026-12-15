@@ -1,10 +1,10 @@
 # HSL ranges and color curves
 
 Color belongs to [clip grades and adjustments](ROW_APPEARANCE.md), keyed or unkeyed; video
-tracks have none. Twelve scalar color settings, including Temperature, Tint, Vibrance, Whites and Blacks,
-can be keyed independently in each grade. HSL ranges and color curves are
-**static settings of each grade**; the fourteen nullable keyframe
-channels are those twelve scalars, HDR and Local contrast (detail-stage settings applied
+tracks have none. Thirteen scalar color settings, including Temperature, Tint, Shadow tint, Vibrance,
+Whites and Blacks, can be keyed independently in each grade. HSL ranges and color curves are
+**static settings of each grade**; the fifteen nullable keyframe
+channels are those thirteen scalars, HDR and Local contrast (detail-stage settings applied
 before grading; see [detail filters](DETAIL_FILTERS.md#hdr-look)). Animation does not suppress
 or replace advanced static settings. Temperature (−2…2) and Tint (−1…1) use normalized values,
 neutral 0, and linear gains before Exposure; see
@@ -26,7 +26,7 @@ proxy and PCM formats are unchanged; the registries are version 3 (videos) and 2
 with full-content checksums. No automatic deletion.
 
 The exact order is inverse BT.709 → normalized Temperature/Tint linear gains →
-Exposure → Contrast → Brightness → Whites/Blacks → Hue/Saturation/Vibrance → final
+Exposure → Shadow tint → Contrast → Brightness → Whites/Blacks → Hue/Saturation/Vibrance → final
 linear clipping/BT.709 encoding → encoded HSL → master curve → separate RGB curves →
 the adjustment's grade in the same order →
 black-fade brightness → grouped coverage and source-over. This is not HDR output,
@@ -44,7 +44,7 @@ weight is `u*u*(3-2*u)`, left weight its complement; the magenta→red interval
 wraps through 360 degrees. Never reclassify a pixel after applying one band.
 Multiply weighted offsets by `smoothstep(0, 0.1, max(R,G,B)-min(R,G,B))`.
 Exact incoming grays, black and white therefore remain unchanged by HSL.
-Temperature/Tint precede HSL and intentionally color grays; HSL gray protection
+Temperature/Tint and Shadow tint precede HSL and intentionally color grays; HSL gray protection
 does not undo those gains or promise a neutral final image. Wrap hue after
 adding its weighted degree offset; multiply saturation by one plus its weighted
 offset and add the lightness offset. Clamp resulting saturation/lightness to gamut,
@@ -72,7 +72,7 @@ quantization remain measured approximations under the unchanged error gates.
 
 ## Editing, resets and resource ownership
 
-The **Color** tab's Color section contains twelve scalar sliders, HDR and Local contrast, grouped
+The **Color** tab's Color section contains thirteen scalar sliders, HDR and Local contrast, grouped
 as in [clip grades and adjustments](ROW_APPEARANCE.md#properties-and-history), for the clip grade
 or adjustment the tab edits. The separate, initially collapsed sections
 **HSL ranges** and **Color curves** follow it in the same tab and edit the same grade. They choose their band/channel with a row of colored

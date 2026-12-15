@@ -69,7 +69,7 @@ export const clipGradeSchema = z
   .object({
     color: described(
       colorSchema,
-      'Color of the clip: twelve scalar settings, hdr, localContrast, hsl and curves. Keyed settings follow their keyframes.',
+      'Color of the clip: thirteen scalar settings, hdr, localContrast, hsl and curves. Keyed settings follow their keyframes.',
     ),
     keyframes: described(
       z
@@ -104,7 +104,7 @@ export const adjustmentSchema = z
     enabled: described(z.boolean(), 'Whether it grades preview and export; a turned-off adjustment keeps everything.'),
     color: described(
       colorSchema,
-      'Color of every video track within its range: twelve scalar settings, hdr, localContrast, hsl and curves.',
+      'Color of every video track within its range: thirteen scalar settings, hdr, localContrast, hsl and curves.',
     ),
     keyframes: described(
       z

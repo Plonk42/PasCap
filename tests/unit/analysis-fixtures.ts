@@ -90,9 +90,9 @@ export function apply(
   correction: AutoCorrection,
   base: ColorSettings = createColorSettings(),
 ): AnalysisFrame {
-  const { temperature, tint, saturation, vibrance, ...tone } = correction;
+  const { temperature, tint, shadowTint, saturation, vibrance, ...tone } = correction;
   const gains = temperatureTintGains({ temperature, tint });
-  const render = renderFlat({ temperature, tint }, tone, { saturation, vibrance }, base);
+  const render = renderFlat({ temperature, tint }, tone, { saturation, vibrance }, { ...base, shadowTint });
   const data = new Uint8ClampedArray(input.data.length);
   for (let index = 0; index < data.length; index += 4) {
     const balanced = [0, 1, 2].map((channel) => decode709(input.data[index + channel]! / 255) * gains[channel]!);

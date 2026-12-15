@@ -116,11 +116,12 @@ function overlay(
 }
 const colorKeys = (): GradeKeyframe[] => [grade(0, { exposure: 1 }, 'hold'), grade(100, { hue: 20 })];
 describe('strict current-schema keyframes and independently enabled settings', () => {
-  it('exports an ordered immutable fifteen-setting catalog and explicit all-null template', () => {
+  it('exports an ordered immutable sixteen-setting catalog and explicit all-null template', () => {
     const settings = [
       'opacity',
       'temperature',
       'tint',
+      'shadowTint',
       'exposure',
       'brightness',
       'contrast',
@@ -136,7 +137,7 @@ describe('strict current-schema keyframes and independently enabled settings', (
     ];
     expect(KEYFRAME_SETTINGS.map((setting) => setting.key)).toEqual(settings);
     expect(Object.keys(EMPTY_KEY_VALUES)).toEqual(settings);
-    expect(Object.values(EMPTY_KEY_VALUES)).toEqual(Array(15).fill(null));
+    expect(Object.values(EMPTY_KEY_VALUES)).toEqual(Array(16).fill(null));
     expect(Object.isFrozen(EMPTY_KEY_VALUES)).toBe(true);
     expect(Object.isFrozen(KEYFRAME_SETTINGS)).toBe(true);
     expect(KEYFRAME_SETTINGS.every(Object.isFrozen)).toBe(true);

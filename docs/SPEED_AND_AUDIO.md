@@ -1,9 +1,10 @@
 # Speed and audio contract
 
-Color belongs to clip grades and adjustments, never to video tracks. Twelve scalar Color
+Color belongs to clip grades and adjustments, never to video tracks. Thirteen scalar Color
 settings include Temperature/Tint (−2…2 and −1…1, neutral 0),
-whose normalized linear gains precede Exposure. Positive Temperature warms;
-positive Tint adds magenta; nonzero settings intentionally color grays. They
+whose normalized linear gains precede Exposure, and Shadow tint, Tint for the dark tones only.
+Positive Temperature warms; positive Tint adds magenta; nonzero settings intentionally color
+grays. They
 can be keyed independently, which is appearance-only and
 never changes timing. See [Temperature and Tint](design/TEMPERATURE_AND_TINT.md).
 Static HSL and master/RGB color curves follow scalar grading in each grade and precede
@@ -692,8 +693,8 @@ remains an image named **Waveform for music track…**.
 The current project schema requires explicit `media.videoIds` and `media.audioIds` arrays,
 unique and limited to 10,000 IDs each, a `videoRates` record of bin recordings not at the project rate,
 plus a complete `grade` on every clip (Color with
-Temperature/Tint/Vibrance/Whites/Blacks/HDR/Local contrast and static HSL/curves, and 0–64
-source-frame keyframes with all fourteen nullable value fields), the `adjustments` array, clip
+Temperature/Tint/Shadow tint/Vibrance/Whites/Blacks/HDR/Local contrast and static HSL/curves, and 0–64
+source-frame keyframes with all fifteen nullable value fields), the `adjustments` array, clip
 constant or 1–256-keyframe custom-curve
 speed and a boolean `reverse`, required video track `transform: { base, keyframes }` with a
 nine-value base (Opacity included) and
@@ -706,8 +707,8 @@ or a compatibility default. Every video track also requires `ripple`, `transitio
 1 on a new track; that is not a default for missing saved fields. Transitions/fades are track-local, with
 no special first-track identity. Video tracks display and composite in their saved bottom-to-top array order.
 Opacity keyframes override the Transform base on every clip of the track,
-including both dissolve sources. The fourteen nullable grade keyframe channels are the twelve
-scalar color settings (including `temperature`, `tint`, `vibrance`, `whites` and `blacks`),
+including both dissolve sources. The fifteen nullable grade keyframe channels are the thirteen
+scalar color settings (including `temperature`, `tint`, `shadowTint`, `vibrance`, `whites` and `blacks`),
 `hdr` and `localContrast`. Missing saved bases/channels are invalid, not defaulted.
 Saved `clip.opacity` is rejected, not defaulted.
 New projects have empty video/music bins. Standalone audio imports belong

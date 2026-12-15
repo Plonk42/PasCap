@@ -20,7 +20,7 @@ import {
   SHARPEN_HALO,
   SHARPEN_THRESHOLD,
 } from '../shared/detail.js';
-import { BLACKS_RANGE, WHITES_RANGE } from '../shared/color.js';
+import { BLACKS_RANGE, SHADOW_TINT_RANGE, WHITES_RANGE } from '../shared/color.js';
 
 export const vertexShader = `#version 300 es
 precision highp float;
@@ -279,6 +279,7 @@ uniform vec2 ${p}extra1;
 uniform vec4 ${p}correction0;
 uniform vec4 ${p}correction1;
 uniform vec2 ${p}vibrance;
+uniform vec2 ${p}shadowTint;
 uniform vec4 ${p}hsl0[8];
 uniform vec4 ${p}hsl1[8];
 ${curveUniforms(p)}
@@ -317,7 +318,8 @@ vec3 ${p}rangeGrade(vec3 code, int sourceIndex) {
 ${curveFunctions(p)}
 vec3 ${p}grade(vec3 code, vec4 tone, vec2 extra, int sourceIndex) {
   vec3 base = scalarGrade(code, tone, extra, sourceIndex == 0 ? ${p}correction0 : ${p}correction1,
-                          sourceIndex == 0 ? ${p}vibrance.x : ${p}vibrance.y);
+                          sourceIndex == 0 ? ${p}vibrance.x : ${p}vibrance.y,
+                          sourceIndex == 0 ? ${p}shadowTint.x : ${p}shadowTint.y);
   ivec4 identity = sourceIndex == 0 ? ${p}curveIdentity0 : ${p}curveIdentity1;
   if (${p}neutralHsl[sourceIndex] > 0.5 && all(equal(identity, ivec4(1)))) return base;
   vec3 rgb = ${p}rangeGrade(base, sourceIndex);
@@ -333,7 +335,8 @@ vec3 ${p}grade(vec3 code, vec4 tone, vec2 extra, int sourceIndex) {
 const scalarGradeOnly = (p: string): string => `
 vec3 ${p}grade(vec3 code, vec4 tone, vec2 extra, int sourceIndex) {
   return scalarGrade(code, tone, extra, sourceIndex == 0 ? ${p}correction0 : ${p}correction1,
-                     sourceIndex == 0 ? ${p}vibrance.x : ${p}vibrance.y);
+                     sourceIndex == 0 ? ${p}vibrance.x : ${p}vibrance.y,
+                     sourceIndex == 0 ? ${p}shadowTint.x : ${p}shadowTint.y);
 }
 `;
 // The clip grade first, then the track's, each on the other's encoded output.
@@ -374,6 +377,7 @@ uniform vec2 extra1;
 uniform vec4 correction0;
 uniform vec4 correction1;
 uniform vec2 vibrance;
+uniform vec2 shadowTint;
 uniform vec2 coverage;
 uniform vec2 brightness;
 uniform vec2 imageAspect;
@@ -417,13 +421,19 @@ float blacksCurve(float v, float blacks) {
   return v + blacks * ${glslFloat(BLACKS_RANGE)} * shadow * shadow;
 }
 // correction: Temperature/Tint linear gains in xyz, Blacks in w.
-vec3 scalarGrade(vec3 code, vec4 tone, vec2 extra, vec4 correction, float vibrance) {
+vec3 scalarGrade(vec3 code, vec4 tone, vec2 extra, vec4 correction, float vibrance, float shadowTint) {
   if (all(equal(correction, vec4(1.0, 1.0, 1.0, 0.0))) && all(equal(tone, vec4(0.0, 0.0, 1.0, 1.0))) &&
-      all(equal(extra, vec2(0.0))) && vibrance == 0.0) return code;
+      all(equal(extra, vec2(0.0))) && vibrance == 0.0 && shadowTint == 0.0) return code;
   vec3 rgb = vec3(decode709(code.r), decode709(code.g), decode709(code.b));
   rgb *= correction.xyz;
   rgb *= exp2(tone.x);
   float baseY = clamp(dot(rgb, luma), 0.0, 1.0);
+  if (shadowTint != 0.0) {
+    float weight = 1.0 - smoothstep(${glslFloat(SHADOW_TINT_RANGE[0])}, ${glslFloat(SHADOW_TINT_RANGE[1])}, encode709(baseY));
+    float magenta = exp2(shadowTint * weight / 4.0);
+    vec3 gains = vec3(magenta, 1.0 / magenta, magenta);
+    rgb *= gains / dot(gains, luma);
+  }
   float blacks = correction.w;
   if (tone.y != 0.0 || tone.z != 1.0 || extra.y != 0.0 || blacks != 0.0) {
     float toned = toneCurve(encode709(baseY), tone, extra);

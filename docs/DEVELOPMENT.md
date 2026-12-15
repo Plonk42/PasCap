@@ -1,7 +1,7 @@
 # Development
 
-The current strict schema requires a `grade` on every clip: twelve graded scalar bases in its `color`,
-including Temperature (−2…2), Tint, Whites and Blacks (−1…1), Vibrance (−1…2), all neutral 0, plus `hdr` (0–1, neutral 0; a
+The current strict schema requires a `grade` on every clip: thirteen graded scalar bases in its `color`,
+including Temperature (−2…2), Tint, Shadow tint, Whites and Blacks (−1…1), Vibrance (−1…2), all neutral 0, plus `hdr` (0–1, neutral 0; a
 detail-stage look applied before grading, see [detail filters](design/DETAIL_FILTERS.md#hdr-look))
 and `localContrast` (−1…1, neutral 0; the local-detail boost split out of HDR, see
 [local contrast](design/DETAIL_FILTERS.md#local-contrast)),
@@ -9,9 +9,9 @@ all eight HSL bands and all four
 color curves, and 0–64 keyframes at source frames. The project's required `adjustments` array
 holds 0–1,024 ordered, non-overlapping items `{ id, start, duration, enabled, color, keyframes }` with the
 same Color and keyframes counted from their start ([clip grades and adjustments](design/ROW_APPEARANCE.md)).
-Grade keyframes require fourteen nullable fields, each enabled one with its own Easing, in
+Grade keyframes require fifteen nullable fields, each enabled one with its own Easing, in
 control order:
-`temperature`, `tint`, `exposure`, `brightness`, `contrast`,
+`temperature`, `tint`, `shadowTint`, `exposure`, `brightness`, `contrast`,
 `hue`, `saturation`, `vibrance`, `highlights`, `shadows`, `whites`, `blacks`, `hdr`, `localContrast`. Video
 tracks have no Color, Opacity or keyframes: Opacity is a setting of their `transform`. HSL/curves remain static; speed is
 clip-only (constant or 1–256 source-frame keyframes), and every clip requires a boolean `reverse`.
@@ -20,7 +20,8 @@ before it, with track Color or British spelling, are rejected with the reason an
 load defaults or automatic deletion. Later schemas open through their upgrade steps in
 [project migrations](../src/shared/project-migrations.ts). CPU/reference/native/GPU
 must use the same [Temperature/Tint gain math](design/TEMPERATURE_AND_TINT.md)
-before Exposure, including intentionally colored grays and pre-clipping
+before Exposure and [Shadow tint](design/TEMPERATURE_AND_TINT.md#shadow-tint) after it,
+including intentionally colored grays and pre-clipping
 neutral-white linear luminance normalization only. Required synthetic validation
 retains neutral identity, axis signs/combined grades, grayscale/HSL boundaries,
 GPU uniform capacity, exact native sharp knees and unchanged pixel/frame/resource
@@ -325,7 +326,7 @@ originals in `.pascap/browser-footage/synthetic-sources/` are outside that cache
 [fixture factory](../scripts/fixtures.ts) uses `preview-lab-v6` outside the browser
 cache and `preview-lab` inside it. These are project identifiers, not schema
 versions; newly generated documents must satisfy the strict current schema, including a complete
-grade on every clip with Temperature/Tint/Vibrance/Whites/Blacks/HDR/Local contrast, the
+grade on every clip with Temperature/Tint/Shadow tint/Vibrance/Whites/Blacks/HDR/Local contrast, the
 `adjustments` array and track Transform
 base/per-setting keyframes with Opacity. Bin resets never imply
 a global-library fallback.
@@ -654,7 +655,7 @@ independent numeric IN/OUT pair (Enter/blur applies, Escape restores) is unchang
   frames, editing aids only), `selects` (kept source ranges per recording), `selectsDone` (recordings
   whose range selection is marked done) and `adjustments`
   (0–1,024 ordered, non-overlapping graded ranges), and a complete required `grade` on every clip,
-  including Temperature/Tint/Vibrance/Whites/Blacks/HDR/Local contrast and static HSL/curves;
+  including Temperature/Tint/Shadow tint/Vibrance/Whites/Blacks/HDR/Local contrast and static HSL/curves;
   reject saved `clip.color` and `clip.correction`. Grade each source with its clip grade, then
   the adjustment at that frame, retaining
   two LUT buffers and existing raw/process budgets. Main Color controls and keyframes
@@ -662,11 +663,11 @@ independent numeric IN/OUT pair (Enter/blur applies, Escape restores) is unchang
   (base and project-frame keyframes, Opacity included) belongs to the track; reject saved
   `clip.spatial`. See
   [clip grades and adjustments](design/ROW_APPEARANCE.md). Required static clip `detail` and boolean `reverse`,
-  required unique video/audio membership, grade keyframes with all fourteen nullable
+  required unique video/audio membership, grade keyframes with all fifteen nullable
   channels and per-track `ripple`, `transitions`, `openingFade` and `closingFade`; video tracks
   have no `color`, `opacity` or `keyframes`. A new track's Transform Opacity starts at 1; a
   missing saved field is invalid.
-  The channels are `temperature`, `tint`,
+  The channels are `temperature`, `tint`, `shadowTint`,
   `exposure`, `brightness`, `contrast`, `hue`, `saturation`, `vibrance`, `highlights`, `shadows`,
   `whites`, `blacks`, `hdr`, `localContrast`.
   Missing bases/channels are invalid; neutral values are creation values only.

@@ -56,7 +56,7 @@ export function animatedSettings(grade: GradeValues): AutoAdjustSetting[] {
 }
 
 /**
- * The one Color edit Auto applies: the correction at `intensity` (0–1) replaces the owner's values of the eleven
+ * The one Color edit Auto applies: the correction at `intensity` (0–1) replaces the owner's values of the twelve
  * settings, except animated ones. Null when every one of them is animated.
  */
 export function autoAdjustCommand(
@@ -75,7 +75,7 @@ export function autoAdjustCommand(
     : { type: 'color-patch', adjustmentId: owner.adjustmentId, settings: values };
 }
 
-/** What a match sets beside the eleven settings, on a clip that had none: null or absent leaves it as it is. */
+/** What a match sets beside the twelve settings, on a clip that had none: null or absent leaves it as it is. */
 export interface MatchedLook {
   curves: ColorCurves | null;
   hsl: HslSettings | null;
@@ -90,7 +90,7 @@ export function matchedHslBands(hsl: Readonly<HslSettings> | null): Partial<HslS
 }
 
 /**
- * Match's Grade values edit of a clip grade: the eleven settings as Auto writes them, with the curves when they are not
+ * Match's Grade values edit of a clip grade: the twelve settings as Auto writes them, with the curves when they are not
  * identity, the HSL ranges that are not neutral and HDR and Local contrast when not 0; animated settings are left out.
  * Null when nothing is left to change.
  */

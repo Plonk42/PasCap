@@ -35,10 +35,15 @@ See [clip grades and adjustments](design/ROW_APPEARANCE.md) for ownership, UI an
   preserves neutral-white linear BT.709 luminance before clipping only, not
   arbitrary colored pixels or final output. CPU/reference/native/GPU use this
   same math, not Kelvin or HDR. **Auto white balance** only chooses a clip grade's Temperature/Tint
-  keyframe values, and **Auto** ([Auto adjust](design/AUTO_ADJUST.md)) only chooses eleven of its
+  keyframe values, and **Auto** ([Auto adjust](design/AUTO_ADJUST.md)) only chooses twelve of its
   scalar values or keyframe values by evaluating this grade; neither adds a stage. See
   [Temperature and Tint](design/TEMPERATURE_AND_TINT.md).
 - Exposure: multiply linear RGB by `2^exposure`.
+- Shadow tint $S$: −1…1, neutral 0, Tint's sign, for the dark tones only. With $Y$ the linear
+  luminance clamped to 0–1 and $w=1-\mathrm{smoothstep}(0.2,0.6,\mathrm{OETF}(Y))$, multiply
+  linear RGB by $(m,1/m,m)/(0.2126m+0.7152/m+0.0722m)$ with $m=2^{Sw/4}$: a Tint of $S$ up to
+  encoded luma 0.2, nothing from 0.6, preserving a gray pixel's linear luminance. The tone curves
+  below use $Y$ from before it. See [Shadow tint](design/TEMPERATURE_AND_TINT.md#shadow-tint).
 - Tone curves: compute `Y = clamp(dot(RGB, [0.2126, 0.7152, 0.0722]), 0, 1)` and
   encoded luminance `V = OETF(Y)`, then apply in order:
   - Contrast `c`: `V ← V + (c − 1) × V × (1 − V) × (2V − 1)`, an S-curve (c > 1) or
@@ -110,12 +115,12 @@ settings `layer.transform.base`. Clip speed remains per clip and is never a grad
 **Opacity** is the ninth Transform setting: `transform.base.opacity` is a required number in
 0–1, initially 1 on a new track, and nullable `opacity` in Transform keyframes overrides it
 with its own Easing, including on both dissolve sources. There is no saved `clip.opacity` and
-no Opacity in Color. The fourteen required nullable grade keyframe fields are `temperature`,
-`tint`, `exposure`, `brightness`, `contrast`, `hue`, `saturation`, `vibrance`, `highlights`,
+no Opacity in Color. The fifteen required nullable grade keyframe fields are `temperature`,
+`tint`, `shadowTint`, `exposure`, `brightness`, `contrast`, `hue`, `saturation`, `vibrance`, `highlights`,
 `shadows`, `whites`, `blacks`, `hdr` and `localContrast`.
 Hold/linear/ease-in/ease-out/smooth interpolation is that setting's own Easing at the left keyframe
 with that setting enabled; endpoints hold outside the
-keyed interval. Each grade evaluates all twelve scalar parameter values before applying the
+keyed interval. Each grade evaluates all thirteen scalar parameter values before applying the
 equations above; evaluated HDR and Local contrast feed the detail kernel before grading instead.
 Trim/split keep each clip grade's keyframes on their source frames and never shift Transform
 keyframes or adjustments; they retain clip-speed
@@ -169,7 +174,7 @@ resets to normal graded preview. Export continues to use the saved grading contr
 ### Hold-to-compare one setting
 
 An **eye** button after a setting's Reset icon (accessible as **Hold to compare without <setting>**) shows the
-preview without that setting only while the pointer holds it: the twelve Color scalars and HDR/Local contrast of
+preview without that setting only while the pointer holds it: the thirteen Color scalars and HDR/Local contrast of
 the clip grade or adjustment being edited, the HSL settings of the shown range, the shown curve channel (beside
 **Reset <channel>**), clip Detail and the track's main Transform settings, Opacity included. It previews the
 project with that setting at its neutral value at every frame (its base neutral and its keyframes of that setting
@@ -294,8 +299,8 @@ and are not renamed by this contract.
 Projects and receipt snapshots saved before the current schema, with track Color or British spelling, are
 rejected with the reason and left unchanged, with no compatibility defaults, old-format/null
 fallback readers or automatic deletion. The strict current schema requires
-a complete `grade` on every clip (Color, including Temperature/Tint/Vibrance/Whites/Blacks/HDR/Local
-contrast bases and static HSL/curves, and keyframes with all fourteen nullable fields), the
+a complete `grade` on every clip (Color, including Temperature/Tint/Shadow tint/Vibrance/Whites/Blacks/HDR/Local
+contrast bases and static HSL/curves, and keyframes with all fifteen nullable fields), the
 `adjustments` array, constant or custom-curve clip speed, boolean clip `reverse` and track
 `transform` base/per-setting keyframes, Opacity included; video tracks carry no `color`,
 `opacity` or `keyframes`, and saved `clip.color`, `clip.correction`, `clip.opacity` and
@@ -309,12 +314,12 @@ Source ranges and every retained clip speed keyframe position are validated agai
 original frame counts, including hidden track references.
 
 Each grade, clip grade or adjustment, also requires static eight-band HSL and master/red/green/blue curves.
-The order is decoded linear Temperature/Tint gains before Exposure and the
+The order is decoded linear Temperature/Tint gains before Exposure, Shadow tint after it and the
 remaining scalar SDR stages, encoded BT.709 HSL, master curve, individual RGB
 curves, then the adjustment's grade in the same order, black-fade brightness and group
-coverage/source-over. HSL/curves add no channels to the fourteen nullable keyframe fields.
+coverage/source-over. HSL/curves add no channels to the fifteen nullable keyframe fields.
 HSL protects grays in its incoming
-RGB, not grays already colored by Temperature/Tint. The Original preview bypasses
+RGB, not grays already colored by Temperature/Tint or Shadow tint. The Original preview bypasses
 the entire color transform, not geometry or coverage. Precise advanced bounds,
 circular weighting, smooth monotone cubic curves and resource budgets are in
 [HSL_AND_CURVES.md](design/HSL_AND_CURVES.md).

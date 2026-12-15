@@ -1,9 +1,9 @@
 # Clip grades, adjustments and Opacity
 
 Color belongs to **clip grades** and **adjustments**; video tracks have no Color. Opacity is a
-setting of the video track's Transform. Every grade has the complete Color: twelve graded scalar
-settings, including Temperature, Tint, Vibrance, Whites and Blacks, the HDR look and Local contrast
-(applied before grading with the clip detail filters; see
+setting of the video track's Transform. Every grade has the complete Color: thirteen graded scalar
+settings, including Temperature, Tint, Shadow tint, Vibrance, Whites and Blacks, the HDR look and
+Local contrast (applied before grading with the clip detail filters; see
 [detail filters](DETAIL_FILTERS.md#hdr-look)), eight static HSL bands and four master/RGB color
 curves. HSL/curves add no keyframe channels. Scalar keyframes override their own values only;
 advanced color remains active. Exact gain math and complete SDR order:
@@ -13,12 +13,13 @@ advanced color remains active. Exact gain math and complete SDR order:
 ## Ownership and strict storage
 
 Every clip requires `grade: { color, keyframes }` and every project requires `adjustments`.
-Both kinds of `color` have the same fields, bounds and neutral values: the twelve scalar settings,
+Both kinds of `color` have the same fields, bounds and neutral values: the thirteen scalar settings,
 `hdr`, `localContrast`, `hsl` and `curves`, without Opacity or Transform. New clips and new
 adjustments are neutral. Temperature (−2…2) and Tint (−1…1) are neutral at 0 and animate
 independently. Positive Temperature warms; positive Tint adds magenta. Nonzero settings
 intentionally color grays; normalized linear gains precede Exposure, preserving neutral-white
-linear luminance before clipping only, not arbitrary/final images.
+linear luminance before clipping only, not arbitrary/final images. Shadow tint (−1…1, neutral 0)
+applies Tint's green–magenta gains to the dark tones only, after Exposure.
 
 A video track owns its Transform (with **Opacity**), Ripple, transitions and fades. It has no
 `color`, `opacity` or `keyframes` field, and saved `clip.color` and `clip.correction` are
@@ -28,8 +29,8 @@ with the reason and left unchanged; there is no upgrade. Receipt format remains 
 current-schema snapshots; proxy and PCM formats are unchanged, and the registries are version 3 (videos) and 2
 (music), with full-content checksums.
 
-Grade keyframes are `{ frame, values, easing }` with fourteen nullable Color channels, in
-control order: `temperature`, `tint`, `exposure`, `brightness`, `contrast`, `hue`,
+Grade keyframes are `{ frame, values, easing }` with fifteen nullable Color channels, in
+control order: `temperature`, `tint`, `shadowTint`, `exposure`, `brightness`, `contrast`, `hue`,
 `saturation`, `vibrance`, `highlights`, `shadows`, `whites`, `blacks`, `hdr`, `localContrast`.
 Each enabled setting has its own Easing. Missing fields are invalid, never defaulted. Each
 setting skips keyframes without it, interpolates its values with its own Easing at the left
@@ -167,9 +168,9 @@ its keyframes, in one Undo step. Holding **Original** bypasses every grade and D
 
 Control vocabulary follows the [editor control catalog](EDITOR_CONTROLS.md#vocabulary).
 
-The Color section has fourteen main widgets: the twelve graded scalar controls, HDR and Local
+The Color section has fifteen main widgets: the thirteen graded scalar controls, HDR and Local
 contrast, with existing slider/exact-field/reset controls. They sit in three static groups, each
-a labeled fieldset with a small heading: **Color** (Temperature, Tint, Hue, Saturation,
+a labeled fieldset with a small heading: **Color** (Temperature, Tint, Shadow tint, Hue, Saturation,
 Vibrance); **Light** (Exposure, Brightness, Contrast, Highlights, Shadows, Whites, Blacks);
 **Effects** (HDR, Local contrast). This visible order differs from the storage and keyframe
 channel order, which is unchanged. Each heading's Reset icon (**Reset the Light group**, etc.)
@@ -186,7 +187,7 @@ their own row. There is no stored-keyframe cursor and no Animate toggle or store
 An animated channel without an enabled setting at the playhead remains read-only until
 explicitly captured. Sliders never create keyframes. Keyframe selectors visibly read **Easing**,
 retaining contextual accessible names; each enabled setting has its own Easing.
-**Auto** in a clip grade's Color keyframe line ([Auto adjust](AUTO_ADJUST.md)) analyzes the selected clip and, on **Apply**, either replaces eleven of its grade's scalar values in one Color edit, from the second around the playhead or the whole clip (or each clip of its track with its own correction, one edit per clip in one Undo step), leaving animated settings and every keyframe unchanged, or keys those eleven settings at the playhead's source frame from the frames around it: the correction stays with the clip like any clip grade. Adjustments have no Auto.
+**Auto** in a clip grade's Color keyframe line ([Auto adjust](AUTO_ADJUST.md)) analyzes the selected clip and, on **Apply**, either replaces twelve of its grade's scalar values in one Color edit, from the second around the playhead or the whole clip (or each clip of its track with its own correction, one edit per clip in one Undo step), leaving animated settings and every keyframe unchanged, or keys those twelve settings at the playhead's source frame from the frames around it: the correction stays with the clip like any clip grade. Adjustments have no Auto.
 **HSL ranges** and **Color curves** belong to the same grade, with no diamonds.
 Opacity is not a Color setting: it is in **Track → Transform** with the other Transform settings
 and their own project-frame keyframes; see [track Transform](SPATIAL_TRANSFORMS.md).

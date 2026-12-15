@@ -329,7 +329,7 @@ async function expectExactConversion(image: AnalysisFrame, frame: number): Promi
     }
 }
 
-test('previews the analyzed correction, and Apply sets the eleven settings in one Undo step', async ({ page }) => {
+test('previews the analyzed correction, and Apply sets the twelve settings in one Undo step', async ({ page }) => {
   const before = await current(page);
   const correction = await expectedCorrection(page);
   // Flat footage under a blue cast: warmed, black point lowered and contrast restored.
@@ -452,7 +452,7 @@ test('leaves animated settings and keyframes unchanged and says so', async ({ pa
   expect(expected.layers).toEqual(seeded.layers);
 });
 
-test('Keyframe at playhead keys the eleven settings from the frames around it, one keyframe per run', async ({
+test('Keyframe at playhead keys the twelve settings from the frames around it, one keyframe per run', async ({
   page,
 }) => {
   const before = await current(page);

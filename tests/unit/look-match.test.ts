@@ -25,7 +25,7 @@ import { type AnalysisFrame } from '../../src/shared/white-balance.js';
 import { apply, flat, frame, frames, scene } from './analysis-fixtures.js';
 
 const graded = (values: Partial<ColorSettings>): ColorSettings => ({ ...createColorSettings(), ...values });
-const eleven = (color: ColorSettings): AutoCorrection =>
+const autoValues = (color: ColorSettings): AutoCorrection =>
   Object.fromEntries(AUTO_ADJUST_SETTINGS.map((setting) => [setting, color[setting]])) as AutoCorrection;
 
 /** Mean absolute difference of two frames' encoded RGB, 0–1. */
@@ -51,7 +51,7 @@ const LOOK = graded({ exposure: 0.15, contrast: 1.25, saturation: 1.15, temperat
 
 describe('Frame matching', () => {
   const hero = frame(scene(1));
-  const heroOutput = apply(hero, eleven(LOOK));
+  const heroOutput = apply(hero, autoValues(LOOK));
 
   it('matches the same scene shot differently picture to picture', () => {
     for (const options of [
@@ -59,7 +59,7 @@ describe('Frame matching', () => {
       { gain: 1.6, light: [0.9, 1, 1.15] as const },
     ]) {
       const shot = frame(scene(1, options));
-      const before = difference(apply(shot, eleven(LOOK)), heroOutput);
+      const before = difference(apply(shot, autoValues(LOOK)), heroOutput);
       const result = match(hero, LOOK, shot);
       expect(result.likeness).toBe(1);
       const after = difference(apply(shot, result.correction), heroOutput);
@@ -74,7 +74,7 @@ describe('Frame matching', () => {
     expect(result.correction.contrast).toBeGreaterThan(LOOK.contrast);
     expect(result.correction.blacks).toBeLessThan(-0.2);
     expect(Math.abs(result.correction.temperature - LOOK.temperature)).toBeLessThan(0.05);
-    expect(difference(apply(shot, eleven(LOOK)), heroOutput)).toBeGreaterThan(0.06);
+    expect(difference(apply(shot, autoValues(LOOK)), heroOutput)).toBeGreaterThan(0.06);
     expect(difference(apply(shot, result.correction), heroOutput)).toBeLessThan(0.035);
   });
 
@@ -159,7 +159,7 @@ describe('Match curves', () => {
     ],
   };
   const SPLIT_LOOK = { ...LOOK, curves: SPLIT };
-  const heroOutput = apply(hero, eleven(LOOK), SPLIT_LOOK);
+  const heroOutput = apply(hero, autoValues(LOOK), SPLIT_LOOK);
   const shot = frame(scene(1, { gain: 0.6, light: [1.15, 1, 0.85] }));
   const withCurves = (curves: ColorCurves | null): ColorSettings => ({
     ...createColorSettings(),
@@ -218,20 +218,26 @@ describe('Match HSL', () => {
     blue: { hue: 0, saturation: -0.45, lightness: -0.085 },
   };
   const HSL_LOOK = { ...LOOK, hsl: HSL };
-  const heroOutput = apply(hero, eleven(LOOK), HSL_LOOK);
+  const COPIED = { ...HSL, orange: { hue: 0, saturation: -0.16, lightness: 0 } };
+  const heroOutput = apply(hero, autoValues(LOOK), HSL_LOOK);
   const shot = frame(scene(1, { gain: 0.6, light: [1.15, 1, 0.85] }));
 
-  it('takes a graded reference’s HSL on a clip whose HSL is neutral, whatever the scene', () => {
+  it('takes a graded reference’s HSL without hue shifts on a clip whose HSL is neutral, whatever the scene', () => {
     const result = match(hero, HSL_LOOK, shot);
-    expect(result.hsl).toEqual(HSL);
+    expect(result.hsl).toEqual(COPIED);
     const after = difference(
       apply(shot, result.correction, { ...createColorSettings(), hsl: result.hsl! }),
       heroOutput,
     );
     expect(after).toBeLessThan(0.03);
     expect(difference(apply(shot, result.correction), heroOutput)).toBeGreaterThan(after);
-    expect(match(hero, HSL_LOOK, frame(scene(50))).hsl).toEqual(HSL);
+    expect(match(hero, HSL_LOOK, frame(scene(50))).hsl).toEqual(COPIED);
     expect(match(hero, LOOK, shot).hsl).toBeNull();
+  });
+
+  it('copies no hue shift: one fitted to the reference’s colors pushes another scene’s past them', () => {
+    const hues = { ...createHslSettings(), cyan: { hue: 10, saturation: 0, lightness: 0 } };
+    expect(match(hero, { ...LOOK, hsl: hues }, shot).hsl).toBeNull();
   });
 
   it('never changes HSL the clip has', () => {
@@ -277,8 +283,8 @@ describe('Match HDR and Local contrast', () => {
 describe('Match intensity', () => {
   it('moves the grade from its values to the match', () => {
     const current = graded({ exposure: -0.2, contrast: 1.2, temperature: 0.1 });
-    const matched = { ...eleven(createColorSettings()), exposure: 0.6, contrast: 0.8, temperature: -0.3 };
-    expect(towardsMatch(current, matched, 0)).toEqual(eleven(current));
+    const matched = { ...autoValues(createColorSettings()), exposure: 0.6, contrast: 0.8, temperature: -0.3 };
+    expect(towardsMatch(current, matched, 0)).toEqual(autoValues(current));
     expect(towardsMatch(current, matched, 1)).toEqual(matched);
     const half = towardsMatch(current, matched, 0.5);
     expect(half.exposure).toBeCloseTo(0.2, 3);

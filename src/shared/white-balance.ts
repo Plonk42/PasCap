@@ -2,8 +2,8 @@ import { decode709 } from './color.js';
 
 /** Automatic white balance (#218): starting values, tuned on real footage. */
 export const WHITE_BALANCE = Object.freeze({
-  /** Minkowski norm of Shades of Gray (Finlayson & Trezzi) and 1st-order Gray-Edge (van de Weijer et al.). */
-  norm: 6,
+  /** Minkowski norm of Shades of Gray (Finlayson & Trezzi) and 1st-order Gray-Edge (van de Weijer et al.): a higher one lets bright sky and haze stand for the light. */
+  norm: 2,
   /** A pixel with any channel at or above this code is clipped: it and its 3×3 neighborhood are ignored. */
   clippedCode: 250,
   /** Pixels darker than this linear luma are too noisy to carry color. */
@@ -20,8 +20,8 @@ export const WHITE_BALANCE = Object.freeze({
   coolStrength: 0.85,
   /** …and of a warm one: warm light such as a sunset is only partly neutralized. */
   warmStrength: 0.6,
-  /** Share of a green or magenta cast removed. */
-  tintStrength: 0.8,
+  /** Share of a green or magenta cast removed: daylight barely leaves the blue–amber axis, so such a cast is mostly the scene's own color (foliage, earth, shade lit by the sky). */
+  tintStrength: 0.3,
   /** Soft limits m·tanh(x / m) of the captured values. */
   temperatureLimit: 0.5,
   tintLimit: 0.3,

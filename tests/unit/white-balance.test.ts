@@ -143,6 +143,18 @@ describe('automatic white balance estimator', () => {
     expect(-warm.temperature).toBeLessThan(cool.temperature);
   });
 
+  it('removes only a small share of a green or magenta cast, mostly the scene’s own color outdoors', () => {
+    for (const gains of [
+      [1, 0.85, 1],
+      [0.9, 1.15, 0.9],
+    ] as const) {
+      const raw = estimate(cast(gains));
+      const result = poolWhiteBalance([raw])!;
+      expect(Math.sign(result.tint)).toBe(Math.sign(raw.tint));
+      expect(Math.abs(result.tint)).toBeLessThan(0.35 * Math.abs(raw.tint));
+    }
+  });
+
   it('is deterministic', () => {
     const frames = [cast([1.1, 1, 0.9], 4), cast([1.1, 1, 0.9], 5), neutral(6)];
     const first = poolWhiteBalance(frames.map(frameIlluminant));
@@ -198,6 +210,21 @@ describe('automatic white balance estimator', () => {
     expect(grayWorld).toBeGreaterThan(0.6);
     const result = poolWhiteBalance([estimate(sky)])!;
     expect(Math.abs(result.temperature)).toBeLessThan(0.15);
+  });
+
+  it('does not let a bright textured sky and haze above a neutral landscape warm it', () => {
+    const landscape = frame(320, 180, (x, y) => {
+      if (y < 60) {
+        // Bright sky and distant haze with some cloud texture, so both estimates see it.
+        const cloud = 0.9 + 0.2 * hash(Math.floor(x / 3), Math.floor(y / 3), 11);
+        return [0.45 * cloud, 0.6 * cloud, 0.85 * cloud];
+      }
+      const level = groundLevel(x, y, 12) * 0.6;
+      return [level, level, level];
+    });
+    const result = poolWhiteBalance([estimate(landscape)])!;
+    // A third of the frame is sky: it may tilt the estimate a little, never decide it.
+    expect(Math.abs(result.temperature)).toBeLessThan(0.2);
   });
 
   it('keeps a sunset warm', () => {

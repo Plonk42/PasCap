@@ -15,7 +15,7 @@ The intended discrete-GPU and long real-flight checks remain deferred.
 
 ## Layout and navigation
 
-The **Color** tab edits the twelve scalar color values, HDR and Local contrast of the grade of the
+The **Color** tab edits the thirteen scalar color values, HDR and Local contrast of the grade of the
 clip or adjustment selected on the timeline. A clip grade belongs to its clip; an
 adjustment grades every video track over a range of the film, after each clip's grade. Video
 tracks have no Color; Opacity is in **Track → Transform**. The Original preview neutralizes
@@ -27,11 +27,13 @@ diamonds and adjacent per-setting Previous/Next buttons are always visible, alon
 Positive Temperature warms; positive Tint adds magenta.
 Nonzero settings intentionally color grays; shared normalized linear gains run
 before Exposure, preserving neutral-white linear luminance before clipping only.
-They are not Kelvin or HDR output. **Auto white balance**, under Tint in a clip's grade, keyframes both at the image shown at the playhead from
+They are not Kelvin or HDR output. **Shadow tint** (−1…1, neutral 0) applies Tint's green–magenta
+gains to the dark tones only, after Exposure ([details](design/TEMPERATURE_AND_TINT.md#shadow-tint)).
+**Auto white balance**, under Tint in a clip's grade, keyframes both at the image shown at the playhead from
 the light of a few frames around it ([details](design/TEMPERATURE_AND_TINT.md#automatic-white-balance)).
 **Auto**, in a clip grade's Color keyframe line, analyzes the second around the playhead, the whole clip or
 each clip of its track on its own, for the grades' values or (from the playhead) a keyframe there, and, from its
-popover's **Apply**, sets eleven settings of each analyzed clip's grade in one Undo step, previewing first
+popover's **Apply**, sets twelve settings of each analyzed clip's grade in one Undo step, previewing first
 ([Auto adjust](design/AUTO_ADJUST.md)). Adjustments have neither.
 HSL/curves remain static. See
 [Temperature and Tint](design/TEMPERATURE_AND_TINT.md).
@@ -420,7 +422,7 @@ The question-mark **Animation help** beside its heading uses the common hover/pi
 contract above; explanatory text does not replace the keyframe editor.
 **Clip** keeps source/clip settings and Speed controls; **Color** keeps the grade's playhead
 value/diamond controls and **Track → Transform** the pose and Opacity.
-All fourteen settings (twelve scalar color parameters, HDR and Local contrast)
+All fifteen settings (thirteen scalar color parameters, HDR and Local contrast)
 expose a main diamond with adjacent per-setting **Previous/Next** buttons: **◇ hollow/inactive**
 versus **◆ filled/active**, with `aria-pressed`. A hollow diamond remains clickable; inactivity
 does not set HTML `disabled`. Actual invalid/draft states can disable actions.
@@ -837,7 +839,7 @@ proxies/cache files, successful MP4s or receipts. This is not cache garbage
 collection; another project's membership and immutable export snapshots are unaffected.
 
 Only strict current-schema projects and project snapshots in version-1 export receipts are interpreted.
-Every clip requires a complete `grade`: Color, including `temperature`, `tint`, `vibrance`,
+Every clip requires a complete `grade`: Color, including `temperature`, `tint`, `shadowTint`, `vibrance`,
 `whites`, `blacks`, `hdr` and `localContrast` bases and static HSL/curves, and 0–64 keyframes at
 source frames. The required `adjustments` array holds 0–1,024 ordered, non-overlapping items with
 the same Color and keyframes counted from their start. Missing fields and clip
@@ -858,8 +860,8 @@ Every video track requires `ripple`, `transitions`, `openingFade` and `closingFa
 project-level transitions/fades and a mandatory first-track identity are absent.
 A video track has no `color`, `opacity` or `keyframes`, and saved `clip.opacity` is invalid,
 not ignored or defaulted. Every grade keyframe requires exactly
-fourteen nullable fields, in control order: `temperature`,
-`tint`, `exposure`, `brightness`, `contrast`, `hue`, `saturation`, `vibrance`, `highlights`,
+fifteen nullable fields, in control order: `temperature`,
+`tint`, `shadowTint`, `exposure`, `brightness`, `contrast`, `hue`, `saturation`, `vibrance`, `highlights`,
 `shadows`, `whites`, `blacks`, `hdr`, `localContrast`. HSL/curves remain static.
 Projects/receipt snapshots saved before the current schema, with track Color or British spelling, are refused with
 that reason; there is no upgrade. A later format change upgrades projects in memory
@@ -867,7 +869,9 @@ on load, the first save keeping the original file as `<id>.json.schema-N.bak`. D
 keyframes saved in projects, opened project files and receipt snapshots become ordinary
 keyframes, and a setting whose first keyframe one was, after frame 0, is keyed at its unkeyed
 value with Hold one frame earlier, so every frame looks the same; beyond the keyframe limit (64
-per grade or adjustment, 256 per Transform) the document is refused with the reason. Refused
+per grade or adjustment, 256 per Transform) the document is refused with the reason. Grades
+saved before Shadow tint get `shadowTint` 0 in their Color and `null` in every keyframe's values
+and easing, so they look the same. Refused
 documents, including those saved by a newer PasCap, are preserved,
 incompatible and never rewritten with fallback/default local fields; there is no
 automatic deletion of

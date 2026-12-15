@@ -244,10 +244,10 @@ test('unkeyed settings keep diamonds with visible guarded per-setting arrows and
   page,
 }) => {
   const document = await current(page);
-  expect(KEYFRAME_SETTINGS).toHaveLength(15);
-  // Fourteen adjustment Color diamonds in Color; Opacity's joins the eight Transform capture buttons in Track.
+  expect(KEYFRAME_SETTINGS).toHaveLength(16);
+  // Fifteen adjustment Color diamonds in Color; Opacity's joins the eight Transform capture buttons in Track.
   await openTab(page, 'Adjustment');
-  await expect(inspector(page).getByRole('button', { name: /^Keyframe / })).toHaveCount(14);
+  await expect(inspector(page).getByRole('button', { name: /^Keyframe / })).toHaveCount(15);
   await openTab(page, 'Track');
   await expect(inspector(page).getByRole('button', { name: /^Keyframe / })).toHaveCount(9);
   for (const { label } of KEYFRAME_SETTINGS) {
@@ -311,7 +311,7 @@ test('Color section arrows visit every adjustment keyframe, while stored chips s
       .locator('.color-controls')
       .locator('.keyframe-setting-navigation')
       .getByRole('button', { name: /^(Previous|Next) .* keyframe$/ }),
-  ).toHaveCount(28);
+  ).toHaveCount(30);
   for (const frame of [10, 30, 50, 80, 100, 110]) {
     await next.scrollIntoViewIfNeeded();
     await next.click();
@@ -696,7 +696,7 @@ test('main diamond tabs through Previous/Next before its value controls and stor
   await readOnly(page, document);
 });
 
-test('all fifteen setting buttons remain present and disabled throughout a native trim draft', async ({ page }) => {
+test('all sixteen setting buttons remain present and disabled throughout a native trim draft', async ({ page }) => {
   const document = interleaved();
   await fixture(page, document);
   await seek(page, 45);

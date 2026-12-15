@@ -228,7 +228,7 @@ function keptSettings(color: ColorSettings): Partial<ColorSettings> {
   return kept;
 }
 
-/** Each part's match: its eleven settings, and how far they follow the picture rather than light and look. */
+/** Each part's match: its twelve settings, and how far they follow the picture rather than light and look. */
 export type MatchResults = ReadonlyMap<string, FrameMatch>;
 
 // Session memory only: the last analyses of the open project, never saved or in history.
@@ -396,7 +396,7 @@ export function keyframeReason(project: ProjectDocument, parts: readonly MatchPa
 
 /**
  * The edit Match applies in one Undo step, each part moved `intensity` (0–1) of the way from its grade to its match:
- * each clip grade's values (animated settings left unchanged), HSL and curves, or a keyframe of the eleven at the
+ * each clip grade's values (animated settings left unchanged), HSL and curves, or a keyframe of the twelve at the
  * matched frame, HSL and curves left out.
  */
 export function matchCommands(
@@ -423,7 +423,7 @@ export function matchCommands(
   });
 }
 
-/** What a match sets on some part beside the eleven settings, named for its note, as "HSL, curves and HDR". */
+/** What a match sets on some part beside the twelve settings, named for its note, as "HSL, curves and HDR". */
 export function matchSetsLook(matched: MatchResults): string {
   const matches = [...matched.values()];
   const names = [

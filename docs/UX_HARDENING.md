@@ -62,8 +62,8 @@ This guide is not a delivery ledger or a fresh validation result.
   uncertainty, errors/recheck and disclosed location/assumptions. Snapshot and
   native processing details remain available in **Rendering details**.
 
-The current schema requires a complete grade on every clip (Color with Temperature/Tint/Vibrance/Whites/Blacks/HDR/Local
-contrast, static HSL/curves and keyframes with fourteen nullable channels: twelve scalar color
+The current schema requires a complete grade on every clip (Color with Temperature/Tint/Shadow tint/Vibrance/Whites/Blacks/HDR/Local
+contrast, static HSL/curves and keyframes with fifteen nullable channels: thirteen scalar color
 settings, `hdr` and `localContrast`), the project's `adjustments`,
 video track Transform base/per-setting project-frame keyframes with Opacity (1 on new tracks),
 a boolean clip `reverse` and uses a

@@ -12,6 +12,11 @@ const isToned = (setting: KeyframeSetting): setting is SliderTone =>
   setting === 'saturation' ||
   setting === 'hue' ||
   setting === 'opacity';
+/** Shadow tint shares Tint's green–magenta track. */
+function toneOf(setting: KeyframeSetting): SliderTone | null {
+  if (setting === 'shadowTint') return 'tint';
+  return isToned(setting) ? setting : null;
+}
 
 interface RangeSettingProps {
   setting: KeyframeSetting;
@@ -166,7 +171,7 @@ export function RangeSettingControl({
         resetKey={fieldContext}
         {...(fieldValidation === undefined ? {} : { validate: (next: number) => fieldValidation(next / scale) })}
         unit={setting === 'opacity' ? '%' : (color?.unit ?? '')}
-        {...(isToned(setting) ? { tone: setting } : {})}
+        {...(toneOf(setting) && { tone: toneOf(setting)! })}
         onCommit={(next) => onCommit(next / scale)}
         {...(onDraft === undefined ? {} : { onDraft: (next) => onDraft(next === null ? null : next / scale) })}
       />

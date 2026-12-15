@@ -27,14 +27,14 @@ fields, filenames and URLs retain their technical spelling.
 | Document                                                                       | Authority/scope                                                                                                                                                                                         |
 | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [COLOR_AND_TIMING.md](COLOR_AND_TIMING.md)                                     | SDR grading, fade/dissolve/rational-frame equations and preview/reference scope                                                                                                                         |
-| [LAYERS_AND_KEYFRAMES.md](LAYERS_AND_KEYFRAMES.md)                             | Uniform video tracks, fourteen-channel grade keyframes, track Transform with Opacity, per-track Ripple/transitions/fades, spatial coverage and music resource bounds                                    |
+| [LAYERS_AND_KEYFRAMES.md](LAYERS_AND_KEYFRAMES.md)                             | Uniform video tracks, fifteen-channel grade keyframes, track Transform with Opacity, per-track Ripple/transitions/fades, spatial coverage and music resource bounds                                     |
 | [SPEED_AND_AUDIO.md](SPEED_AND_AUDIO.md)                                       | Clip-only constant/source-frame keyframe speed, curve presets, precise editing, sliding timeline markers, shared retiming and music/export audio                                                        |
 | [TIMELINE_EDITING.md](TIMELINE_EDITING.md)                                     | No-copy import, source ranges, per-track Ripple/independent placement, recoverable trims, marked cuts, history and snapping                                                                             |
 | [WORKSPACE_AND_RECOVERY.md](WORKSPACE_AND_RECOVERY.md)                         | Layout, field/keyboard contexts, project bins, serial saves/conflicts, Activity and failure recovery                                                                                                    |
 | [UX_HARDENING.md](UX_HARDENING.md)                                             | Visual controls, deterministic raw-reader ownership, relink identity evidence, export-space assumptions/disk-full recovery and deferred loading                                                         |
 | [design/MULTIPLE_MUSIC.md](design/MULTIPLE_MUSIC.md)                           | Strict identified music arrays, corrected project duration/black tails, final-only summed clipping, one bounded clock and serial native mixing                                                          |
 | [design/ROW_APPEARANCE.md](design/ROW_APPEARANCE.md)                           | Clip grades and adjustments as the owners of Color, Opacity as a Transform setting, the grading order, Color tab targets, resets and Original modes                                                     |
-| [design/TEMPERATURE_AND_TINT.md](design/TEMPERATURE_AND_TINT.md)               | Required normalized Temperature/Tint of clip grades and adjustments, exact pre-exposure linear gains, independent capture and Auto white balance                                                        |
+| [design/TEMPERATURE_AND_TINT.md](design/TEMPERATURE_AND_TINT.md)               | Required normalized Temperature/Tint of clip grades and adjustments, exact pre-exposure linear gains, Shadow tint, independent capture and Auto white balance                                           |
 | [design/AUTO_ADJUST.md](design/AUTO_ADJUST.md)                                 | Color → Auto: the estimator fitted through the real grade, written to clip grades as values or a keyframe, its popover, intensity and limits                                                            |
 | [design/COLOR_MATCH.md](design/COLOR_MATCH.md)                                 | Color → Match: clips matched frame to frame to a timeline or recording reference or an imported image, or to a registered style; the reference, scene likeness, the fit and its evaluation              |
 | [design/AUTO_EDIT.md](design/AUTO_EDIT.md)                                     | Auto edit: a deterministic first cut from steady ranges, pictures, alike takes and the music grid, graded with Auto and Match; the editor's copy, report and Try again, and the assistant's `auto_edit` |
@@ -51,8 +51,8 @@ Every clip requires `grade: { color, keyframes }`, keyed at source frames so it 
 footage; the project requires `adjustments`, 0–1,024 ordered, non-overlapping items
 `{ id, start, duration, enabled, color, keyframes }` that grade every video track within their range while on,
 after each clip's grade, with keyframes counted from their start. Both carry the same complete
-Color: twelve scalar settings, HDR, Local contrast and static HSL/curves. Fourteen nullable
-keyframe fields are required, in control order: `temperature`, `tint`,
+Color: thirteen scalar settings, HDR, Local contrast and static HSL/curves. Fifteen nullable
+keyframe fields are required, in control order: `temperature`, `tint`, `shadowTint`,
 `exposure`, `brightness`, `contrast`, `hue`, `saturation`, `vibrance`, `highlights`, `shadows`,
 `whites`, `blacks`, `hdr`, `localContrast`.
 Video tracks have no Color, Opacity or keyframes; saved `clip.color`, `clip.correction` and
@@ -69,7 +69,8 @@ Temperature and Tint are required normalized bases (−2…2 and −1…1), neut
 independently enabled settings at keyframes. Positive Temperature warms; positive Tint
 adds magenta. Normalized linear gains precede Exposure; nonzero values
 intentionally color grays, with neutral-white luminance preservation before
-clipping only. Vibrance (−1…2, neutral 0) is a keyable chroma scale
+clipping only. Shadow tint (−1…1, neutral 0) applies Tint's green–magenta gains to the dark
+tones only, after Exposure. Vibrance (−1…2, neutral 0) is a keyable chroma scale
 after Saturation, weighted towards muted colors. Whites (−1…1, neutral 0) is a keyable tone stage that
 moves the white point; Blacks (−1…1, neutral 0) is the keyable stage after
 it that moves the black point. HSL/curves remain required static settings, not extra channels.

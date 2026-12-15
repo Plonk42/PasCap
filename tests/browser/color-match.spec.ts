@@ -93,7 +93,7 @@ async function pageFrame(page: Page, mediaId: string, source: number): Promise<A
   };
 }
 
-const eleven = (color: ColorSettings): AutoCorrection =>
+const autoValues = (color: ColorSettings): AutoCorrection =>
   Object.fromEntries(AUTO_ADJUST_SETTINGS.map((setting) => [setting, color[setting]])) as AutoCorrection;
 const gradeOf = (document: ProjectDocument, clipId: string) => document.clips.find((clip) => clip.id === clipId)!.grade;
 const section = (page: Page) => page.locator('.color-match');
@@ -148,7 +148,7 @@ test('matches a clip frame to the timeline frame at the playhead, previewing bef
   const expected = towardsMatch(shotColor, matched.correction, 1);
   await apply(page).click();
   await expect(apply(page)).toHaveCount(0);
-  await expect.poll(async () => eleven(gradeOf(await current(page), 'shot').color)).toEqual(expected);
+  await expect.poll(async () => autoValues(gradeOf(await current(page), 'shot').color)).toEqual(expected);
   const after = await current(page);
   expect(gradeOf(after, 'hero')).toEqual(gradeOf(before, 'hero'));
   expect(gradeOf(after, 'other')).toEqual(gradeOf(before, 'other'));
@@ -162,7 +162,7 @@ test('matches a clip frame to the timeline frame at the playhead, previewing bef
   await intensity.press('Enter');
   await apply(page).click();
   await expect
-    .poll(async () => eleven(gradeOf(await current(page), 'shot').color))
+    .poll(async () => autoValues(gradeOf(await current(page), 'shot').color))
     .toEqual(towardsMatch(shotColor, matched.correction, 0.5));
   expect(styleRequests).toBe(0);
 });
@@ -210,10 +210,10 @@ test('matches several selected clips, each at the playhead or its middle frame, 
   await expect(apply(page)).toHaveText('Apply to 2 clips', { timeout: 30_000 });
   await apply(page).click();
   await expect
-    .poll(async () => eleven(gradeOf(await current(page), 'other').color))
-    .not.toEqual(eleven(gradeOf(before, 'other').color));
+    .poll(async () => autoValues(gradeOf(await current(page), 'other').color))
+    .not.toEqual(autoValues(gradeOf(before, 'other').color));
   const after = await current(page);
-  expect(eleven(gradeOf(after, 'shot').color)).not.toEqual(eleven(gradeOf(before, 'shot').color));
+  expect(autoValues(gradeOf(after, 'shot').color)).not.toEqual(autoValues(gradeOf(before, 'shot').color));
   expect(gradeOf(after, 'hero')).toEqual(gradeOf(before, 'hero'));
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect.poll(async () => (await current(page)).clips).toEqual(before.clips);
@@ -265,7 +265,9 @@ test('sets HSL, curves and HDR of a clip without any with the match, never in a 
   await expect.poll(async () => gradeOf(await current(page), 'shot').color.curves).toEqual(matched.curves);
   expect(gradeOf(await current(page), 'shot').color.hsl).toEqual(hsl);
   expect(gradeOf(await current(page), 'shot').color.hdr).toBe(0.3);
-  expect(eleven(gradeOf(await current(page), 'shot').color)).toEqual(towardsMatch(shotColor, matched.correction, 1));
+  expect(autoValues(gradeOf(await current(page), 'shot').color)).toEqual(
+    towardsMatch(shotColor, matched.correction, 1),
+  );
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect.poll(async () => gradeOf(await current(page), 'shot')).toEqual(gradeOf(before, 'shot'));
 
@@ -329,7 +331,7 @@ test('keeps the reference per project from a clip menu, Source preview and style
   const target = await pageFrame(page, assets[1]!.id, 10);
   const expected = towardsMatch(shotColor, matchStyle(look, { frame: target, color: shotColor })!, 1);
   await apply(page).click();
-  await expect.poll(async () => eleven(gradeOf(await current(page), 'shot').color)).toEqual(expected);
+  await expect.poll(async () => autoValues(gradeOf(await current(page), 'shot').color)).toEqual(expected);
 
   await page.locator('summary[aria-label="Styles and other references"]').click();
   await page.getByRole('button', { name: 'Clear reference', exact: true }).click();

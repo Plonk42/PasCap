@@ -4,7 +4,7 @@ Current contract for [#315](https://github.com/Plonk42/PasCap/issues/315) and
 [#314](https://github.com/Plonk42/PasCap/issues/314): **Match** grades clips so that a frame of
 each looks like a **reference**, a timeline frame as its grade shows it, a recording frame or an
 imported **image** as shot, or a registered **style**, the look of the user's own finished edits. Like
-[Auto](AUTO_ADJUST.md) it chooses values of the eleven settings Auto sets in
+[Auto](AUTO_ADJUST.md) it chooses values of the twelve settings Auto sets in
 [clip grades](CLIP_GRADES_AND_ADJUSTMENTS.md), and for a clip without its own, its
 [HSL ranges and curves](HSL_AND_CURVES.md), HDR and Local contrast
 ([#326](https://github.com/Plonk42/PasCap/issues/326)): no render, export or decoder change. The
@@ -70,11 +70,11 @@ or save change) with:
   **Different scene(s): … takes the reference's light and look**, or **Similar scene: partly …**,
   from the scene likeness below; a style says **Matched to the style's look, from Auto's
   balance**;
-- **Intensity** (0–100%, initially 100%): each clip's eleven settings move that far from their
+- **Intensity** (0–100%, initially 100%): each clip's twelve settings move that far from their
   values at the matched frame to the match, Contrast and Saturation geometrically;
-- **Apply as** (one clip): **Grade values** replaces the grade's values of the eleven settings,
+- **Apply as** (one clip): **Grade values** replaces the grade's values of the twelve settings,
   leaving animated settings unchanged (listed as **Animated, not changed: …**), and sets the
-  match's HSL, curves, HDR and Local contrast (below); **Keyframe at playhead** keys the eleven at
+  match's HSL, curves, HDR and Local contrast (below); **Keyframe at playhead** keys the twelve at
   the matched source frame like their diamonds (unavailable off the clip, or with 64 keyframes and
   none there), initial once the grade animates any of them, and never sets the others;
 - when the match sets any of those on a clip, the line **Also sets HSL, curves and HDR, where
@@ -93,7 +93,7 @@ without decoding again.
 
 ## Matching a frame
 
-The reference frame is measured as its grade shows it: the eleven settings and the grade's
+The reference frame is measured as its grade shows it: the twelve settings and the grade's
 other ones (Hue, HSL, curves), Shadows and Highlights on flat areas, each frame first averaged to
 about 80 pixels wide. The measures are those of a [style's look](#registered-styles) (luma
 levels at the 0.5, 5, 25, 50, 75, 95 and 99.5 percentiles and the log-average in encoded luma,
@@ -102,10 +102,10 @@ of blue over green on unclipped, lit pixels, before Saturation and Vibrance.
 
 **Start.** Statistics of different scenes differ by what they show: matching a snowy ridge's
 levels to a dark valley's would darken the snow by a stop. The match therefore starts from the
-reference's eleven settings moved by the difference between the two frames' **Auto**
-corrections in Exposure, Temperature and Tint. Auto brings any frame to the same balance,
-taking a scene's key into account, so this start gives the clip the reference's light and look
-whatever the frames show.
+reference's twelve settings moved by the difference between the two frames' **Auto**
+corrections in Exposure, Temperature and Tint; the reference's Shadow tint stays, like a look.
+Auto brings any frame to the same balance, taking a scene's key into account, so this start
+gives the clip the reference's light and look whatever the frames show.
 
 **Fit.** From that start, three passes fit, through PasCap's own grade with the clip's other
 settings kept:
@@ -125,7 +125,7 @@ A pull keeps each setting near its start (scales 0.5 stop of Exposure, 0.2 stop 
 Saturation, 0.3 for Blacks, Whites, Vibrance and Temperature, 0.2 for Tint), and no setting
 moves farther from its start than its **reach**: ±0.5 stop of Exposure, ×/÷1.3 Contrast and
 Saturation, ±0.5 Blacks and Whites, ±0.3 Vibrance and Temperature, ±0.15 Tint. Brightness,
-Highlights and Shadows keep the start.
+Highlights, Shadows and Shadow tint keep the start.
 
 **Scene likeness.** The two frames' scenes are compared on a 16 × 9 grid of mean log luma over
 their pictures (letterbox left out): the correlation of the grids, which exposure, contrast and
@@ -134,9 +134,11 @@ different shots. The match follows the fit as far as the scenes are alike: from 
 similarity of 0.5 or less to the fit at 0.9 or more, linearly between (`likeness`), Contrast and
 Saturation geometrically.
 
-**HSL.** A clip whose eight HSL ranges are all neutral takes the **reference's HSL** whatever
-the scenes, like the reference's eleven settings, and the fit above runs with it; HSL the user
-set is never changed. HSL is copied, not fitted: which hues a frame shows depends on the scene,
+**HSL.** A clip whose eight HSL ranges are all neutral takes the **reference's HSL** without
+its hue shifts whatever the scenes, like the reference's twelve settings, and the fit above
+runs with it; HSL the user set is never changed. A hue shift is fitted to the reference's
+colors: one turning its cyan sky blue turns another clip's blue sky violet. HSL is copied, not
+fitted: which hues a frame shows depends on the scene,
 so one frame cannot tell a range's setting from its content. **Intensity** scales each range
 from neutral (0%) to the reference's (100%).
 
@@ -150,8 +152,8 @@ animates is left out of the edit. Any nonzero HDR or Local contrast makes export
 composited path, as on the reference.
 
 **Curves.** A clip whose four curves are all identity takes curves too; curves the user drew are
-never changed (the match then sets the eleven settings only). They start from the **reference's
-curves**, copied whatever the scenes like the reference's eleven settings, and the fit above runs
+never changed (the match then sets the twelve settings only). They start from the **reference's
+curves**, copied whatever the scenes like the reference's twelve settings, and the fit above runs
 with them. Then the clip's output with the matched settings and the reference's output are
 compared per channel, as 8-bit histograms of each picture: the red, green and blue values at the
 5th, 25th, 50th, 75th and 95th percentiles (nodes less than 0.03 apart in input, or within 0.03
@@ -161,7 +163,7 @@ and less, as $d / (1 + (d/0.04)^2)$, so no node moves a channel by more than 0.0
 white move by the nearest node's shift, keeping 0 and 1 in range, and outputs never decrease.
 These follow the picture as far as the **square** of the likeness: none across scenes. Each
 channel's curve is this curve after the reference's (sampled at the nodes of both, at most 16);
-the master curve stays the reference's. They give a clip what the eleven settings cannot, such as
+the master curve stays the reference's. They give a clip what the twelve settings cannot, such as
 cool shadows under warm highlights or a lift of only the lower midtones. **Intensity** moves each
 curve node from identity (0%) to the match (100%); styles set no curves (a style's look has no
 per-channel levels). The HSL and curves of a clip are fitted with each other in place: HSL
@@ -189,8 +191,9 @@ brief.
 Contrast 0.75–1.8, Blacks −1–0, Whites −0.5–1, Saturation 0.9–1.5, Vibrance 0–1, Temperature
 ±0.5, Tint ±0.3): the same fit, with the reach above, aims at the style's levels, log-average,
 muted and strong saturations, and at the cast of its light (the light Auto white balance
-estimates, undamped) instead of a mean color. On synthetic fixtures a style of brighter, softer,
-less colorful footage takes a shot at least a quarter closer to its look than Auto's balance.
+estimates, undamped) instead of a mean color, keeping Auto's Shadow tint. On synthetic fixtures
+a style of brighter, softer, less colorful footage takes a shot at least a quarter closer to its
+look than Auto's balance.
 
 ## Images
 
@@ -288,8 +291,8 @@ later shows more sky or ground, which such curves copy.
 - Across scenes the match is only the reference's look plus Auto's difference of light: it is
   as good as Auto's balance of each frame.
 - Hue and Detail of the reference are never set on the clip, nor HSL, curves, HDR or Local
-  contrast on a clip that has its own; styles set none of these. Brightness, Highlights and
-  Shadows keep the start. HDR and Local contrast are copied, never measured.
+  contrast on a clip that has its own; styles set none of these. Brightness, Highlights,
+  Shadows and Shadow tint keep the start. HDR and Local contrast are copied, never measured.
 - HSL, curves, HDR and Local contrast copy the reference's whatever the scenes: on another scene
   they shape a different picture, as the reference's Contrast does.
 - A style is aimed at as statistics of other scenes: lower Intensity, or register styles per

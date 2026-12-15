@@ -1,16 +1,17 @@
 # Video tracks, keyframes and source review
 
 Color belongs to **clip grades** and **adjustments**, not to video tracks
-([ownership](design/ROW_APPEARANCE.md)). Every grade has twelve graded scalar fields, including
-**Temperature**, **Tint**, **Vibrance**, **Whites** and **Blacks**, the **HDR** look (0–1, applied
+([ownership](design/ROW_APPEARANCE.md)). Every grade has thirteen graded scalar fields, including
+**Temperature**, **Tint**, **Shadow tint**, **Vibrance**, **Whites** and **Blacks**, the **HDR** look (0–1, applied
 before grading with the clip [detail filters](design/DETAIL_FILTERS.md#hdr-look)) and **Local
 contrast** (−1…1, the local-detail boost split out of HDR), plus static **HSL ranges** and
 **Color curves**. Temperature/Tint use −2…2 and −1…1, neutral 0; positive values warm/add
 magenta respectively and intentionally color grays. Their normalized linear gains run before
-Exposure. See [Temperature and Tint](design/TEMPERATURE_AND_TINT.md).
+Exposure. **Shadow tint** (−1…1, neutral 0) applies Tint's green–magenta gains to the dark tones
+only, after Exposure. See [Temperature and Tint](design/TEMPERATURE_AND_TINT.md).
 Eight named HSL bands and four encoded curves stay active when scalar channels
 are animated, without adding keyframe channels. Band/all-HSL and channel/all-curves resets
-preserve the twelve scalar bases and keyframes; Reset on an animated grade preserves advanced
+preserve the thirteen scalar bases and keyframes; Reset on an animated grade preserves advanced
 settings. Unanimated Reset restores the complete Color of the grade. See
 [the advanced-color contract](design/HSL_AND_CURVES.md).
 
@@ -117,16 +118,19 @@ Each grade requires `keyframes` as ordered `{ frame, values, easing }` keyframes
 **at most 64 keyframes per clip grade or adjustment**. Frames are unique and strictly ascending:
 a clip grade's from 0 to its recording's frame count; an adjustment's counted from its start,
 negative before it, while start + frame stays within 0–2,147,483,647. Every keyframe's `values`
-object requires **all fourteen nullable fields** below: a number enables that setting; `null`
-leaves it disabled. Its `easing` object has the same fourteen fields: each enabled setting has
+object requires **all fifteen nullable fields** below: a number enables that setting; `null`
+leaves it disabled. Its `easing` object has the same fifteen fields: each enabled setting has
 its own Easing (`hold`, `linear`, `ease-in`, `ease-out` or `smooth`) and each disabled setting
 `null`. Omitted/unknown fields, an `opacity` field, a mismatched Easing and all-null keyframes
-are invalid, not repaired with defaults.
+are invalid, not repaired with defaults. Projects and export receipt snapshots saved before Shadow
+tint are upgraded when they open, with `shadowTint` 0 in every grade's Color and `null` in every
+grade keyframe's values and easing, so they look the same.
 
 | Channel                          | Value          | Value when this channel has no keyframes |
 | -------------------------------- | -------------- | ---------------------------------------- |
 | Temperature (`temperature`)      | −2 to +2       | The grade's saved value, initially 0     |
 | Tint (`tint`)                    | −1 to +1       | The grade's saved value, initially 0     |
+| Shadow tint (`shadowTint`)       | −1 to +1       | The grade's saved value, initially 0     |
 | Exposure (`exposure`)            | −3 to +3 stops | The grade's saved value, initially 0     |
 | Brightness (`brightness`)        | −0.5 to +0.5   | The grade's saved value, initially 0     |
 | Contrast (`contrast`)            | 0–2            | The grade's saved value, initially 1     |
@@ -140,9 +144,9 @@ are invalid, not repaired with defaults.
 | HDR (`hdr`)                      | 0 to 1         | The grade's saved value, initially 0     |
 | Local contrast (`localContrast`) | −1 to +1       | The grade's saved value, initially 0     |
 
-The exact fourteen required value fields are `temperature`, `tint`, `exposure`, `brightness`,
-`contrast`, `hue`, `saturation`, `vibrance`, `highlights`, `shadows`, `whites`, `blacks`, `hdr`
-and `localContrast`; every channel is appearance-only and never changes timing.
+The exact fifteen required value fields are `temperature`, `tint`, `shadowTint`, `exposure`,
+`brightness`, `contrast`, `hue`, `saturation`, `vibrance`, `highlights`, `shadows`, `whites`,
+`blacks`, `hdr` and `localContrast`; every channel is appearance-only and never changes timing.
 Clip documents contain independent **constant or custom-keyframed**
 speed, a required boolean `reverse`, static `detail` (Sharpen, Clarity,
 Denoise) and their `grade`, with no color/correction, `opacity` or `spatial` field.
@@ -165,7 +169,7 @@ extends the project duration.
 
 ## Independent channel interpolation
 
-Enabled settings are independent, including between the twelve scalar color parameters, HDR and Local contrast.
+Enabled settings are independent, including between the thirteen scalar color parameters, HDR and Local contrast.
 Each enabled setting has its own Easing at a keyframe, and **each channel interpolates
 to its own next keyframe with that setting enabled**, skipping keyframes where that channel is null.
 So Exposure can hold while Contrast eases in from the same keyframe.
@@ -242,7 +246,7 @@ Color, Speed and Transform always show their capture diamonds while the section 
   disable actions; hollow status itself cannot.
 
 Each section's keyframe line has one native **Previous/Next** pair, beside the count of the keyframes it visits.
-Color visits the twelve scalar color, HDR and Local contrast keyframes of the clip grade or
+Color visits the thirteen scalar color, HDR and Local contrast keyframes of the clip grade or
 adjustment it edits, exactly the rows of its stored list, with seek-hint tooltips. Speed visits all
 retained custom speed source keyframes of the selected clip, including off-trim
 keyframes and the original exclusive OUT, previewing the nearest mapped image through
@@ -264,7 +268,7 @@ chosen Properties tab and activated button's focus instead of forcing Clip, and
 changes no document, history or autosave state.
 
 The main Color sliders sit under three static headings, each with a one-Undo group Reset:
-**Color** (Temperature, Tint, Hue, Saturation, Vibrance); **Light** (Exposure, Brightness,
+**Color** (Temperature, Tint, Shadow tint, Hue, Saturation, Vibrance); **Light** (Exposure, Brightness,
 Contrast, Highlights, Shadows, Whites, Blacks); **Effects** (HDR, Local contrast). This visible
 order differs from the unchanged channel order above
 ([Color tab](design/ROW_APPEARANCE.md#properties-and-history)).
@@ -596,7 +600,7 @@ uses the layout's captured `PlacedClip.retiming`; clip grades are sampled at the
 adjustments and Opacity at absolute project time, including repeated source images, as is the
 track Transform pose. Inverse mapping and
 bilinear RGB resampling precede grading. Nonneutral HSL/curves in either grade use exact complete
-CPU grading (twelve scalar controls, HSL, master/RGB curves, both grades in sequence), not a LUT;
+CPU grading (thirteen scalar controls, HSL, master/RGB curves, both grades in sequence), not a LUT;
 neutral advanced settings retain scalar LUT grading. Exact grading uses tiny RGB triples
 and remains the costliest path, especially at UHD; no transformed image/mask buffer or
 per-frame native process is added. The 22 bytes/pixel, two-LUT and process bounds
@@ -655,15 +659,15 @@ the unchanged video raw-buffer/child/LUT bounds above. Cancellation/failure remo
 only owned scratch, never originals, saved projects or successful outputs.
 
 The current schema **is strict**, including a required clip `grade` (complete `color` with
-Temperature/Tint/Vibrance/Whites/Blacks/HDR/Local contrast and static HSL/curves, and 0–64
+Temperature/Tint/Shadow tint/Vibrance/Whites/Blacks/HDR/Local contrast and static HSL/curves, and 0–64
 source-frame keyframes), required project `adjustments` (0–1,024 ordered, non-overlapping items with
 the same Color and keyframes counted from their start), no clip color/correction/spatial
 fields, a required boolean clip `reverse`, and track `transform` base/nine-value
 project-frame keyframes (Opacity included), required unique `media.videoIds` / `media.audioIds`
 arrays, at most 10,000 IDs each, and all required per-track settings. Video tracks have no
 `color`, `opacity` or `keyframes`; project-level transitions/fades and saved `clip.opacity` are
-not accepted. Grade keyframes require exactly the fourteen nullable fields listed above,
-including `temperature`, `tint`, `vibrance`, `whites`, `blacks`, `hdr` and `localContrast`.
+not accepted. Grade keyframes require exactly the fifteen nullable fields listed above,
+including `temperature`, `tint`, `shadowTint`, `vibrance`, `whites`, `blacks`, `hdr` and `localContrast`.
 The required `music` array contains 0–8 independent music tracks with unique required
 track and clip IDs: each has gain, Ripple, opening/closing fades, 1–8 clips with complete
 source IN/OUT/start/duration/loop fields and one transition per adjacent pair; `[]` without

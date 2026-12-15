@@ -163,7 +163,7 @@ export function clipsKeepingAnimated(project: ProjectDocument, target: AutoAdjus
 }
 
 /**
- * The edit Auto applies in one Undo step: each analyzed clip's grade values, or a keyframe of all eleven settings at
+ * The edit Auto applies in one Undo step: each analyzed clip's grade values, or a keyframe of all twelve settings at
  * the source frame the graded clip shows at the playhead.
  */
 export function autoAdjustCommands(

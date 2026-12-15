@@ -72,6 +72,7 @@ const gradeUniforms = (p: string): string[] => [
   `${p}correction0`,
   `${p}correction1`,
   `${p}vibrance`,
+  `${p}shadowTint`,
   `${p}hsl0[0]`,
   `${p}hsl1[0]`,
   ...[0, 1].flatMap((source) => [0, 1, 2, 3].map((channel) => `${p}curve${source}_${channel}[0]`)),
@@ -627,6 +628,8 @@ export class Compositor {
     gl.uniform2f(this.#location('brightness'), sources[0]!.brightness, sources[1]!.brightness);
     gl.uniform2f(this.#location('vibrance'), last[0]!.vibrance, last[1]!.vibrance);
     if (staged) gl.uniform2f(this.#location('first_vibrance'), first[0]!.vibrance, first[1]!.vibrance);
+    gl.uniform2f(this.#location('shadowTint'), last[0]!.shadowTint, last[1]!.shadowTint);
+    if (staged) gl.uniform2f(this.#location('first_shadowTint'), first[0]!.shadowTint, first[1]!.shadowTint);
     if (this.#advanced) {
       this.#uploadNeutralHsl('', last);
       if (staged) this.#uploadNeutralHsl('first_', first);
@@ -743,6 +746,7 @@ function comparisonColor(test: number, random: () => number): ColorSettings {
     hue: random() * 220 - 110,
     whites: random() * 0.6 - 0.3,
     blacks: random() * 0.6 - 0.3,
+    shadowTint: random() * 1.2 - 0.6,
   };
 }
 

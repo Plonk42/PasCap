@@ -162,7 +162,7 @@ request: read one only when the task touches its area.
   slide through `useKeyframeSlide` (a dragged bookmark never snaps to itself) and never
   retime, render or export. See `docs/TIMELINE_EDITING.md`.
 - Color lives in **clip grades and adjustments** (#273/#286, owner-approved, below): each has a
-  complete `color` with twelve graded scalar fields (including `vibrance`, −1…2, a chroma scale
+  complete `color` with thirteen graded scalar fields (including `vibrance`, −1…2, a chroma scale
   after Saturation weighted towards muted colors; #184 `whites`, −1…1, a white-point tone stage
   after Highlights, and `blacks`, −1…1, a black-point tone stage after Whites; raised it adds a
   matte lift), `hdr`, `localContrast`, `color.hsl` (eight complete named bands) and
@@ -181,18 +181,23 @@ request: read one only when the task touches its area.
   curves → fades/coverage. CPU/reference/native/GPU use the same math and order.
   Nonzero settings intentionally color grays; normalization preserves neutral-white
   linear luminance before clipping only, not arbitrary pixels or final output.
+  #342 `shadowTint` (−1…1, neutral 0, keyframe channel `shadowTint`) is a Tint of the dark tones only:
+  right after Temperature/Tint and Exposure, gains $2^{\pm S w/4}$ on R, B vs G normalized like Tint (a gray
+  keeps its luminance), with $w = 1 - \mathrm{smoothstep}(0.2, 0.6, v)$ of the encoded luma $v$ (shared
+  `SHADOW_TINT_RANGE`). Auto sets it green-only to neutralize the magenta of the output shadows (sky-lit
+  violet shade); Match keeps the reference's. Earlier projects open with it neutral (an upgrade step).
   No Kelvin/HDR output. #285: both automatic tools write **clip grades only** (Color tab, Clip
   target; adjustments have neither). #218 **Auto white balance** (under Tint) estimates Temperature/Tint
   from 16 proxy frames within ±30 of the playhead (on the graded clip, mapped through retiming) on its
   own temporary reader, and keyframes both at the source frame shown there like their diamonds, one Undo
   step; no schema/render/export change. #167 Phase 1 **Auto** (Color keyframe line)
-  fits eleven scalar settings from 16 proxy frames through the real grade (#225: color is raised with
+  fits twelve scalar settings from 16 proxy frames through the real grade (#225: color is raised with
   Saturation and Vibrance, Saturation giving way first on strong colors such as skies), previews them in a
   popover with Intensity (initially 80%, the fitted correction; 100% exaggerates it by a
   quarter) and applies one Undo step. **Source** (named by scope): Playhead (±30 frames), This clip (whole graded clip) or Every clip on <track>
   (each analyzed on its own, one `color` edit per clip, **Apply to N clips**; keyframes go to this clip only). **Apply as**: Grade values edits
   the grades' values, leaving animated settings and keyframes unchanged; Keyframe (Playhead source only)
-  captures all eleven at the source frame like their diamonds (initial, with Playhead, once any is
+  captures all twelve at the source frame like their diamonds (initial, with Playhead, once any is
   animated). Constants in `src/shared/auto-adjust.ts`, no schema/render change
   (`docs/design/AUTO_ADJUST.md`). #315/#314 **Match** (first Color tab section, clip grades only) matches each
   selected clip's frame (playhead, else middle) to a reference frame (timeline frame as graded, Source preview
@@ -206,7 +211,7 @@ request: read one only when the task touches its area.
   Compare bypasses all Color, including Temperature/Tint, and clip Detail, never coverage or geometry.
   See `docs/design/TEMPERATURE_AND_TINT.md`.
 - v1.3, owner-approved #273/#286: every clip requires
-  `grade: { color, keyframes }` (0–64 keys at original-source frames, fourteen nullable
+  `grade: { color, keyframes }` (0–64 keys at original-source frames, fifteen nullable
   channels), evaluated at the continuous source position (one frame lower when reversed) and kept
   with the footage through every clip edit. Projects require `adjustments`: 0–1,024 items
   `{ id, start, duration, enabled, color, keyframes }`, ascending, never overlapping, each grading
