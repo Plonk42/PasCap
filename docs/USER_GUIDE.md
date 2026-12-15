@@ -357,6 +357,12 @@ Clips and transitions share one selection: a plain click selects only that clip 
 Ctrl-click adds or removes one without losing the others, and **Shift-click** selects every clip
 and transition from the last one clicked to this one, on the same track only (on another track it
 selects just the item clicked).
+With one clip or one adjustment selected, the selection follows the playhead: once you click the
+ruler, release a drag of it or of the playhead, step frames, jump to a keyframe or bookmark, pause or
+reach the end, the clip of the same track (or the adjustment) under the playhead becomes the
+selection, so what you edit is what you see. Over a gap nothing is selected until the playhead
+reaches that track's next clip. Select a clip on another track by clicking it; several selected
+items never change this way.
 Gapped pairs are Cut only: explicitly close the gap or enable Ripple before adding
 a fade/dissolve. A cross-dissolve explicitly adjusts the right clip to its overlap;
 with Ripple off, no other clip moves and conflicts reject it. With Ripple on, check

@@ -381,6 +381,15 @@ and undoable, and never move music, other tracks, Transform keyframes or adjustm
   every selected clip and **Alt+Left/Right** nudges them all (Ripple tracks keep their order),
   each in one Undo step; Transform keyframes and adjustments never move with clips, while
   each clip keeps its grade.
+- **The selection follows the playhead** (#349): when exactly one clip or one adjustment is
+  selected, each time the playhead settles on a new frame the selection becomes the clip of the
+  **same track** (or the adjustment) at that frame, and is cleared in a gap until the playhead
+  reaches a clip of that track (or an adjustment) again. The playhead settles on a ruler click, the
+  release of a ruler or playhead-handle drag (never while the pointer is held, even still), frame
+  steps, Home/End, keyframe and bookmark navigation, a pause and the end of playback; scrubbing
+  and playback themselves never change the selection, and neither do edits or drafts that move
+  the preview. A clip on another track is selected only by clicking it. Several selected items,
+  or any selected transition, stay as they are.
 - Ripple-on deletion closes the gap; Ripple-off deletion leaves other placements intact.
   Split finds the original source boundary through the placed map and preserves
   independent clip speed, including source-frame speed keyframes; both pieces get a copy of

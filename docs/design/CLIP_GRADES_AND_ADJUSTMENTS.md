@@ -197,7 +197,10 @@ Follows the requirements of #289: one settings panel, an unmistakable target.
   Between #273 and #286 it served the selected clip or the selected track; #286 added a temporary
   **Clip / Adjustment** switch, which #287 replaced with the timeline selection.
 - **Target rules (owner, implemented).** Nothing is edited implicitly. The tab edits the selected
-  clip's grade or the selected item; with no clip or item selected, it shows nothing to edit and a
+  clip's grade or the selected item. One selected clip or item follows the playhead once it settles
+  (#349, owner 2026-12-15, revising #289's "never a side effect of moving the playhead"): it becomes
+  the clip of the same track, or the item, at that frame, and nothing in a gap
+  ([timeline editing](../TIMELINE_EDITING.md)); with no clip or item selected, it shows nothing to edit and a
   hint to select one. Clips and items can be selected together (Ctrl/Cmd-click), so they can be
   dragged together; with several clips, or a clip and an item, editing is disabled with the reason.
   Items are created on the adjustment track (drawn, or with its **Add adjustment** over the ruler

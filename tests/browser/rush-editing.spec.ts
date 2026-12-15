@@ -1126,9 +1126,14 @@ test('missing, outside and empty ranges are rejected; click and Escape restore; 
   await shortcut(page, 'o');
   await expect(rulerRange(page)).toHaveCount(0);
 
-  // Clip a (0–90) is selected; a range over clip b only cannot cut a.
+  // Clip a (0–90) is selected; a range over clip b leaves the playhead in b, which the selection follows.
   await markRange(page, 100, 140, true);
   await expect.poll(playhead).toBe(100);
+  await expect(clip(page, 'b').locator('.timeline-clip-body')).toHaveAttribute('aria-pressed', 'true');
+  await expectCutOverlay(page, 100, 140);
+  await expect(cut).toBeEnabled();
+  // The range is independent of the clip: with a selected again, it is outside the selected clip.
+  await selectClip(page, 'a');
   await expect(page.locator('.timeline-cut-selection')).toHaveCount(0);
   await expect(cut).toBeDisabled();
   await expect(cut).toHaveAttribute('title', 'The selected range is outside the selected clip.');
@@ -1136,12 +1141,6 @@ test('missing, outside and empty ranges are rejected; click and Escape restore; 
   await expect(page.locator('.error-banner')).toContainText('The selected range is outside the selected clip.');
   expect(await current(page)).toEqual(before);
   await page.getByRole('button', { name: 'Dismiss error', exact: true }).click();
-  // The range is independent of the clip: selecting the overlapped clip enables Cut range.
-  await selectClip(page, 'b');
-  await expectCutOverlay(page, 100, 140);
-  await expect(cut).toBeEnabled();
-  await selectClip(page, 'a');
-  await expect(page.locator('.timeline-cut-selection')).toHaveCount(0);
   await expect(rulerRange(page)).toHaveAttribute('data-range-in', '100');
 
   // A plain click seeks and clears the range.

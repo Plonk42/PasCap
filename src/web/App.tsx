@@ -65,6 +65,7 @@ import { Icon } from './icons.js';
 import { PanelRail, toggleSidePanel, type SidePanel } from './PanelToggle.js';
 import { trackPointerFocus, type PointerFocus } from './pointer-focus.js';
 import { useRestingValue } from './use-delayed-flag.js';
+import { followedItem, followedItemAt, type FollowedItem } from './follow-playhead.js';
 import { chooseProjectFile, readProjectFile } from './project-file.js';
 import type { InspectorMode, InspectorSectionRequest, InspectorSectionTarget } from './InspectorSection.js';
 import { Jobs } from './Jobs.js';
@@ -791,24 +792,75 @@ export function App() {
     },
     [insert],
   );
-  const seek = useCallback((frame: number, preserveSourceInspection = false): void => {
-    if (preserveSourceInspection) sourceInspected.current = true;
-    const document = current.current;
-    if (!document || drafting.current) return;
-    playAfterSeek.current = false;
-    if (!preserveSourceInspection && sourceInspected.current) {
-      sourceInspected.current = false;
-      setSourceInspectionEpoch((epoch) => epoch + 1);
-    }
-    // Scrubbing seeks on every pointer move: committed documents are immutable, so reuse their duration.
-    if (seekLayout.current?.document !== document)
-      seekLayout.current = { document, duration: calculateLayout(document).duration };
-    const { duration } = seekLayout.current;
-    if (duration) {
-      setViewerMode('timeline');
-      engine.current?.scrub(Math.max(0, Math.min(duration - 1, frame)));
-    }
-  }, []);
+  const boundarySelection = useRef(boundaryIds);
+  boundarySelection.current = boundaryIds;
+  /** The item a gap cleared, with the track selected then: the next settled playhead may select again. */
+  const clearedFollow = useRef<{ item: FollowedItem; layerId: string } | null>(null);
+  /** #349: once the playhead settles, one selected clip or adjustment becomes the one at that frame on its track. */
+  const followSelection = useCallback(
+    (frame: number): void => {
+      const document = current.current;
+      if (!document || drafting.current) return;
+      const cleared = clearedFollow.current?.layerId === selectedLayer.current ? clearedFollow.current.item : null;
+      const selected = {
+        clip: selection.current,
+        clipGroup: clipGroup.latest.current,
+        adjustments: adjustmentGroup.latest.current,
+        transitions: boundarySelection.current,
+      };
+      const item = followedItem(document, selected, cleared);
+      if (!item) return;
+      const id = followedItemAt(document, item, frame);
+      if (id === item.id) return;
+      clearedFollow.current = id === null ? { item: { ...item, id: null }, layerId: selectedLayer.current } : null;
+      if (item.kind === 'adjustment') adjustmentGroup.set(id === null ? [] : [id]);
+      else if (id !== null) select(id);
+      else {
+        selection.current = null;
+        setSelectedId(null);
+      }
+    },
+    [select, clipGroup.latest, adjustmentGroup.set, adjustmentGroup.latest],
+  );
+  const scrubbingNow = useRef(false);
+  const lastSeek = useRef(0);
+  const settled = useRef(followSelection);
+  settled.current = followSelection;
+  const scrub = useCallback(
+    (active: boolean): void => {
+      scrubbingNow.current = active;
+      setScrubbing(active);
+      // Deferred, so a seek ending the same gesture (a canceled ruler range) settles instead.
+      if (!active)
+        queueMicrotask(() => {
+          if (!scrubbingNow.current) followSelection(lastSeek.current);
+        });
+    },
+    [followSelection],
+  );
+  const seek = useCallback(
+    (frame: number, preserveSourceInspection = false): void => {
+      if (preserveSourceInspection) sourceInspected.current = true;
+      const document = current.current;
+      if (!document || drafting.current) return;
+      playAfterSeek.current = false;
+      if (!preserveSourceInspection && sourceInspected.current) {
+        sourceInspected.current = false;
+        setSourceInspectionEpoch((epoch) => epoch + 1);
+      }
+      // Scrubbing seeks on every pointer move: committed documents are immutable, so reuse their duration.
+      if (seekLayout.current?.document !== document)
+        seekLayout.current = { document, duration: calculateLayout(document).duration };
+      const { duration } = seekLayout.current;
+      if (duration) {
+        setViewerMode('timeline');
+        lastSeek.current = Math.max(0, Math.min(duration - 1, frame));
+        engine.current?.scrub(lastSeek.current);
+        if (!scrubbingNow.current) followSelection(lastSeek.current);
+      }
+    },
+    [followSelection],
+  );
   const seekBoundary = useCallback(
     (edge: 'start' | 'end'): void => {
       const range = playRange.current;
@@ -827,11 +879,14 @@ export function App() {
     const preview = engine.current;
     if (!preview) return;
     const state = preview.diagnostics();
-    if (state.playing) preview.pause();
+    if (state.playing) {
+      preview.pause();
+      followSelection(preview.diagnostics().frame);
+    }
     // The engine ignores play() while seeking, e.g. while a finished playback settles on its last frame.
     else if (state.status === 'seeking') playAfterSeek.current = !playAfterSeek.current;
     else void preview.play(playRange.current ?? undefined);
-  }, []);
+  }, [followSelection]);
   const holdOriginal = useCallback((mode: OriginalMode | false) => {
     if (mode && drafting.current) return;
     engine.current?.setUngraded(mode);
@@ -1152,6 +1207,7 @@ export function App() {
     let disposed = false;
     let preview: PreviewEngine | null = null;
     let unsubscribe: (() => void) | null = null;
+    let wasPlaying = false;
     setPreviewReady(false);
     setPreviewStartupError('');
     setDiagnostics(null);
@@ -1163,6 +1219,10 @@ export function App() {
         lastPreview.current = '';
         unsubscribe = preview.subscribe((state) => {
           setDiagnostics(state);
+          // Playback past its end stops by itself, before settling on the last frame.
+          const end = Math.min(playRange.current?.outFrame ?? state.duration, state.duration);
+          if (wasPlaying && !state.playing && state.requestedFrame >= end) settled.current(end - 1);
+          wasPlaying = state.playing;
           if (!playAfterSeek.current || state.status === 'seeking') return;
           playAfterSeek.current = false;
           if (state.status === 'paused')
@@ -2783,7 +2843,7 @@ export function App() {
             timeRange={timeRange}
             onTimeRange={setTimeRange}
             onCutRange={cutRange}
-            onScrub={setScrubbing}
+            onScrub={scrub}
             revealRequest={revealRequest}
             fitRequest={fitRequest}
             draggedMediaIds={draggedMediaIds}
