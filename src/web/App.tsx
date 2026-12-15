@@ -2514,6 +2514,8 @@ export function App() {
               <PreviewPanel
                 canvas={canvas}
                 diagnostics={diagnostics}
+                document={visible}
+                layout={layout}
                 duration={layout.duration}
                 drafting={draft !== null}
                 onTogglePlayback={togglePlayback}

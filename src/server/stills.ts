@@ -1,25 +1,39 @@
+import { randomUUID } from 'node:crypto';
 import type { MediaAsset } from '../shared/media.js';
-import { createColorSettings, type ColorSettings } from '../shared/color.js';
-import { NEUTRAL_DETAIL, type DetailSettings } from '../shared/detail.js';
+import { type ColorSettings } from '../shared/color.js';
+import { originalSample, type OriginalMode } from '../shared/composition.js';
+import type { DetailSettings } from '../shared/detail.js';
 import type { LumaFrame } from '../shared/detail-estimate.js';
+import { EXPORT_PROFILES } from '../shared/export.js';
 import { createClip, createProject, type ProjectDocument } from '../shared/model.js';
+import { FULL_FRAME_RENDER_TIMEOUT_MS, FULL_FRAME_VARIANTS, type FullFrameVariant } from '../shared/full-frame.js';
 import { forEachSerial } from '../shared/serial.js';
 import { calculateLayout, sampleSlots, sampleTimeline, type TimelineLayout } from '../shared/timeline.js';
 import { framesToSeconds, PROJECT_FPS, sameRate, sourceFrameRate, type FrameRate } from '../shared/timing.js';
 import { analysisSize, type AnalysisFrame } from '../shared/white-balance.js';
 import type { AssistantImageBudget, ServiceConfig } from './config.js';
+import { originalErrorArgs } from './damage.js';
 import { ServiceError } from './errors.js';
+import { assertSourceIdentity } from './files.js';
+import { startGpuCompositor, type GpuCompositor } from './gpu-compositor.js';
 import type { JobQueue } from './jobs.js';
 import { ColorLutCache } from './layered-color.js';
-import { sourceOverGroup } from './layered-export.js';
-import { composeLayerFrame, fittedContent, type LayerFrameSource } from './layered-frame.js';
+import { gpuSources, layeredDecodeFilter, sourceOverGroup, usesGpuKernel } from './layered-export.js';
+import { composeLayerFrame, fittedContent, validateLayerGroup, type LayerFrameSource } from './layered-frame.js';
 import { CompositorPool } from './layered-pool.js';
 import type { MediaLibrary } from './library.js';
+import { NATIVE_THREADS } from './native-threads.js';
+import { encodePng } from './png.js';
 import { runProcess } from './process.js';
+import { excerptInputArgs } from './retime-process.js';
 
 /** Stills compose at the 720p proxy size, the size the preview shows. */
 export const STILL_SIZE = Object.freeze({ width: 1280, height: 720 });
 const PIXELS = STILL_SIZE.width * STILL_SIZE.height;
+/** Full-resolution frames compose from the originals as the final 4K export does. */
+export const FULL_FRAME_TARGET = EXPORT_PROFILES.final4k;
+/** The last render's images stay readable this long, unless the next render replaces them. */
+const FULL_FRAME_RETENTION_MS = 30 * 60_000;
 const MAX_IMAGE_BYTES = 1024 * 1024;
 /** Calls rendering or waiting their turn. */
 const MAX_QUEUED = 16;
@@ -38,7 +52,14 @@ export interface JpegImage {
   width: number;
   height: number;
 }
+export interface FullFrameRender {
+  key: string;
+  frame: number;
+  width: number;
+  height: number;
+}
 type DecodeFrame = (asset: MediaAsset, sourceFrame: number, signal: AbortSignal) => Promise<Buffer>;
+type Size = Readonly<{ width: number; height: number }>;
 
 /** Exactly proxy frame `sourceFrame`, fitted and padded like the layered export's decode, as RGB8. */
 export function proxyFrameArgs(proxy: string, asset: MediaAsset, sourceFrame: number): string[] {
@@ -51,6 +72,43 @@ export function proxyFrameArgs(proxy: string, asset: MediaAsset, sourceFrame: nu
       `in_range=tv:out_range=pc,format=rgb24,` +
       `pad=${STILL_SIZE.width}:${STILL_SIZE.height}:${bounds.x}:${bounds.y}:black,setsar=1`,
   );
+}
+
+/**
+ * Exactly original frame `sourceFrame`, decoded, repaired and fitted as the final 4K export decodes it, as RGB8:
+ * a one-frame reversed excerpt is the export's own seeked decode.
+ */
+export function originalFrameArgs(asset: MediaAsset, sourceFrame: number): string[] {
+  const excerpt = { sourceIn: sourceFrame, sourceOut: sourceFrame + 1, reverse: true, rate: asset.metadata.frameRate };
+  return [
+    '-hide_banner',
+    '-loglevel',
+    'error',
+    '-nostdin',
+    ...originalErrorArgs(asset),
+    '-threads',
+    NATIVE_THREADS,
+    '-noautorotate',
+    ...excerptInputArgs(excerpt),
+    '-i',
+    asset.sourcePath,
+    '-map',
+    '0:v:0',
+    '-an',
+    '-sn',
+    '-dn',
+    '-filter_threads',
+    NATIVE_THREADS,
+    '-vf',
+    layeredDecodeFilter(excerpt, asset, FULL_FRAME_TARGET),
+    '-frames:v',
+    '1',
+    '-f',
+    'rawvideo',
+    '-pix_fmt',
+    'rgb24',
+    'pipe:1',
+  ];
 }
 
 /**
@@ -106,8 +164,12 @@ export interface ComposeContext {
   cache: ColorLutCache;
   signal: AbortSignal;
   pool?: CompositorPool | null;
-  /** Without any Color or clip Detail, as the editor's Original preview: geometry, Opacity and fades remain. */
-  ungraded?: boolean;
+  /** Decoded frames and the composition; the still size by default. */
+  size?: Size;
+  /** As the editor's Original preview in this mode: geometry, Opacity and fades remain. */
+  original?: OriginalMode | null;
+  /** Composes one track group instead of the CPU compositor, such as on the GPU. */
+  composeGroup?: (group: Buffer, sources: readonly LayerFrameSource[]) => Promise<void>;
 }
 
 /**
@@ -119,8 +181,18 @@ export async function composeProjectFrame(
   document: ProjectDocument,
   layout: TimelineLayout,
   frame: number,
-  { assetOf, decode, cache, signal, pool = null, ungraded = false }: ComposeContext,
+  {
+    assetOf,
+    decode,
+    cache,
+    signal,
+    pool = null,
+    size = STILL_SIZE,
+    original = null,
+    composeGroup = (group, sources) => composeLayerFrame(group, size, sources, cache, signal, pool),
+  }: ComposeContext,
 ): Promise<Buffer> {
+  const pixels = size.width * size.height;
   const allocate = (bytes: number): Buffer => (pool ? Buffer.from(new SharedArrayBuffer(bytes)) : Buffer.alloc(bytes));
   const shared = (frame: Buffer): Buffer => {
     if (!pool) return frame;
@@ -128,19 +200,17 @@ export async function composeProjectFrame(
     frame.copy(copy);
     return copy;
   };
-  const accumulator = allocate(PIXELS * 8);
-  const group = allocate(PIXELS * 8);
+  const accumulator = allocate(pixels * 8);
+  const group = allocate(pixels * 8);
   const samples = sampleTimeline(document, frame, layout).map((sample) =>
-    ungraded
-      ? { ...sample, grade: createColorSettings(), color: createColorSettings(), detail: { ...NEUTRAL_DETAIL } }
-      : sample,
+    original ? originalSample(sample, original) : sample,
   );
   const slots = sampleSlots(document, frame, layout);
   // A timeslot draws geometry and coverage only: brightness 0 never reads its pixels.
-  const blank = allocate(PIXELS * 3);
+  const blank = allocate(pixels * 3);
   const source = (sample: LayerFrameSource['sample'], rgb: Buffer): LayerFrameSource => {
     const { width, height } = assetOf(sample.mediaId).metadata;
-    return { sample, rgb, original: { width, height }, bounds: fittedContent({ width, height }, STILL_SIZE) };
+    return { sample, rgb, original: { width, height }, bounds: fittedContent({ width, height }, size) };
   };
   await forEachSerial(document.layers, async (layer) => {
     const sources: LayerFrameSource[] = [];
@@ -154,7 +224,7 @@ export async function composeProjectFrame(
     sources.push(...slots.filter((sample) => sample.layerId === layer.id).map((sample) => source(sample, blank)));
     if (!sources.length) return;
     group.fill(0);
-    await composeLayerFrame(group, STILL_SIZE, sources, cache, signal, pool);
+    await composeGroup(group, sources);
     await sourceOverGroup(accumulator, group, signal);
   });
   return accumulator;
@@ -195,13 +265,14 @@ function scaledHeight(width: number, source: { width: number; height: number }):
   return Math.max(2, Math.round((source.height * width) / source.width / 2) * 2);
 }
 
-/** Serial still and contact-sheet rendering from verified proxies; never decodes an original. */
+/** Serial still and contact-sheet rendering from verified proxies; full-resolution frames from the originals. */
 export class StillRenderer {
   readonly #cache = new ColorLutCache();
   #tail: Promise<unknown> = Promise.resolve();
   #pending = 0;
+  #fullFrame: { key: string; images: ReadonlyMap<FullFrameVariant, Buffer>; expiry: NodeJS.Timeout } | null = null;
   constructor(
-    private readonly config: Pick<ServiceConfig, 'ffmpeg'>,
+    private readonly config: Pick<ServiceConfig, 'ffmpeg'> & Partial<Pick<ServiceConfig, 'gpuCompositing' | 'chrome'>>,
     private readonly library: Pick<MediaLibrary, 'get' | 'proxyPath'>,
     private readonly jobs: Pick<JobQueue, 'list'>,
   ) {}
@@ -210,7 +281,7 @@ export class StillRenderer {
    * One render at a time; up to MAX_QUEUED calls wait their turn, each at most QUEUE_TIMEOUT_MS before it starts.
    * Refused while an export or reference job runs.
    */
-  #run<T>(task: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  #run<T>(task: (signal: AbortSignal) => Promise<T>, renderTimeoutMs = RENDER_TIMEOUT_MS): Promise<T> {
     const busy = this.jobs
       .list()
       .find((job) => job.state === 'running' && (job.kind === 'export' || job.kind === 'reference'));
@@ -237,7 +308,7 @@ export class StillRenderer {
     const result = this.#tail.then(() => {
       clearTimeout(timer);
       if (expired) throw late();
-      return task(AbortSignal.timeout(RENDER_TIMEOUT_MS));
+      return task(AbortSignal.timeout(renderTimeoutMs));
     });
     this.#tail = result.catch(() => undefined);
     return Promise.race([result, timedOut]).finally(() => {
@@ -272,7 +343,7 @@ export class StillRenderer {
       throw new ServiceError(`Recording ${asset.name} has ${asset.metadata.frameCount} frames.`, 422);
     const raw = await runProcess(this.config.ffmpeg, args, { signal, maxBytes: bytes });
     if (raw.length !== bytes)
-      throw new ServiceError(`The proxy of ${asset.name} did not deliver source frame ${sourceFrame}.`, 500);
+      throw new ServiceError(`Recording ${asset.name} did not deliver source frame ${sourceFrame}.`, 500);
     return raw;
   }
 
@@ -298,7 +369,7 @@ export class StillRenderer {
           cache: this.#cache,
           signal,
           pool,
-          ungraded,
+          original: ungraded ? 'all' : null,
         });
         pictures.push(rgba16ToRgb8(composed));
       });
@@ -487,5 +558,130 @@ export class StillRenderer {
       });
       return frames;
     });
+  }
+
+  /**
+   * Project frame `frame` from the originals at the final 4K export size, graded and as each Original
+   * preview shows it, as lossless PNGs readable with `fullFrameImage` until the next render.
+   */
+  fullFrame(document: ProjectDocument, frame: number, signal: AbortSignal): Promise<FullFrameRender> {
+    return this.#run(async (timeout) => {
+      this.#releaseFullFrame();
+      const images = await this.#renderFullFrame(document, frame, AbortSignal.any([timeout, signal]));
+      const key = randomUUID();
+      const expiry = setTimeout(() => this.#releaseFullFrame(), FULL_FRAME_RETENTION_MS);
+      expiry.unref();
+      this.#fullFrame = { key, images, expiry };
+      return { key, frame, width: FULL_FRAME_TARGET.width, height: FULL_FRAME_TARGET.height };
+    }, FULL_FRAME_RENDER_TIMEOUT_MS);
+  }
+
+  fullFrameImage(key: string, variant: FullFrameVariant): Buffer {
+    const image = this.#fullFrame?.key === key ? this.#fullFrame.images.get(variant) : undefined;
+    if (!image) throw new ServiceError('A newer render replaced this full-resolution frame; render it again.', 404);
+    return image;
+  }
+
+  #releaseFullFrame(): void {
+    if (this.#fullFrame) clearTimeout(this.#fullFrame.expiry);
+    this.#fullFrame = null;
+  }
+
+  async #renderFullFrame(
+    document: ProjectDocument,
+    frame: number,
+    signal: AbortSignal,
+  ): Promise<Map<FullFrameVariant, Buffer>> {
+    const layout = calculateLayout(document);
+    if (frame >= layout.duration)
+      throw new ServiceError(`Frame ${frame} is outside the project, which has ${layout.duration} frames.`, 422);
+    const size = FULL_FRAME_TARGET;
+    const samples = sampleTimeline(document, frame, layout);
+    const assets = new Map(
+      [...samples, ...sampleSlots(document, frame, layout)].map((sample) => [
+        sample.mediaId,
+        this.readyAsset(sample.mediaId),
+      ]),
+    );
+    const verifySources = () =>
+      forEachSerial([...assets.values()], (asset) => assertSourceIdentity(asset.sourcePath, asset.fingerprint, true));
+    await verifySources();
+    // Each source frame decodes once for every variant.
+    const decoded = new Map<string, Buffer>();
+    const decode: DecodeFrame = async (asset, sourceFrame, abort) => {
+      const key = `${asset.id}:${sourceFrame}`;
+      let rgb = decoded.get(key);
+      if (!rgb) {
+        rgb = await this.#decodeRaw(
+          asset,
+          sourceFrame,
+          originalFrameArgs(asset, sourceFrame),
+          size.width * size.height * 3,
+          abort,
+        );
+        decoded.set(key, rgb);
+      }
+      return rgb;
+    };
+    const pool = CompositorPool.forHost();
+    // Heavy groups go to the export's GPU worker, starting while the originals decode; a GPU failure finishes on the CPU.
+    let gpu: Promise<GpuCompositor | null> = Promise.resolve(null);
+    if (this.config.gpuCompositing && usesGpuKernel(samples.map((sample) => ({ sample })))) {
+      const { width, height } = size;
+      gpu = startGpuCompositor({ width, height, signal, chrome: this.config.chrome ?? null }).then(
+        ({ compositor }) => compositor,
+      );
+      gpu.catch(() => undefined);
+    }
+    const composeGroup = async (group: Buffer, sources: readonly LayerFrameSource[]): Promise<void> => {
+      const compositor = usesGpuKernel(sources) && validateLayerGroup(group, size, sources) > 0 ? await gpu : null;
+      if (compositor) {
+        try {
+          await compositor.compose(group, gpuSources(sources));
+          return;
+        } catch (error) {
+          if (signal.aborted) throw error;
+          gpu = Promise.resolve(null);
+          await compositor.close();
+          group.fill(0);
+        }
+      }
+      await composeLayerFrame(group, size, sources, this.#cache, signal, pool);
+    };
+    // A variant that shows the same sources as an earlier one shares its image; encoding overlaps the next one.
+    const rendered = new Map<string, Promise<Buffer>>();
+    const images = new Map<FullFrameVariant, Promise<Buffer>>();
+    try {
+      await forEachSerial(FULL_FRAME_VARIANTS, async (variant) => {
+        const original = variant === 'graded' ? null : variant;
+        const shown = JSON.stringify(original ? samples.map((sample) => originalSample(sample, original)) : samples);
+        let image = rendered.get(shown);
+        if (!image) {
+          const composed = await composeProjectFrame(document, layout, frame, {
+            assetOf: (mediaId) => assets.get(mediaId)!,
+            decode,
+            cache: this.#cache,
+            signal,
+            pool,
+            size,
+            original,
+            composeGroup,
+          });
+          image = encodePng(rgba16ToRgb8(composed), size.width, size.height);
+          image.catch(() => undefined);
+          rendered.set(shown, image);
+        }
+        images.set(variant, image);
+      });
+      const encoded = new Map<FullFrameVariant, Buffer>();
+      await forEachSerial(images, async ([variant, image]) => {
+        encoded.set(variant, await image);
+      });
+      await verifySources();
+      return encoded;
+    } finally {
+      await (await gpu.catch(() => null))?.close();
+      await pool?.close();
+    }
   }
 }

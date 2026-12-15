@@ -1,8 +1,21 @@
 import { createColorSettings, type ColorSettings, type RGB } from './color.js';
+import { NEUTRAL_DETAIL } from './detail.js';
 import { adjustmentAt, adjustmentColorAt, gradeChainPixel, sourceGrades } from './grade.js';
 import type { ProjectDocument, VideoLayer } from './model.js';
 import { evaluateSpatial } from './spatial.js';
 import type { PreviewLayer } from './timeline.js';
+
+/** What the Original preview bypasses: all Color and Detail, clip grades with Detail, or adjustments. */
+export type OriginalMode = 'all' | 'clip' | 'adjustment';
+
+/** A source as the Original preview in `mode` shows it; geometry, Opacity and fades remain. */
+export function originalSample(sample: PreviewLayer, mode: OriginalMode): PreviewLayer {
+  return {
+    ...sample,
+    ...(mode === 'adjustment' ? {} : { grade: createColorSettings(), detail: { ...NEUTRAL_DETAIL } }),
+    ...(mode === 'clip' ? {} : { color: createColorSettings() }),
+  };
+}
 
 /** The Color every video track gets at a project frame: its adjustment's, or neutral without one or while it is off. */
 export function adjustmentColor(project: Pick<ProjectDocument, 'adjustments'>, projectFrame: number): ColorSettings {

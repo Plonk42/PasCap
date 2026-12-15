@@ -1,0 +1,124 @@
+/* The full-resolution frame covers the timeline preview inside its stage. */
+.preview-panel {
+  container: preview-panel / inline-size;
+}
+
+/* Narrow, the heading keeps clear of the viewer tabs it overlays. */
+@container preview-panel (width < 540px) {
+  .full-frame-toggle-label {
+    display: none;
+  }
+}
+
+.full-frame {
+  position: absolute;
+  inset: 0;
+  background: #060a07;
+}
+
+.full-frame-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+}
+
+.full-frame-canvas:active {
+  cursor: grabbing;
+}
+
+.full-frame-canvas:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* At the bottom, clear of the Original badge at the top left. */
+.full-frame-bar {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  max-width: calc(100% - 16px);
+  padding: 4px;
+  border: 1px solid #3d5244;
+  border-radius: 5px;
+  background: #101a13e6;
+  color: #d0e2d3;
+  font-size: 11px;
+}
+
+.full-frame-title {
+  padding: 0 4px;
+  white-space: nowrap;
+}
+
+.full-frame-zoom {
+  min-width: 36px;
+  color: #9fb8a5;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.full-frame-outdated {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #f0c36a;
+  white-space: nowrap;
+}
+
+.full-frame-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  padding: 2px 8px;
+  border: 1px solid #4b6052;
+  border-radius: 4px;
+  background: #223027;
+  color: #d0e2d3;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.full-frame-button.icon-only {
+  padding: 2px 5px;
+}
+
+.full-frame-button[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-dim);
+  color: var(--accent);
+}
+
+.full-frame-status {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 16px;
+  background: #0c190fd9;
+  color: #bed7c6;
+  font-size: 12px;
+  text-align: center;
+}
+
+.full-frame-status p {
+  max-width: 420px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.full-frame-status-actions {
+  display: flex;
+  gap: 8px;
+}

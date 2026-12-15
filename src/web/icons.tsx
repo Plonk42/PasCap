@@ -54,6 +54,7 @@ export type IconName =
   | 'select-all'
   | 'star'
   | 'scrub'
+  | 'expand'
   | 'assistant'
   | 'panel-left-close'
   | 'panel-left-open'
@@ -120,6 +121,7 @@ const paths: Record<IconName, string> = {
   'select-all': 'M3 8V4h4m10 0h4v4m0 8v4h-4M7 20H3v-4M7 9h4v6H7V9Zm6 0h4v6h-4V9Z',
   star: 'm12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2-5.5-2.9-5.5 2.9 1-6.2L3 9.6l6.2-.9L12 3Z',
   scrub: 'M3 7h18v10H3V7Zm10-4v18m-3-18h6M6 12h3m6 0h3',
+  expand: 'M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5m0-11 6 6m10-6-6 6m6 10-6-6M4 20l6-6',
   assistant:
     'M10 3c.6 4.2 2.8 6.4 7 7-4.2.6-6.4 2.8-7 7-.6-4.2-2.8-6.4-7-7 4.2-.6 6.4-2.8 7-7Zm8 11c.3 2 1.1 2.8 3 3-1.9.2-2.7 1-3 3-.3-2-1.1-2.8-3-3 1.9-.2 2.7-1 3-3Z',
 };

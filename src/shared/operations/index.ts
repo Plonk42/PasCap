@@ -7,6 +7,7 @@ import { describeTrack } from './describe-track.js';
 import { edit } from './edit.js';
 import { estimate } from './estimate.js';
 import { exportPreflight, startExport, startReference } from './exports.js';
+import { renderFullFrame } from './full-frame.js';
 import { handOffReadiness } from './hand-off.js';
 import { listImages, registerImagePath, registerImages } from './images.js';
 import { cancelJob, getJob, listJobs } from './jobs.js';
@@ -113,6 +114,7 @@ export const operations = [
   exportPreflight,
   startExport,
   startReference,
+  renderFullFrame,
 ] as const;
 
 export type Operation = (typeof operations)[number];

@@ -120,7 +120,10 @@ describe('project stills', () => {
     });
     // Each document with its own layout: clip grades and detail travel with the placed clips.
     const compose = (document: ProjectDocument, ungraded = false) =>
-      composeProjectFrame(document, calculateLayout(document), 50, { ...context(decode), ungraded });
+      composeProjectFrame(document, calculateLayout(document), 50, {
+        ...context(decode),
+        original: ungraded ? 'all' : null,
+      });
     const original = await compose(detailed, true);
     expect(original.equals(await compose(plain))).toBe(true);
     expect(original.equals(await compose(graded))).toBe(false);

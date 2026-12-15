@@ -173,7 +173,7 @@ function observed<T>(promise: Promise<T>): Promise<T> {
  * Frames whose CPU path is per-pixel heavy. Neutral, scalar-color and Opacity/fade frames stay
  * on the CPU: it is exact there and at least as fast as the GPU's loopback transport.
  */
-function usesGpuKernel(sources: readonly LayerFrameSource[]): boolean {
+export function usesGpuKernel(sources: readonly Pick<LayerFrameSource, 'sample'>[]): boolean {
   return sources.some(
     ({ sample }) =>
       !isNeutralDetail(sample.detail) ||
@@ -185,7 +185,7 @@ function usesGpuKernel(sources: readonly LayerFrameSource[]): boolean {
   );
 }
 
-function gpuSources(sources: readonly LayerFrameSource[]): GpuGroupSource[] {
+export function gpuSources(sources: readonly LayerFrameSource[]): GpuGroupSource[] {
   return sources.map(({ sample, rgb, bounds, original }) => ({
     rgb,
     bounds,

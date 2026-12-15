@@ -5,6 +5,7 @@ import { access, open } from 'node:fs/promises';
 import path from 'node:path';
 import { z, ZodError } from 'zod';
 import { idSchema } from '../shared/model.js';
+import { fullFrameVariantSchema } from '../shared/full-frame.js';
 import type { Toolchain } from '../shared/toolchain.js';
 import { AudioLibrary } from './audio.js';
 import { BrowsePreviews } from './browse-previews.js';
@@ -235,6 +236,11 @@ export async function createApp(config = createConfig(), toolchain: Toolchain | 
   });
   registerOperations(app, operationContext);
   registerMcp(app, operationContext, mcp);
+  app.get('/api/full-frame/:key/:variant', async (request, reply) => {
+    const { key, variant } = z.object({ key: idSchema, variant: fullFrameVariantSchema }).parse(request.params);
+    const image = operationContext.stills.fullFrameImage(key, variant);
+    return reply.type('image/png').header('Cache-Control', 'private, max-age=1800, immutable').send(image);
+  });
   for (const type of ['reference', 'export', 'receipt'] as const) {
     app.route({
       method: ['GET', 'HEAD'],
