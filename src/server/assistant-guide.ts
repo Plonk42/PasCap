@@ -83,10 +83,12 @@ of similar recordings to one that looks and returns the chosen ranges with reaso
   prefer hit or beat-or-hit onto a strong hit; check_alignment reports how the cut follows the music.
   Cuts you placed deliberately go in keep (or keepOnHit for those already on a hit), and maxShift
   stops a cut from traveling far to reach a beat.
-- Transitions: cuts on beats; short cross-dissolves (8–15 frames) between related shots; fade
-  through black between sections; opening and closing fades on the track to match the music.
-  After snapping, add dissolves with keepCut so the change stays on the beat and later cuts
-  do not move.
+- Transitions: cuts on beats; short cross-dissolves between related shots; fade through black
+  between sections; opening and closing fades on the track to match the music. Use one length
+  per kind across the project, tied to the beat (a dissolve of one beat, 8–15 frames; a fade of
+  two beats). When revising a cut, read its existing transitions and reuse their lengths; where
+  the footage cannot hold that length, use a cut rather than an odd one. After snapping, add
+  dissolves with keepCut so the change stays on the beat and later cuts do not move.
 - Use a second track only for an overlay; a clip that needs its own grade gets a clip grade.
 
 ## 7. Grade

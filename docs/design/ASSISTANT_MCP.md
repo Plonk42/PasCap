@@ -1449,7 +1449,8 @@ The LLM is told what good looks like and what PasCap can do; the tools do the ar
    `snap_cuts_to_beats`;
    check `check_alignment` and a `timeline_sheet` around each boundary. Set transitions:
    cuts on beats, short dissolves (8–15 frames) between related shots, fade through black
-   between sections, opening and closing fades matching the music's fade.
+   between sections, opening and closing fades matching the music's fade; one length per kind
+   across the project, reused when revising a cut (a cut where the footage cannot hold it).
 5. **Grade**: `estimate auto-adjust` on a representative clip, or with `applyAs: shots` for a
    correction per shot, applied at 80 % to clip grades; an adjustment only for a look shared by
    every shot of a stretch. To make shots alike, `estimate match` with a hero clip, then one
