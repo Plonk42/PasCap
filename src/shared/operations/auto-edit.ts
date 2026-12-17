@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { briefSchema } from '../assistant-session.js';
+import { briefInputSchema } from '../assistant-session.js';
 import { autoEditChoicesSchema } from '../auto-edit/options.js';
 import { autoEditReportSchema } from '../auto-edit/report.js';
 import { AUTO_EDIT_TARGETS, autoEditResultSchema } from '../auto-edit/result.js';
@@ -18,13 +18,13 @@ export const autoEdit = defineOperation({
   name: 'auto_edit',
   title: 'Auto edit',
   description:
-    "Build a whole first cut without pictures of your own, in a minute or two: every steady range inside the kept ranges (camera motion analyzed), alike takes of one subject grouped so one is kept, shots ordered like the flight with an establishing shot first, cut on downbeats and strong hits with lengths following the music's sections, dissolves in quiet sections and fades, then Auto per clip and a match to the brief's style or the most representative clip. The cut goes on a new Ripple track named Auto edit above the others, which it hides, with the adjustments turned off; music named by the brief but not on the timeline is placed, and music longer than the cut ends with it. Returns a report: each clip with its recording, range, section and reasons, alike takes left out, alignment and notes. With apply (inside your session, expectedRevision) it saves the cut as one edit; without, it returns the commands, often more than edit takes at once. Then judge it with one timeline_sheet and replace the shots you disagree with; variant 1, 2… gives the next-best alternatives.",
+    "Build a whole first cut without pictures of your own, in a minute or two: every steady range inside the kept ranges (camera motion analyzed), alike takes of one subject grouped so one is kept, shots ordered like the flight with an establishing shot first, cut on downbeats and strong hits with lengths following the music's sections, dissolves in quiet sections and fades, and optionally Auto per clip. The cut goes on a new Ripple track named Auto edit above the others, which it hides, with the adjustments turned off; music named by the brief but not on the timeline is placed, and music longer than the cut ends with it. Returns a report: each clip with its recording, range, section and reasons, alike takes left out, alignment and notes. With apply (inside your session, expectedRevision) it saves the cut as one edit; without, it returns the commands, often more than edit takes at once. Then judge it with one timeline_sheet and replace the shots you disagree with; variant 1, 2… gives the next-best alternatives.",
   input: z
     .object({
       projectId,
       brief: described(
-        briefSchema.optional(),
-        "The brief: music, target length, steady-range limits, most clips and style; omitted uses your session's brief.",
+        briefInputSchema.optional(),
+        "The brief: music, target length, steady-range limits and most clips; omitted uses your session's brief.",
       ),
       ...choiceFields,
       apply: described(z.boolean().default(false), 'True saves the cut as one edit; false only proposes it.'),
@@ -62,7 +62,7 @@ export const autoEditStart = defineOperation({
         z.enum(AUTO_EDIT_TARGETS),
         'copy: a new project holding the cut; project: the cut kept for the editor to apply to this project.',
       ),
-      brief: described(briefSchema, "The user's brief: music, target length, steady-range limits, most clips, style."),
+      brief: described(briefInputSchema, "The user's brief: music, target length, steady-range limits and most clips."),
       choices: described(autoEditChoicesSchema, 'Pace, order, transitions, grade and variant.'),
     })
     .strict(),

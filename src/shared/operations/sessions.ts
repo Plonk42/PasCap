@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { briefSchema, checkpointSummarySchema, MAX_SESSION_NOTES, sessionSchema } from '../assistant-session.js';
+import { briefInputSchema, checkpointSummarySchema, MAX_SESSION_NOTES, sessionSchema } from '../assistant-session.js';
 import { referencedEditCommandSchema } from '../command-schema.js';
 import { described } from '../described.js';
 import { frameSchema, idSchema } from '../model.js';
@@ -30,7 +30,7 @@ export const sessionStart = defineOperation({
       projectId,
       expectedRevision,
       brief: described(
-        briefSchema.default(briefSchema.parse({})),
+        briefInputSchema.default(briefInputSchema.parse({})),
         "The user's brief, from what they asked; every field is optional.",
       ),
     })

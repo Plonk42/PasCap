@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Brief } from '../shared/assistant-session.js';
+import type { BriefInput } from '../shared/assistant-session.js';
 import type { AutoEditChoices } from '../shared/auto-edit/options.js';
 import type { AutoEditResult } from '../shared/auto-edit/result.js';
 import type { MediaJob } from '../shared/media.js';
@@ -32,7 +32,7 @@ export interface AutoEditEditor {
 export interface AutoEditFlow {
   /** The auto edit the Hand off dialog started, as Activity last saw it. */
   job: MediaJob | null;
-  start: (brief: Brief, choices: AutoEditChoices) => Promise<boolean>;
+  start: (brief: BriefInput, choices: AutoEditChoices) => Promise<boolean>;
   /** Opens a finished auto edit: its copy, or its cut applied to the project; then shows its report. */
   open: (jobId: string) => Promise<void>;
   /** The report shown, or null. */
@@ -61,7 +61,7 @@ export function useAutoEdit(editor: AutoEditEditor): AutoEditFlow {
   const job = editor.jobs.find((item) => item.id === jobId) ?? null;
   const retryJob = editor.jobs.find((item) => item.id === retryId) ?? null;
 
-  const start = useCallback(async (brief: Brief, choices: AutoEditChoices): Promise<boolean> => {
+  const start = useCallback(async (brief: BriefInput, choices: AutoEditChoices): Promise<boolean> => {
     const { project, act, receiveJob, refreshJobs, saved } = latest.current;
     if (!project) return false;
     const outcome = await act(async () => {
@@ -102,13 +102,14 @@ export function useAutoEdit(editor: AutoEditEditor): AutoEditFlow {
   const tryAgain = useCallback(async (): Promise<void> => {
     const { project, act, receiveJob, refreshJobs, saved } = latest.current;
     if (!project || !result) return;
+    const { style: _legacyStyle, ...brief } = result.brief;
     const outcome = await act(async () => {
       const expectedRevision = await saved();
       return callOperation('auto_edit_start', {
         projectId: project.id,
         expectedRevision,
         into: 'project',
-        brief: result.brief,
+        brief,
         choices: { ...result.choices, variant: Math.min(99, result.choices.variant + 1) },
       });
     });

@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { imageFileUrl, type ImageAsset } from '../shared/images.js';
-import { useColorReference } from './color-reference.js';
 import { Icon } from './icons.js';
 import './media-images.css';
 
@@ -30,7 +29,7 @@ function ImageThumbnail({ image, lost }: Readonly<{ image: ImageAsset; lost: boo
   );
 }
 
-/** Imported still images in the project bin, shown in Source preview, where Color → Match can take one as its reference. */
+/** Registered still images in the project bin, shown whole in Source preview. */
 export function MediaImageList({
   images,
   projectId,
@@ -49,7 +48,6 @@ export function MediaImageList({
   onReview: (id: string) => void;
   onRemove: (ids: string[]) => boolean;
 }>) {
-  const reference = useColorReference(projectId);
   if (!images.length) return null;
   const remove = (id: string): void => {
     const index = images.findIndex((image) => image.id === id);
@@ -69,20 +67,15 @@ export function MediaImageList({
       </h3>
       {images.map((image) => {
         const lost = missing.has(image.id);
-        const chosen = reference?.kind === 'image' && reference.imageId === image.id;
         const shown = reviewing === image.id;
         return (
-          <article
-            key={image.id}
-            className={`media-image-item ${chosen ? 'reference' : ''} ${shown ? 'reviewing' : ''}`}
-            data-image-id={image.id}
-          >
+          <article key={image.id} className={`media-image-item ${shown ? 'reviewing' : ''}`} data-image-id={image.id}>
             <button
               type="button"
               className="media-image-main"
               aria-label={`Show ${image.name} in Source preview`}
               aria-pressed={shown}
-              title={`Show in Source preview${chosen ? ' · the Color → Match reference' : ''} · ${image.sourcePath}`}
+              title={`Show in Source preview · ${image.sourcePath}`}
               onClick={() => onReview(image.id)}
             >
               <ImageThumbnail image={image} lost={lost} />
@@ -92,7 +85,6 @@ export function MediaImageList({
                   <span>
                     {image.width} × {image.height} · {image.format.toUpperCase()}
                   </span>
-                  {chosen && <span className="media-usage-badge">Color reference</span>}
                   {lost && <span className="media-status-text">Original missing</span>}
                 </span>
               </span>

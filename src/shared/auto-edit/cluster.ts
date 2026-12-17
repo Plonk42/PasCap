@@ -1,4 +1,4 @@
-import { layoutSimilarity } from '../look-match.js';
+import { layoutSimilarity } from '../scene-layout.js';
 import { AUTO_EDIT } from './constants.js';
 import type { Candidate } from './candidates.js';
 

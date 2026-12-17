@@ -1,12 +1,11 @@
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createApp } from '../../src/server/app.js';
 import { createConfig } from '../../src/server/config.js';
-import { readImageInfo } from '../../src/server/image-header.js';
-import { ImageLibrary } from '../../src/server/images.js';
-import { imageFileUrl } from '../../src/shared/images.js';
+import { fingerprintFile } from '../../src/server/files.js';
+import { imageFileUrl, type ImageAsset } from '../../src/shared/images.js';
 import type { OperationName } from '../../src/shared/operations/index.js';
 
 const roots: string[] = [];
@@ -17,34 +16,40 @@ function op(name: OperationName, payload: object) {
   return { method: 'POST' as const, url: `/api/ops/${name}`, headers, payload };
 }
 
-/** The first bytes of a baseline JPEG: an EXIF-sized APP1 segment, then its frame header. */
-function jpeg(width: number, height: number, app1 = 40_000): Buffer {
-  const segment = (marker: number, body: Buffer) =>
-    Buffer.concat([Buffer.from([0xff, marker, (body.length + 2) >> 8, (body.length + 2) & 0xff]), body]);
-  const frame = Buffer.from([8, height >> 8, height & 0xff, width >> 8, width & 0xff, 1, 1, 0x11, 0]);
-  return Buffer.concat([
-    Buffer.from([0xff, 0xd8]),
-    segment(0xe1, Buffer.alloc(app1, 7)),
-    segment(0xdb, Buffer.alloc(65, 1)),
-    segment(0xc0, frame),
-    Buffer.from([0xff, 0xda, 0, 2, 1, 2, 3, 0xff, 0xd9]),
-  ]);
-}
-
 async function fixture() {
   const root = await mkdtemp(path.join(os.tmpdir(), 'pascap-images-'));
   roots.push(root);
   const sources = path.join(root, 'sources');
+  const dataDir = path.join(root, 'cache');
   await mkdir(sources);
   const config = createConfig({
-    dataDir: path.join(root, 'cache'),
+    dataDir,
     webDir: path.join(root, 'absent-web'),
     port: 4318,
     allowedHosts: new Set(['127.0.0.1:4318']),
     allowedOrigins: new Set(['http://127.0.0.1:4318']),
     mediaRoots: [sources],
   });
-  return { root, sources, config };
+  return { root, sources, dataDir, config };
+}
+
+async function writeExistingImage(sources: string, dataDir: string): Promise<{ image: ImageAsset; bytes: Buffer }> {
+  const sourcePath = path.join(sources, 'legacy.jpg');
+  const bytes = Buffer.from('existing image bytes');
+  await writeFile(sourcePath, bytes);
+  const image: ImageAsset = {
+    id: 'legacy-image',
+    name: path.basename(sourcePath),
+    sourcePath,
+    format: 'jpeg',
+    width: 4000,
+    height: 2250,
+    fingerprint: await fingerprintFile(sourcePath),
+    registeredAt: '2026-11-17T00:00:00.000Z',
+  };
+  await mkdir(dataDir, { recursive: true });
+  await writeFile(path.join(dataDir, 'images.json'), `${JSON.stringify({ version: 1, images: [image] }, null, 2)}\n`);
+  return { image, bytes };
 }
 
 afterEach(async () => {
@@ -52,118 +57,42 @@ afterEach(async () => {
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
 });
 
-describe('image headers', () => {
-  it('reads the size of JPEG images', () => {
-    expect(readImageInfo(jpeg(4000, 2250))).toEqual({ format: 'jpeg', width: 4000, height: 2250 });
-    // Fill bytes before a marker are allowed.
-    const filled = jpeg(640, 360, 4);
-    expect(readImageInfo(Buffer.concat([filled.subarray(0, 2), Buffer.from([0xff]), filled.subarray(2)]))).toEqual({
-      format: 'jpeg',
-      width: 640,
-      height: 360,
-    });
-  });
-
-  it('rejects other files, cut headers and empty pictures', () => {
-    expect(readImageInfo(Buffer.from('GIF89a, not supported'))).toBeNull();
-    // A PNG signature.
-    expect(readImageInfo(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))).toBeNull();
-    expect(readImageInfo(jpeg(640, 360).subarray(0, 1_000))).toBeNull();
-    expect(readImageInfo(jpeg(0, 360))).toBeNull();
-    // Scan data before any frame header.
-    expect(readImageInfo(Buffer.from([0xff, 0xd8, 0xff, 0xda, 0, 2, 0xff, 0xd9]))).toBeNull();
-  });
-});
-
-describe('image library', () => {
-  it('registers images in place, keeps the id of an image imported again and persists the registry', async () => {
-    const { sources, config } = await fixture();
-    const photo = path.join(sources, 'look.jpg');
-    const still = path.join(sources, 'graded.jpeg');
-    await writeFile(photo, jpeg(4000, 2250));
-    await writeFile(still, jpeg(1920, 1080));
-    const before = await readFile(photo);
-    const library = new ImageLibrary(config);
-    await library.initialize();
-    const first = await library.register([photo, still, path.join(sources, 'gone.jpg')]);
-    expect(first.images.map(({ name, format, width, height }) => [name, format, width, height])).toEqual([
-      ['look.jpg', 'jpeg', 4000, 2250],
-      ['graded.jpeg', 'jpeg', 1920, 1080],
-    ]);
-    expect(first.errors).toEqual([{ path: path.join(sources, 'gone.jpg'), message: 'gone.jpg is missing.' }]);
-    expect(await readFile(photo)).toEqual(before);
-
-    await writeFile(photo, jpeg(3000, 2000));
-    expect(await library.missing()).toEqual([first.images[0]!.id]);
-    const again = await library.register([photo]);
-    expect(again.images[0]).toMatchObject({ id: first.images[0]!.id, width: 3000, height: 2000 });
-    expect(await library.missing()).toEqual([]);
-
-    const reopened = new ImageLibrary(config);
-    await reopened.initialize();
-    expect(reopened.list().map((image) => image.id)).toEqual(library.list().map((image) => image.id));
-    expect(reopened.get(first.images[1]!.id).sourcePath).toBe(still);
-  });
-
-  it('refuses files that are not JPEG pictures', async () => {
-    const { sources, config } = await fixture();
-    const text = path.join(sources, 'notes.jpg');
-    await writeFile(text, 'not an image');
-    const library = new ImageLibrary(config);
-    const result = await library.register([text]);
-    expect(result.errors).toEqual([{ path: text, message: 'notes.jpg is not a JPEG image PasCap can read.' }]);
-    expect(() => library.get('unknown')).toThrow('No image unknown is registered.');
-  });
-});
-
-describe('image operations and file route', () => {
-  it('lists images with videos, registers root-scoped images and serves only registered originals', async () => {
-    const { sources, config } = await fixture();
+describe('existing image library data', () => {
+  it('keeps existing images readable and leaves image and style registries untouched', async () => {
+    const { sources, dataDir, config } = await fixture();
+    const { image, bytes } = await writeExistingImage(sources, dataDir);
+    const imageRegistry = await readFile(path.join(dataDir, 'images.json'));
+    const stylesRegistry = Buffer.from('legacy styles are not read or rewritten\n');
+    await writeFile(path.join(dataDir, 'styles.json'), stylesRegistry);
+    await writeFile(path.join(sources, 'clip.mp4'), 'video bytes');
     const service = await createApp(config);
     services.push(service);
     const { app } = service;
-    const photo = path.join(sources, 'look.jpg');
-    const bytes = jpeg(4000, 2250);
-    await writeFile(photo, bytes);
-    await writeFile(path.join(sources, 'clip.mp4'), 'video bytes');
 
-    const listing = await app.inject(op('browse_footage', { rootId: 'root-0' }));
-    expect(listing.json().entries.map((entry: { name: string; kind: string }) => [entry.name, entry.kind])).toEqual([
-      ['clip.mp4', 'video'],
-      ['look.jpg', 'image'],
-    ]);
-
-    const outside = await app.inject(
-      op('register_images', { paths: [path.join(path.dirname(sources), 'elsewhere.jpg')] }),
-    );
-    expect(outside.statusCode).toBe(403);
-    const video = await app.inject(op('register_images', { paths: [path.join(sources, 'clip.mp4')] }));
-    expect(video.statusCode).toBe(400);
-
-    const registered = await app.inject(op('register_images', { paths: [photo] }));
-    expect(registered.statusCode).toBe(200);
-    const [image] = registered.json().images;
-    expect(image).toMatchObject({ name: 'look.jpg', format: 'jpeg', sourcePath: photo });
     expect(await app.inject(op('list_images', {})).then((reply) => reply.json())).toEqual({
       images: [image],
       missing: [],
     });
-
     const served = await app.inject({ method: 'GET', url: imageFileUrl(image), headers });
     expect(served.statusCode).toBe(200);
     expect(served.headers['content-type']).toBe('image/jpeg');
     expect(served.rawPayload).toEqual(bytes);
-    expect((await app.inject({ method: 'GET', url: '/api/images/unknown/file', headers })).statusCode).toBe(404);
 
-    // A replaced original is no longer served.
-    await rm(photo);
-    await symlink(path.join(sources, 'clip.mp4'), photo);
-    const replaced = await app.inject({ method: 'GET', url: imageFileUrl(image), headers });
-    expect(replaced.statusCode).toBe(422);
-    expect(await app.inject(op('list_images', {})).then((reply) => reply.json().missing)).toEqual([image.id]);
+    const listing = await app.inject(op('browse_footage', { rootId: 'root-0' }));
+    expect(listing.json().entries.map((entry: { name: string; kind: string }) => [entry.name, entry.kind])).toEqual([
+      ['clip.mp4', 'video'],
+    ]);
+    expect(
+      (await app.inject({ method: 'POST', url: '/api/ops/register_images', headers, payload: {} })).statusCode,
+    ).toBe(404);
+    expect((await app.inject({ method: 'POST', url: '/api/ops/list_styles', headers, payload: {} })).statusCode).toBe(
+      404,
+    );
+    expect(await readFile(path.join(dataDir, 'images.json'))).toEqual(imageRegistry);
+    expect(await readFile(path.join(dataDir, 'styles.json'))).toEqual(stylesRegistry);
   });
 
-  it('refuses to save a project whose library holds an image that is not registered', async () => {
+  it('refuses to save a project whose image library holds an unregistered image', async () => {
     const { config } = await fixture();
     const service = await createApp(config);
     services.push(service);

@@ -5,8 +5,8 @@
 PasCap 1.0 is the first release: a local, single-user editor for drone flights on Linux. It
 covers no-copy import and verified proxies, kept ranges and steady-range suggestions, up to
 eight video tracks with Ripple, transitions and fades, clip speed curves and Reverse, clip
-grades and adjustments with keyframes, HSL and curves, Auto adjust, Auto white balance and
-Match, track Transform and Opacity, clip Detail, HDR and Local contrast, up to eight analyzed
+grades and adjustments with keyframes, HSL and curves, Auto adjust, Auto white balance, track
+Transform and Opacity, clip Detail, HDR and Local contrast, up to eight analyzed
 music tracks with snapping to beats, Auto edit, the MCP assistant and verified 720p/4K native
 export. The [README](../README.md) lists the features and requirements; the
 [user guide](USER_GUIDE.md) and the [documentation index](README.md) hold the contracts.
@@ -29,8 +29,7 @@ Projects keep opening across versions through upgrade steps
 - **Automatic Color tools.** Auto adjust can darken or over-process footage the camera already
   finished, such as snowy high-key scenes ([#313](https://github.com/Plonk42/PasCap/issues/313)).
   The editor and the assistant analyze with different decoders, so their results differ slightly
-  ([#328](https://github.com/Plonk42/PasCap/issues/328)). Match references are JPEG only
-  ([#335](https://github.com/Plonk42/PasCap/issues/335)).
+  ([#328](https://github.com/Plonk42/PasCap/issues/328)).
 - **Assistant** (MCP) is experimental and never imports, prepares, exports or deletes.
 - **Browsers.** Automated tests use Google Chrome; Firefox is covered for music and playback only.
 - **Old projects.** Projects saved before clip grades and adjustments replaced track Color are

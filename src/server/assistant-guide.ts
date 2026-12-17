@@ -42,8 +42,8 @@ of similar recordings to one that looks and returns the chosen ranges with reaso
   in a minute or two, without pictures of yours: every steady range inside the kept ranges, alike
   takes of one subject grouped so the best is kept, shots in flight order with an establishing
   shot first, cut on downbeats and strong hits with lengths following the music's sections,
-  dissolves in quiet sections and fades, then Auto per clip and a match to the brief's style or the
-  most representative clip. It goes on a new Ripple track named Auto edit, hiding the others and
+  dissolves in quiet sections and fades, then Auto per clip or neutral grades when requested. It
+  goes on a new Ripple track named Auto edit, hiding the others and
   turning adjustments off; music the brief names but the timeline lacks is placed. Its report
   gives each clip's recording, section and reasons, the alike takes left out and the alignment.
 - PasCap cannot see subjects: judge the cut with one timeline_sheet (a cell per clip), then
@@ -113,12 +113,8 @@ of similar recordings to one that looks and returns the chosen ranges with reaso
   and the edit applying it to its clip grade; white-balance only Temperature and Tint; detail
   suggests a clip's Denoise and Sharpen (clipIds or layerId: every clip in one call). For a
   correction per shot, estimate with applyAs shots (layerId or clipIds) writes each clip's own
-  correction into its clip grade in one call; dissolves blend the two grades. To make shots look
-  alike, estimate kind match with a reference frame (referenceClipId and referenceFrame, as the
-  hero's grade shows it) gives each other clip its light and look, frame to frame, leaving the hero
-  unchanged, and the hero's HSL, curves, HDR and Local contrast to clips without their own; kind match with style aims
-  at a registered style. Keep adjustments
-  for the look shared by every shot of a stretch.
+  correction into its clip grade in one call; dissolves blend the two grades.   Auto edit can apply Auto's correction to each clip. Keep adjustments for a look shared by every
+  shot of a stretch.
 - Every edit command follows one rule: a listed setting takes its value, null returns it to
   neutral, and what it leaves out keeps its value. color-patch changes Color settings of clips
   (clipIds, one or several) or of an adjustment (scalar settings, HSL ranges, curves);

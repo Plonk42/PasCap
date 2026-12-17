@@ -10,6 +10,7 @@ import {
   steadyLimitsError,
   steadyLimitsFrom,
   type SteadyLimitFields,
+  type SteadyLimitSource,
 } from './motion-analysis.js';
 
 export const MAX_BRIEF_NOTES = 2000;
@@ -60,37 +61,40 @@ export function steadyLimitShape<T extends z.ZodType>(
   ) as Record<keyof SteadyLimitFields, T>;
 }
 
+const briefFields = {
+  notes: described(
+    z.string().max(MAX_BRIEF_NOTES).default(''),
+    'What the user wants, in their words: style, story, what to avoid.',
+  ),
+  musicTrackId: described(idSchema.nullable().default(null), 'Music track the cut follows; null for any.'),
+  musicId: described(
+    idSchema.nullable().default(null),
+    'Music recording of the project the cut follows when no music track is chosen; place it on a music track first if none plays it.',
+  ),
+  targetSeconds: described(
+    z.number().positive().max(86_400).nullable().default(null),
+    'Target length of the cut in seconds; null follows the music.',
+  ),
+  ...steadyLimitShape(
+    (field) => field.nullable().default(null),
+    (initial) => `null keeps ${initial}`,
+  ),
+  maxClips: described(z.number().int().positive().max(1000).nullable().default(null), 'Most clips in the cut.'),
+};
+const validateBrief = (brief: SteadyLimitSource, context: z.RefinementCtx): void => {
+  const error = steadyLimitsError(steadyLimitsFrom(brief));
+  if (error) context.addIssue({ code: 'custom', message: error });
+};
 export const briefSchema = z
   .object({
-    notes: described(
-      z.string().max(MAX_BRIEF_NOTES).default(''),
-      'What the user wants, in their words: style, story, what to avoid.',
-    ),
-    musicTrackId: described(idSchema.nullable().default(null), 'Music track the cut follows; null for any.'),
-    musicId: described(
-      idSchema.nullable().default(null),
-      'Music recording of the project the cut follows when no music track is chosen; place it on a music track first if none plays it.',
-    ),
-    targetSeconds: described(
-      z.number().positive().max(86_400).nullable().default(null),
-      'Target length of the cut in seconds; null follows the music.',
-    ),
-    ...steadyLimitShape(
-      (field) => field.nullable().default(null),
-      (initial) => `null keeps ${initial}`,
-    ),
-    maxClips: described(z.number().int().positive().max(1000).nullable().default(null), 'Most clips in the cut.'),
-    style: described(
-      idSchema.nullable().default(null),
-      "Registered style (list_styles) the user wants the grade to aim at: estimate kind match with this style; null for Auto's generic balance.",
-    ),
+    ...briefFields,
+    style: described(idSchema.nullable().default(null), 'Legacy saved style ID; ignored by this version.'),
   })
   .strict()
-  .superRefine((brief, context) => {
-    const error = steadyLimitsError(steadyLimitsFrom(brief));
-    if (error) context.addIssue({ code: 'custom', message: error });
-  });
+  .superRefine(validateBrief);
+export const briefInputSchema = z.object(briefFields).strict().superRefine(validateBrief);
 export type Brief = z.output<typeof briefSchema>;
+export type BriefInput = z.output<typeof briefInputSchema>;
 
 export const sessionEditSchema = z
   .object({

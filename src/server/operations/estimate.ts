@@ -1,4 +1,3 @@
-import type { ColorCurves, HslSettings } from '../../shared/advanced-color.js';
 import {
   analyzeAutoAdjust,
   AUTO_ADJUST,
@@ -11,8 +10,6 @@ import {
   autoAdjustCommand,
   captureCommands,
   keyframeLimitReason,
-  matchedHslBands,
-  matchValuesCommand,
   trackSamples,
   whiteBalanceCommands,
   windowSourceFrames,
@@ -21,27 +18,14 @@ import {
 } from '../../shared/auto-color.js';
 import type { EditCommand } from '../../shared/commands.js';
 import { detailFrames, measureDetail, suggestDetail } from '../../shared/detail-estimate.js';
-import { createColorSettings, type ColorSettings, type ScalarColorSetting } from '../../shared/color.js';
-import { gradeColorAt, gradeKeyAsLayerKey } from '../../shared/grade.js';
+import { type ScalarColorSetting } from '../../shared/color.js';
+import { gradeKeyAsLayerKey } from '../../shared/grade.js';
 import { hasLayerKeys } from '../../shared/keyframes.js';
-import {
-  curvesTowardsMatch,
-  effectsTowardsMatch,
-  hslTowardsMatch,
-  identityCurves,
-  matchFrame,
-  matchStyle,
-  measureLook,
-  towardsMatch,
-  type FrameMatch,
-  type GradedFrame,
-  type LookProfile,
-} from '../../shared/look-match.js';
 import type { ProjectDocument } from '../../shared/model.js';
 import type { estimate } from '../../shared/operations/estimate.js';
 import { projectVideoIds } from '../../shared/projects.js';
 import { forEachSerial } from '../../shared/serial.js';
-import { calculateLayout, gradePosition, type PlacedClip } from '../../shared/timeline.js';
+import { calculateLayout, type PlacedClip } from '../../shared/timeline.js';
 import {
   frameIlluminant,
   poolWhiteBalance,
@@ -73,17 +57,6 @@ interface Target {
   reads: Read[];
   grade: GradeTarget | null;
   clip: PlacedClip | null;
-  /** A match's one frame: the grade's settings there (neutral for a recording as shot). */
-  color?: ColorSettings;
-}
-
-/** The frame a match reads in a clip: at `frame` when given, else the clip's middle frame. */
-function matchedFrame(clip: PlacedClip, frame?: number): { sourceFrame: number; color: ColorSettings } {
-  const offset = frame === undefined ? (clip.end - clip.start) >> 1 : frame - clip.start;
-  return {
-    sourceFrame: clip.retiming.sourceAt(offset),
-    color: gradeColorAt(clip.clip.grade, gradePosition(clip, offset)),
-  };
 }
 
 function clipGrade(clip: PlacedClip, keyFrame: number | null): GradeTarget {
@@ -97,7 +70,7 @@ function clipGrade(clip: PlacedClip, keyFrame: number | null): GradeTarget {
 
 const invalid = (message: string): ServiceError => new ServiceError(message, 422);
 
-function clipTarget(project: ProjectDocument, input: Input, hero: Hero | null): Target {
+function clipTarget(project: ProjectDocument, input: Input): Target {
   const clip = calculateLayout(project).clips.find((item) => item.clip.id === input.clipId);
   if (!clip) throw new ServiceError(`The project has no clip ${input.clipId}; read describe_project.`, 404);
   if (input.frame !== undefined && (input.frame < clip.start || input.frame >= clip.end))
@@ -105,18 +78,6 @@ function clipTarget(project: ProjectDocument, input: Input, hero: Hero | null): 
       `Frame ${input.frame} is outside clip ${clip.clip.id}, which plays frames ${clip.start}–${clip.end - 1}.`,
     );
   const { mediaId, sourceIn, sourceOut } = clip.clip;
-  if (input.kind === 'match') {
-    const { sourceFrame, color } = matchedFrame(clip, input.frame);
-    if (hero?.clipId === clip.clip.id && hero.sourceFrame === sourceFrame)
-      throw invalid(`Frame ${sourceFrame} of clip ${clip.clip.id} is the reference itself: match another frame.`);
-    return {
-      description: `source frame ${sourceFrame} of clip ${clip.clip.id}`,
-      reads: [{ mediaId, sourceFrames: [sourceFrame] }],
-      grade: clipGrade(clip, input.frame === undefined ? null : sourceFrame),
-      clip,
-      color,
-    };
-  }
   if (input.frame === undefined) {
     const sourceFrames =
       input.kind === 'detail' ? detailFrames(sourceIn, sourceOut) : autoAdjustFrames(sourceIn, sourceOut);
@@ -145,8 +106,6 @@ function trackTarget(project: ProjectDocument, input: Input): Target {
   const layer = project.layers.find((item) => item.id === input.layerId);
   if (!layer) throw new ServiceError(`The project has no video track ${input.layerId}; read describe_project.`, 404);
   if (input.kind === 'detail') throw invalid('Detail belongs to each clip: estimate it with clipId.');
-  if (input.kind === 'match')
-    throw invalid('A match reads one frame per clip: match the clips of a track with applyAs shots.');
   const clips = calculateLayout(project).clips.filter((item) => item.clip.layerId === layer.id);
   if (!clips.length) throw invalid(`${layer.name} has no clips to analyze.`);
   const reads = new Map<string, Read>();
@@ -169,16 +128,6 @@ function rangeTarget(project: ProjectDocument, input: Input, context: ServiceCon
   const asset = context.library.get(mediaId);
   if (sourceOut <= sourceIn || sourceOut > asset.metadata.frameCount)
     throw invalid(`The range must hold at least one frame within ${asset.name}'s ${asset.metadata.frameCount} frames.`);
-  if (input.kind === 'match') {
-    const sourceFrame = (sourceIn + sourceOut) >> 1;
-    return {
-      description: `source frame ${sourceFrame} of ${asset.name}, as shot`,
-      reads: [{ mediaId, sourceFrames: [sourceFrame] }],
-      grade: null,
-      clip: null,
-      color: createColorSettings(),
-    };
-  }
   const sourceFrames =
     input.kind === 'detail' ? detailFrames(sourceIn, sourceOut) : autoAdjustFrames(sourceIn, sourceOut);
   return {
@@ -196,114 +145,11 @@ function checkChoice(input: Input): void {
   if (chosen !== 1)
     throw invalid('Give exactly one of clipId, clipIds, layerId or mediaId (with sourceIn and sourceOut).');
   if (input.frame !== undefined && input.clipId === undefined) throw invalid('frame needs the clipId it lies in.');
-  const references = [
-    input.referenceClipId !== undefined || input.referenceFrame !== undefined,
-    input.referenceMediaId !== undefined,
-    input.referenceImageId !== undefined,
-    input.style !== undefined,
-  ].filter(Boolean).length;
-  if (input.kind === 'match' && references !== 1)
-    throw invalid(
-      'A match needs one reference: a hero frame (referenceClipId and/or referenceFrame), a recording frame (referenceMediaId with referenceSourceFrame), an image (referenceImageId) or a style.',
-    );
-  if (input.kind !== 'match' && references > 0)
-    throw invalid(
-      'referenceClipId, referenceFrame, referenceMediaId, referenceImageId and style belong to kind match.',
-    );
-  if ((input.referenceMediaId === undefined) !== (input.referenceSourceFrame === undefined))
-    throw invalid('A recording reference needs both referenceMediaId and referenceSourceFrame.');
 }
-
-/** The clip whose frame is the reference of a match: never changed, left out of the clips matched each on their own. */
-interface Hero {
-  clipId: string;
-  sourceFrame: number;
-}
-
-/** What a match aims at: a reference frame as its grade shows it, or a registered style; and how outputs name it. */
-type MatchAim =
-  | {
-      frame: GradedFrame;
-      hero: Hero | null;
-      fields:
-        | { reference: { clipId?: string; mediaId: string; sourceFrame: number } }
-        | { image: { id: string; name: string } };
-    }
-  | { look: LookProfile; hero: null; fields: { style: { id: string; name: string } } };
-
-const noReference = (what: string): ServiceError =>
-  invalid(`The reference ${what} is too dark, clipped or uniform to match; choose another.`);
-
-/** The hero clip of a match and its frame: at referenceFrame, else its middle frame. */
-function heroOf(project: ProjectDocument, input: Input): { clip: PlacedClip; frame: number | undefined } {
-  const layout = calculateLayout(project).clips;
-  const frame = input.referenceFrame;
-  let clip: PlacedClip | undefined;
-  if (input.referenceClipId !== undefined) {
-    clip = layout.find((item) => item.clip.id === input.referenceClipId);
-    if (!clip) throw new ServiceError(`The project has no clip ${input.referenceClipId}; read describe_project.`, 404);
-  } else {
-    const playing = layout.filter((item) => frame! >= item.start && frame! < item.end);
-    if (playing.length !== 1)
-      throw invalid(
-        playing.length
-          ? `Several tracks play a clip at frame ${frame}: give referenceClipId.`
-          : `No clip plays at frame ${frame}.`,
-      );
-    clip = playing[0]!;
-  }
-  if (frame !== undefined && (frame < clip.start || frame >= clip.end))
-    throw invalid(`Frame ${frame} is outside clip ${clip.clip.id}, which plays frames ${clip.start}–${clip.end - 1}.`);
-  return { clip, frame };
-}
-
-async function matchAim(context: ServiceContext, project: ProjectDocument, input: Input): Promise<MatchAim> {
-  if (input.style !== undefined) {
-    const style = await context.styles.get(input.style);
-    return { look: style.look, hero: null, fields: { style: { id: style.id, name: style.name } } };
-  }
-  if (input.referenceImageId !== undefined) {
-    const id = input.referenceImageId;
-    if (!project.media.imageIds.includes(id))
-      throw new ServiceError(`The project has no image ${id}; read describe_project.`, 404);
-    const image = context.imageLibrary.get(id);
-    const frame = await context.imageLibrary.analysisFrame(id);
-    const color = createColorSettings();
-    if (!measureLook([frame], color)) throw noReference(`image ${image.name}`);
-    return { frame: { frame, color }, hero: null, fields: { image: { id, name: image.name } } };
-  }
-  if (input.referenceMediaId !== undefined) {
-    const mediaId = input.referenceMediaId;
-    if (!projectVideoIds(project).has(mediaId))
-      throw new ServiceError(`The project has no video recording ${mediaId}; read describe_project.`, 404);
-    const sourceFrame = input.referenceSourceFrame!;
-    const asset = context.library.get(mediaId);
-    if (sourceFrame >= asset.metadata.frameCount)
-      throw invalid(`${asset.name} has ${asset.metadata.frameCount} frames: referenceSourceFrame is past its end.`);
-    const [frame] = await colorFrames(context.stills, [{ mediaId, sourceFrames: [sourceFrame] }]);
-    const color = createColorSettings();
-    if (!measureLook([frame!], color)) throw noReference(`frame of ${asset.name}`);
-    return {
-      frame: { frame: frame!, color },
-      hero: null,
-      fields: { reference: { mediaId, sourceFrame } },
-    };
-  }
-  const { clip, frame: projectFrame } = heroOf(project, input);
-  const { sourceFrame, color } = matchedFrame(clip, projectFrame);
-  const [frame] = await colorFrames(context.stills, [{ mediaId: clip.clip.mediaId, sourceFrames: [sourceFrame] }]);
-  if (!measureLook([frame!], color)) throw noReference(`frame of clip ${clip.clip.id}`);
-  return {
-    frame: { frame: frame!, color },
-    hero: { clipId: clip.clip.id, sourceFrame },
-    fields: { reference: { clipId: clip.clip.id, mediaId: clip.clip.mediaId, sourceFrame } },
-  };
-}
-
-function targetOf(project: ProjectDocument, input: Input, context: ServiceContext, hero: Hero | null): Target {
+function targetOf(project: ProjectDocument, input: Input, context: ServiceContext): Target {
   if (input.applyAs === 'keyframe' && (input.kind === 'detail' || input.frame === undefined))
     throw invalid('A keyframe takes the light at one frame: give clipId and frame, for a Color kind.');
-  if (input.clipId !== undefined) return clipTarget(project, input, hero);
+  if (input.clipId !== undefined) return clipTarget(project, input);
   if (input.layerId !== undefined) {
     if (input.kind !== 'detail' && input.commands)
       throw invalid(
@@ -315,7 +161,7 @@ function targetOf(project: ProjectDocument, input: Input, context: ServiceContex
 }
 
 /** The clips analyzed each on its own, in timeline order, or null for one analysis; a match leaves its hero out. */
-function separateClips(project: ProjectDocument, input: Input, hero: Hero | null): PlacedClip[] | null {
+function separateClips(project: ProjectDocument, input: Input): PlacedClip[] | null {
   const shots = input.applyAs === 'shots';
   if (shots && input.kind === 'detail') throw invalid('applyAs shots keys Color: use it with a Color kind.');
   if (shots && (input.frame !== undefined || input.mediaId !== undefined))
@@ -330,19 +176,15 @@ function separateClips(project: ProjectDocument, input: Input, hero: Hero | null
   if (input.layerId !== undefined) {
     if (!project.layers.some((layer) => layer.id === input.layerId))
       throw new ServiceError(`The project has no video track ${input.layerId}; read describe_project.`, 404);
-    const clips = layout.filter((item) => item.clip.layerId === input.layerId && item.clip.id !== hero?.clipId);
+    const clips = layout.filter((item) => item.clip.layerId === input.layerId);
     if (!clips.length) throw invalid('This track has no clips to analyze.');
     return clips;
   }
-  return listedClips(layout, input.clipIds ?? [input.clipId!], hero);
+  return listedClips(layout, input.clipIds ?? [input.clipId!]);
 }
 
-function listedClips(layout: readonly PlacedClip[], ids: readonly string[], hero: Hero | null): PlacedClip[] {
+function listedClips(layout: readonly PlacedClip[], ids: readonly string[]): PlacedClip[] {
   if (new Set(ids).size !== ids.length) throw invalid('List each clip once.');
-  if (hero !== null && ids.includes(hero.clipId))
-    throw invalid(
-      `Clip ${hero.clipId} holds the reference frame: a match never changes it. Leave it out of the matched clips.`,
-    );
   const missing = ids.find((id) => !layout.some((item) => item.clip.id === id));
   if (missing !== undefined) throw new ServiceError(`The project has no clip ${missing}; read describe_project.`, 404);
   return layout.filter((item) => ids.includes(item.clip.id)).sort((left, right) => left.start - right.start);
@@ -426,85 +268,44 @@ function correctionEdits(fitted: AutoCorrection, { grade }: Target, input: Input
   return { fields, commands: command ? [command] : [], unchanged: animatedSettings(grade.values) };
 }
 
-/**
- * A match of the target's one frame to the aim, moved from the grade by the Intensity asked (100% by default), and the
- * edits writing it into the target's clip grade.
- */
-function estimateMatch(aim: MatchAim): Estimator {
-  return async (context, target, input) => {
-    const [frame] = await colorFrames(context.stills, target.reads);
-    const graded = { frame: frame!, color: target.color ?? createColorSettings() };
-    let match: FrameMatch | null;
-    if ('look' in aim) {
-      const correction = matchStyle(aim.look, graded);
-      match = correction && { correction, curves: null, hsl: null, effects: {}, likeness: 0 };
-    } else match = matchFrame(aim.frame, graded);
-    if (!match) throw tooUniform();
-    const intensity = (input.intensity ?? 100) / 100;
-    const values = towardsMatch(graded.color, match.correction, intensity);
-    const curves = match.curves && !identityCurves(match.curves) ? curvesTowardsMatch(match.curves, intensity) : null;
-    const hsl = match.hsl && hslTowardsMatch(match.hsl, intensity);
-    const bands = matchedHslBands(hsl);
-    const effects = effectsTowardsMatch(match.effects, intensity);
-    const fields = {
-      correction: values,
-      ...(Object.keys(effects).length ? { effects } : {}),
-      ...(bands && { hsl: bands }),
-      ...(curves && { curves }),
-      ...('look' in aim ? {} : { likeness: Number(match.likeness.toFixed(2)) }),
-    };
-    const { grade } = target;
-    if (!grade) return { fields, commands: [], unchanged: [] };
-    if (input.applyAs === 'keyframe')
-      return { fields, commands: captureCommands(grade.keyFrame!, values, grade.owner), unchanged: [] };
-    const command = matchValuesCommand(grade.values, values, { curves, hsl, effects }, target.clip!.clip.id);
-    return { fields, commands: command ? [command] : [], unchanged: animatedSettings(grade.values) };
-  };
-}
-
 type Estimator = (context: ServiceContext, target: Target, input: Input) => Promise<Estimated>;
 const estimators = {
   detail: estimateDetail,
   'white-balance': estimateWhiteBalance,
   'auto-adjust': estimateAutoAdjust,
-} satisfies Record<Exclude<Input['kind'], 'match'>, Estimator>;
+} satisfies Record<Input['kind'], Estimator>;
 
 type ShotValues = Partial<Record<ScalarColorSetting, number>>;
-/** A shot's values, and what a match sets beside them. */
 interface Shot {
   clip: PlacedClip;
   values: ShotValues;
-  curves?: ColorCurves;
-  hsl?: Partial<HslSettings>;
 }
 
 /**
  * Each shot's values written into its clip's grade, which applies before any adjustment and stays with the
- * clip; settings the grade animates follow their keyframes and are left out. A match's HSL and curves go with them. A
- * cross-dissolve then blends the two clips' grades.
+ * clip; settings the grade animates follow their keyframes and are left out. A cross-dissolve then blends the two
+ * clips' grades.
  */
 export function shotCommands(shots: readonly Shot[]): EditCommand[] {
-  return shots.flatMap(({ clip, values, curves, hsl }) => {
+  return shots.flatMap(({ clip, values }) => {
     const { keyframes } = clip.clip.grade;
     const settings = Object.fromEntries(
       Object.entries(values).filter(([setting]) =>
         keyframes.every((key) => key.values[setting as ScalarColorSetting] === null),
       ),
     );
-    if (!Object.keys(settings).length && !curves && !hsl) return [];
+    if (!Object.keys(settings).length) return [];
     return [
       {
         type: 'color-patch' as const,
         clipIds: [clip.clip.id],
         settings,
-        ...(hsl && { hsl }),
-        ...(curves && { curves }),
       },
     ];
   });
 }
 
-/** Each clip analyzed on its own (a match at its middle frame, else whole): its result, and the edits applying them. */
+/** Each clip analyzed on its own, whole: its result, and the edits applying them. */
 async function estimateClips(
   context: ServiceContext,
   clips: readonly PlacedClip[],
@@ -517,15 +318,9 @@ async function estimateClips(
   let frames = 0;
   await forEachSerial(clips, async (clip) => {
     const { mediaId, sourceIn, sourceOut } = clip.clip;
-    let target: Target;
-    if (input.kind === 'match') {
-      const { sourceFrame, color } = matchedFrame(clip);
-      target = { description: '', reads: [{ mediaId, sourceFrames: [sourceFrame] }], grade: null, clip, color };
-    } else {
-      const sourceFrames =
-        input.kind === 'detail' ? detailFrames(sourceIn, sourceOut) : autoAdjustFrames(sourceIn, sourceOut);
-      target = { description: '', reads: [{ mediaId, sourceFrames }], grade: null, clip };
-    }
+    const sourceFrames =
+      input.kind === 'detail' ? detailFrames(sourceIn, sourceOut) : autoAdjustFrames(sourceIn, sourceOut);
+    const target: Target = { description: '', reads: [{ mediaId, sourceFrames }], grade: null, clip };
     const estimated = await estimator(context, target, input);
     const count = new Set(target.reads[0]!.sourceFrames).size;
     frames += count;
@@ -534,45 +329,31 @@ async function estimateClips(
     const values = estimated.fields as {
       correction?: ShotValues;
       whiteBalance?: ShotValues;
-      effects?: ShotValues;
-      curves?: ColorCurves;
-      hsl?: Partial<HslSettings>;
     };
-    if (input.applyAs === 'shots')
-      shots.push({
-        clip,
-        values: { ...(values.correction ?? values.whiteBalance)!, ...values.effects },
-        ...(values.curves && { curves: values.curves }),
-        ...(values.hsl && { hsl: values.hsl }),
-      });
+    if (input.applyAs === 'shots') shots.push({ clip, values: { ...(values.correction ?? values.whiteBalance)! } });
   });
   commands.push(...shotCommands(shots));
   const clipsWord = clips.length === 1 ? `clip ${clips[0]!.clip.id}` : `${clips.length} clips`;
-  const how = input.kind === 'match' ? 'at its middle frame' : 'whole';
-  return { analyzed: { description: `each of the ${clipsWord} on its own, ${how}`, frames }, results, commands };
+  return { analyzed: { description: `each of the ${clipsWord} on its own, whole`, frames }, results, commands };
 }
 
 export const runEstimate: OperationRunner<typeof estimate> = async (context, input) => {
   const project = await context.projects.load(input.projectId);
   checkChoice(input);
-  const aim = input.kind === 'match' ? await matchAim(context, project, input) : null;
-  const hero = aim?.hero ?? null;
-  const clips = separateClips(project, input, hero);
-  const target = clips ? null : targetOf(project, input, context, hero);
+  const clips = separateClips(project, input);
+  const target = clips ? null : targetOf(project, input, context);
   if (target && input.applyAs === 'keyframe') {
     const { values, keyFrame, owner } = target.grade!;
     const full = keyframeLimitReason(values, keyFrame!, owner);
     if (full !== null) throw new ServiceError(full, 409);
   }
-  const estimator: Estimator = aim ? estimateMatch(aim) : estimators[input.kind as keyof typeof estimators];
-  const reference = aim?.fields ?? {};
+  const estimator = estimators[input.kind];
   if (clips) {
     const { analyzed, results, commands } = await estimateClips(context, clips, input, estimator);
     return {
       revision: project.revision,
       kind: input.kind,
       analyzed,
-      ...reference,
       unchanged: [],
       commands: input.commands ? commands : [],
       clips: results,
@@ -584,7 +365,6 @@ export const runEstimate: OperationRunner<typeof estimate> = async (context, inp
     revision: project.revision,
     kind: input.kind,
     analyzed: { description: target!.description, frames },
-    ...reference,
     unchanged,
     commands: input.commands ? commands : [],
     ...fields,

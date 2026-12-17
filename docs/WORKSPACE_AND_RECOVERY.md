@@ -719,14 +719,13 @@ A file not prepared, queued, preparing, failed or with a missing original shows 
 on the strip and disables Play and Add; nothing prepares or relinks implicitly. Escape or
 the × closes Source preview; removing the file from the project closes it.
 
-### Images in Source preview
+### Existing images in Source preview
 
-Clicking an image in Media → Images (**Show** _name_ **in Source preview**, pressed while shown)
-opens it in **Source preview** instead of a recording or music file, like music: choosing one of
-those replaces it, while hovering recording cards does not. The original, read through
-`/api/images/<id>/file`, is contained whole in the space a recording's picture takes, under its
-name. **Use as reference** makes it the Color → Match reference (pressed while it
-is). There is nothing to play or trim; a missing or unreadable original shows the reason instead.
+Images already saved in a project remain in Media → Images and can be opened with **Show**
+_name_ **in Source preview**. The original, read through `/api/images/<id>/file`, is contained
+whole in the space a recording's picture takes, under its name. There is nothing to play or trim;
+a missing or unreadable original shows the reason instead. **Remove from project** removes only
+the image's project membership; the original is kept. New images cannot be registered.
 Escape or the × closes Source preview; removing the image from the project closes it.
 
 ### Independent music tracks
@@ -877,12 +876,11 @@ incompatible and never rewritten with fallback/default local fields; there is no
 automatic deletion of
 projects, receipts or finished videos. Proxy/current PCM formats are unchanged; the
 registries are `videos.json` version 3 and `music.json` version 2, with full-content checksums.
-Registered styles ([#314](https://github.com/Plonk42/PasCap/issues/314)) are in `styles.json`
-version 1 beside them: each style's name, the paths of its references (read in place, never
-copied) and the look measured on them. Imported still images are in `images.json` version 1: each
-image's path, format, size and source fingerprint, read in place and never copied; an image
-changed or moved since its import is reported missing until imported again. A registry this build
-cannot read is reported and left unchanged.
+`styles.json`, if present from an earlier version, is ignored and left untouched. Existing still
+images remain in `images.json` version 1: each image's path, format, size and source fingerprint,
+read in place and never copied; an image changed or moved since its import is reported missing.
+The image registry is preserved and read-only; a registry this build cannot read is reported and
+left unchanged.
 Registered recordings and currently
 verified ready proxies are reusable.
 The live sample appearing incompatible is expected. No sample preparation or

@@ -3,12 +3,10 @@ import {
   findCandidates,
   measurePictures,
   pictureFrames,
-  pictureRisks,
   scoreCandidates,
   type AutoEditRecording,
   type Candidate,
 } from '../shared/auto-edit/candidates.js';
-import { candidateSimilarity } from '../shared/auto-edit/cluster.js';
 import { buildCut, type AutoEditPlacement } from '../shared/auto-edit/commands.js';
 import { AUTO_EDIT } from '../shared/auto-edit/constants.js';
 import { followMusic, musicTimeline, type MusicTimeline } from '../shared/auto-edit/music.js';
@@ -16,7 +14,6 @@ import type { AutoEditChoices } from '../shared/auto-edit/options.js';
 import { planAutoEdit, type AutoEditPlan } from '../shared/auto-edit/plan.js';
 import { cutReport, type AutoEditReport } from '../shared/auto-edit/report.js';
 import type { EditCommand } from '../shared/commands.js';
-import { sceneLikeness } from '../shared/look-match.js';
 import type { ProjectDocument } from '../shared/model.js';
 import type { MotionAnalysis } from '../shared/motion-analysis.js';
 import { steadyLimitsError, steadyLimitsFrom } from '../shared/motion-analysis.js';
@@ -169,31 +166,6 @@ async function readPictures(
   return candidates.map((candidate) => measured.get(candidate.id)!);
 }
 
-/** The clip whose look the others match: the best of those most alike the rest of the cut; null for one clip. */
-export function chooseHero(plan: AutoEditPlan): number | null {
-  const { clips } = plan;
-  if (clips.length < 2) return null;
-  const means = clips.map((clip, i) => {
-    const others = clips.filter((_, j) => j !== i);
-    return (
-      others.reduce((sum, other) => sum + sceneLikeness(candidateSimilarity(clip.candidate, other.candidate)), 0) /
-      others.length
-    );
-  });
-  const most = Math.max(...means);
-  let hero: number | null = null;
-  let value = Number.NEGATIVE_INFINITY;
-  clips.forEach((clip, index) => {
-    if (means[index]! < AUTO_EDIT.heroShare * most) return;
-    const worth = clip.candidate.quality * (1 - pictureRisks(clip.candidate).exposure);
-    if (worth > value) {
-      value = worth;
-      hero = index;
-    }
-  });
-  return hero;
-}
-
 interface Graded {
   document: ProjectDocument;
   commands: EditCommand[];
@@ -237,18 +209,17 @@ async function estimateChunks(
   return { commands, failed };
 }
 
-/** The grade the choice asks for, on the in-memory cut: Auto per clip, then a match to the style or the hero. */
+/** The grade the choice asks for, on the in-memory cut. */
 async function gradeCut(
   context: ServiceContext,
-  cut: { document: ProjectDocument; clipIds: readonly string[]; plan: AutoEditPlan },
+  cut: { document: ProjectDocument; clipIds: readonly string[] },
   request: AutoEditRequest,
   progress: Progress,
 ): Promise<Graded> {
   const { grade } = request.choices;
-  const style = request.brief.style;
   let document = cut.document;
   const commands: EditCommand[] = [];
-  const report: AutoEditReport['grade'] = { choice: grade, clips: 0, hero: null, style: null, failed: null };
+  const report: AutoEditReport['grade'] = { choice: grade, clips: 0, failed: null };
   if (grade === 'none') return { document, commands, report };
   const failures: string[] = [];
   const pass = async (
@@ -269,28 +240,10 @@ async function gradeCut(
     commands.push(...result.commands);
     failures.push(...result.failed);
   };
-  const graded = 1 - PICTURES - 0.05;
-  const matched = grade === 'match' && style !== null;
-  if (!matched)
-    await pass(cut.clipIds, { kind: 'auto-adjust' }, PICTURES, grade === 'match' ? graded / 2 : graded, 'Auto on');
-  if (grade === 'match') {
-    if (style !== null) {
-      const found = await context.styles.get(style);
-      report.style = { id: found.id, name: found.name };
-      await pass(cut.clipIds, { kind: 'match', style }, PICTURES, graded, 'Matched');
-    } else {
-      const hero = chooseHero(cut.plan);
-      if (hero !== null) {
-        const heroId = cut.clipIds[hero]!;
-        report.hero = { clipId: heroId, recording: cut.plan.clips[hero]!.candidate.name };
-        const others = cut.clipIds.filter((id) => id !== heroId);
-        await pass(others, { kind: 'match', referenceClipId: heroId }, PICTURES + graded / 2, graded / 2, 'Matched');
-      }
-    }
-  }
+  await pass(cut.clipIds, { kind: 'auto-adjust' }, PICTURES, 1 - PICTURES - 0.05, 'Auto on');
   report.clips = new Set(commands.flatMap((command) => ('clipIds' in command && command.clipIds) || [])).size;
   if (failures.length)
-    report.failed = `${failures.length} clip${failures.length === 1 ? '' : 's'} kept a neutral or Auto grade: ${failures.slice(0, 3).join('; ')}`;
+    report.failed = `${failures.length} clip${failures.length === 1 ? '' : 's'} kept a neutral grade: ${failures.slice(0, 3).join('; ')}`;
   return { document, commands, report };
 }
 
@@ -366,7 +319,7 @@ export async function buildAutoEdit(
     notes: [...music.notes, ...cut.notes],
   });
   checkSignal(signal);
-  const graded = await gradeCut(context, { document: cut.document, clipIds: cut.clipIds, plan }, request, progress);
+  const graded = await gradeCut(context, { document: cut.document, clipIds: cut.clipIds }, request, progress);
   return {
     document: graded.document,
     commands: [...cut.commands, ...graded.commands],

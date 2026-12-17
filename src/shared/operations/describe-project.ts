@@ -140,7 +140,7 @@ export const projectDescriptionSchema = z
     musicRecordings: z.array(z.object({ id: idSchema, name: z.string().nullable() }).strict()).optional(),
     images: described(
       z.array(z.object({ id: idSchema, name: z.string().nullable() }).strict()).optional(),
-      'Still images of the project, which estimate kind match can take as referenceImageId; they never render.',
+      'Still images already in the project library; they never render.',
     ),
     bookmarks: described(z.array(frameSchema).optional(), 'Bookmarked project frames.'),
   })

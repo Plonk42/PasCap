@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { operations, type Operation } from '../../shared/operations/index.js';
 import { ServiceError } from '../errors.js';
 import { runAutoEdit, runAutoEditResult, runAutoEditStart } from './auto-edit.js';
-import { runBrowseFootage, runBrowseMusic, runBrowseRoots, runBrowseStyleReferences } from './browse.js';
+import { runBrowseFootage, runBrowseMusic, runBrowseRoots } from './browse.js';
 import type { OperationRunner, OperationRunners, ServiceContext, ServiceResources } from './context.js';
 import { runDescribeProject } from './describe-project.js';
 import { runDescribeRecording } from './describe-recording.js';
@@ -12,7 +12,7 @@ import { runEstimate } from './estimate.js';
 import { runExportPreflight, runStartExport, runStartReference } from './exports.js';
 import { runRenderFullFrame } from './full-frame.js';
 import { runHandOffReadiness } from './hand-off.js';
-import { runListImages, runRegisterImagePath, runRegisterImages } from './images.js';
+import { runListImages } from './images.js';
 import { runCancelJob, runGetJob, runListJobs } from './jobs.js';
 import { runListProjects } from './list-projects.js';
 import { runCheckAlignment, runMusicAnalysis, runSnapCutsToBeats } from './music.js';
@@ -26,7 +26,7 @@ import {
   runRelinkMusic,
 } from './music-library.js';
 import { runMusicWaveform } from './music-waveform.js';
-import { runCompareRecordings, runRecordingSheet, runReferenceStill, runStill, runTimelineSheet } from './pictures.js';
+import { runCompareRecordings, runRecordingSheet, runStill, runTimelineSheet } from './pictures.js';
 import {
   runCreateProject,
   runDeleteProject,
@@ -55,7 +55,6 @@ import {
   runSessionStart,
   runSessionStatus,
 } from './sessions.js';
-import { runCreateStyle, runDeleteStyle, runListStyles } from './styles.js';
 
 export const runners: OperationRunners = {
   list_projects: runListProjects,
@@ -78,10 +77,8 @@ export const runners: OperationRunners = {
   still: runStill,
   timeline_sheet: runTimelineSheet,
   recording_sheet: runRecordingSheet,
-  reference_still: runReferenceStill,
   compare_recordings: runCompareRecordings,
   estimate: runEstimate,
-  list_styles: runListStyles,
   auto_edit: runAutoEdit,
   auto_edit_start: runAutoEditStart,
   auto_edit_result: runAutoEditResult,
@@ -94,7 +91,6 @@ export const runners: OperationRunners = {
   browse_roots: runBrowseRoots,
   browse_footage: runBrowseFootage,
   browse_music: runBrowseMusic,
-  browse_style_references: runBrowseStyleReferences,
   list_recordings: runListRecordings,
   register_recordings: runRegisterRecordings,
   register_recording_path: runRegisterRecordingPath,
@@ -112,10 +108,6 @@ export const runners: OperationRunners = {
   music_analysis_status: runMusicAnalysisStatus,
   analyze_music: runAnalyzeMusic,
   list_images: runListImages,
-  register_images: runRegisterImages,
-  register_image_path: runRegisterImagePath,
-  create_style: runCreateStyle,
-  delete_style: runDeleteStyle,
   list_jobs: runListJobs,
   get_job: runGetJob,
   cancel_job: runCancelJob,
@@ -126,6 +118,14 @@ export const runners: OperationRunners = {
 };
 
 export async function runOperation(operation: Operation, context: ServiceContext, input: unknown): Promise<unknown> {
+  if (
+    operation.name === 'estimate' &&
+    typeof input === 'object' &&
+    input !== null &&
+    'kind' in input &&
+    input.kind === 'match'
+  )
+    throw new ServiceError('Color Match was removed; use kind auto-adjust to estimate Color corrections.', 410);
   const run = runners[operation.name] as OperationRunner<Operation>;
   const output = operation.output.safeParse(await run(context, operation.input.parse(input)));
   if (!output.success)

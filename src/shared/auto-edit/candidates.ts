@@ -1,4 +1,4 @@
-import { frameLayout } from '../look-match.js';
+import { frameLayout } from '../scene-layout.js';
 import { measureDetail, type LumaFrame } from '../detail-estimate.js';
 import type { DamagedRange } from '../media.js';
 import type { SelectRange } from '../model.js';

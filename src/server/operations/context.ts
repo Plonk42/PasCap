@@ -11,7 +11,6 @@ import type { MediaLibrary } from '../library.js';
 import type { AssistantSessions } from '../sessions.js';
 import type { StillRenderer } from '../stills.js';
 import type { ProjectStore, ProjectWriter } from '../storage.js';
-import type { StyleLibrary } from '../styles.js';
 
 /** Who calls an operation: the editor through its HTTP route, or an assistant through MCP. */
 export type Caller = 'editor' | 'assistant';
@@ -36,17 +35,10 @@ export interface ServiceContext {
   /** Whole libraries: exports, reference renders and folder relinks read every registered source. */
   library: MediaLibrary;
   audio: AudioLibrary;
-  imageLibrary: Pick<ImageLibrary, 'get' | 'analysisFrame' | 'list' | 'missing' | 'register'>;
+  imageLibrary: Pick<ImageLibrary, 'get' | 'list' | 'missing'>;
   footage: Pick<
     FootageBrowser,
-    | 'roots'
-    | 'browse'
-    | 'browseAudio'
-    | 'browseReferences'
-    | 'validatePaths'
-    | 'validateAudioPath'
-    | 'validateImagePath'
-    | 'validateManualPath'
+    'roots' | 'browse' | 'browseAudio' | 'validatePaths' | 'validateAudioPath' | 'validateManualPath'
   >;
   jobs: Pick<JobQueue, 'list' | 'get' | 'cancel' | 'submit' | 'setOutput'>;
   stills: Pick<
@@ -55,7 +47,6 @@ export interface ServiceContext {
     | 'comparison'
     | 'timelineSheet'
     | 'recordingSheet'
-    | 'referenceFrame'
     | 'sourceSheet'
     | 'analysisFrames'
     | 'lumaFrames'
@@ -63,7 +54,6 @@ export interface ServiceContext {
   >;
   assistant: Pick<AssistantConnection, 'url' | 'tokenFile' | 'lastClient' | 'seen'>;
   images: AssistantImageBudget;
-  styles: Pick<StyleLibrary, 'list' | 'get' | 'create' | 'remove'>;
   autoEdits: Pick<AutoEditResults, 'save' | 'get'>;
   /** Aborts when the editor's request closes before its reply. */
   signal?: AbortSignal;

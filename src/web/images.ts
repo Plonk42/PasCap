@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { ImageAsset } from '../shared/images.js';
 import { callOperation } from './operations.js';
 
@@ -16,8 +16,6 @@ const EMPTY: Registry = { images: [], missing: new Set() };
 export function useProjectImages(imageIds: readonly string[] | undefined): {
   images: readonly ImageAsset[];
   missing: ReadonlySet<string>;
-  /** Images just registered by an import. */
-  add: (images: readonly ImageAsset[]) => void;
 } {
   const [registry, setRegistry] = useState<Registry>(EMPTY);
   const unknown = (imageIds ?? []).some((id) => !registry.images.some((image) => image.id === id));
@@ -30,19 +28,10 @@ export function useProjectImages(imageIds: readonly string[] | undefined): {
     );
     return () => controller.abort();
   }, [unknown]);
-  const add = useCallback((images: readonly ImageAsset[]) => {
-    setRegistry((previous) => {
-      const ids = new Set(images.map((image) => image.id));
-      return {
-        images: [...previous.images.filter((image) => !ids.has(image.id)), ...images],
-        missing: new Set([...previous.missing].filter((id) => !ids.has(id))),
-      };
-    });
-  }, []);
   const key = (imageIds ?? []).join('|');
   const images = useMemo(
     () => (key ? key.split('|') : []).flatMap((id) => registry.images.find((image) => image.id === id) ?? []),
     [key, registry],
   );
-  return { images, missing: registry.missing, add };
+  return { images, missing: registry.missing };
 }

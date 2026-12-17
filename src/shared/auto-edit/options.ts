@@ -4,7 +4,7 @@ import { described } from '../described.js';
 export const AUTO_EDIT_PACES = ['calm', 'balanced', 'energetic'] as const;
 export const AUTO_EDIT_ORDERS = ['flight', 'energy'] as const;
 export const AUTO_EDIT_TRANSITIONS = ['auto', 'cuts', 'soft'] as const;
-export const AUTO_EDIT_GRADES = ['match', 'auto', 'none'] as const;
+export const AUTO_EDIT_GRADES = ['auto', 'none'] as const;
 export const MAX_AUTO_EDIT_VARIANT = 99;
 
 export type AutoEditPace = (typeof AUTO_EDIT_PACES)[number];
@@ -27,10 +27,7 @@ export const autoEditChoicesSchema = z
       z.enum(AUTO_EDIT_TRANSITIONS).default('auto'),
       'auto: cuts, with dissolves in quiet sections and between alike shots and fades through black in silences; cuts: cuts only; soft: dissolves everywhere but at peaks, fades through black in silences.',
     ),
-    grade: described(
-      z.enum(AUTO_EDIT_GRADES).default('match'),
-      "match: Auto per clip, then every clip matched to the brief's style, else to the clip most like the others; auto: Auto per clip; none: neutral clip grades.",
-    ),
+    grade: described(z.enum(AUTO_EDIT_GRADES).default('auto'), 'auto: Auto per clip; none: neutral clip grades.'),
     variant: described(
       z.number().int().min(0).max(MAX_AUTO_EDIT_VARIANT).default(0),
       'Which alternative: 0 is the best cut, 1, 2… choose other shots where they score nearly as well.',

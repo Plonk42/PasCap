@@ -24,7 +24,6 @@ import { AssistantConnection } from './assistant-connection.js';
 import { AssistantSessions } from './sessions.js';
 import { StillRenderer } from './stills.js';
 import { ensurePrivateDirectory, ProjectStore } from './storage.js';
-import { StyleLibrary } from './styles.js';
 import { IMAGE_MIME } from '../shared/images.js';
 
 const idParams = z.object({ id: idSchema });
@@ -126,7 +125,6 @@ export async function createApp(config = createConfig(), toolchain: Toolchain | 
   await audio.initialize();
   await imageLibrary.initialize();
   const archiveWarnings = await restoreExports(config, jobs);
-  const styles = new StyleLibrary(config, footage);
   const operationContext = {
     projects,
     sessions: new AssistantSessions(config.dataDir, config.assistantSessions, projects),
@@ -138,7 +136,6 @@ export async function createApp(config = createConfig(), toolchain: Toolchain | 
     stills: new StillRenderer(config, library, jobs),
     assistant: new AssistantConnection(config.port, config.dataDir),
     images: config.assistantImages,
-    styles,
     autoEdits: new AutoEditResults(config.dataDir),
   };
   archiveWarnings.forEach((message) => app.log.warn({ message }, 'Skipped invalid export receipt'));
