@@ -10,6 +10,7 @@ import type { Toolchain } from '../shared/toolchain.js';
 import { AudioLibrary } from './audio.js';
 import { BrowsePreviews } from './browse-previews.js';
 import { createConfig, type ServiceConfig } from './config.js';
+import { ColorLookLibrary } from './color-looks.js';
 import { errorMessage, isNotFound, ServiceError } from './errors.js';
 import { restoreExports } from './export-archive.js';
 import { assertNoSymlinks, assertSourceIdentity, parseByteRange } from './files.js';
@@ -118,12 +119,14 @@ export async function createApp(config = createConfig(), toolchain: Toolchain | 
   const previews = new BrowsePreviews(config);
   const audio = new AudioLibrary(config, jobs);
   const imageLibrary = new ImageLibrary(config);
+  const colorLooks = new ColorLookLibrary(config);
   const projects = new ProjectStore(config.dataDir);
   await ensurePrivateDirectory(config.dataDir);
   const mcp = await mcpToken(config.dataDir);
   await library.initialize();
   await audio.initialize();
   await imageLibrary.initialize();
+  await colorLooks.initialize();
   const archiveWarnings = await restoreExports(config, jobs);
   const operationContext = {
     projects,
@@ -131,6 +134,7 @@ export async function createApp(config = createConfig(), toolchain: Toolchain | 
     library,
     audio,
     imageLibrary,
+    colorLooks,
     footage,
     jobs,
     stills: new StillRenderer(config, library, jobs),

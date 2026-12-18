@@ -256,20 +256,31 @@ Auto and Auto white balance write **clip grades only** (#285): as clip values or
 at the playhead. There is no Auto on items. The Track source grades each clip of the track on its
 own, and the track-level compromise grade is removed with track Color.
 
-## Built-in adjustment presets
+## Presets and saved looks
 
-The Color keyframe line offers **Natural**, **Bright alpine** and **Soft** for an adjustment.
-The preset popover previews a complete Color from neutral to the preset with **Intensity**; 0%
-is neutral and 100% is the preset. **Apply** replaces the adjustment's base Color in one Undo
-step, while existing keyframes remain unchanged and continue to override their animated
-settings. Cancel, Escape and clicking elsewhere discard the preview. Presets are ordinary Color
-values: they add no project fields, registry, render path or dependency on the preset list.
+The Color section's **Looks** panel previews and applies complete Color settings. Built-in
+**Natural**, **Bright alpine** and **Soft** presets are available for adjustments. Applying one
+replaces the adjustment's base Color at **Intensity** 0–100% in one Undo step; existing
+keyframes remain unchanged and continue to control animated settings. Cancel, Escape and
+clicking elsewhere discard the preview. Presets remain ordinary Color values and add no project
+fields.
 
-The assistant applies the same built-ins with `color-patch`, `adjustmentId`, a `preset` id and
-optional `intensity` from 0 to 100 (default 100). Presets are adjustment-only and cannot be
-combined with individual Color fields in one command. The defined values are gentle starting
-points, not a claim that they match any particular footage; tune them against approved reference
-media before treating them as accepted looks.
+Users can save the Color evaluated at the playhead on a clip grade or adjustment, including HSL
+and curves but excluding keyframes. A saved look can be previewed and applied at 0–100% intensity
+to either owner. Apply replaces its base Color and leaves its keyframes unchanged. Rename and
+delete operate only on the local `color-looks.json` registry; projects keep complete ordinary
+Color values and never refer to saved-look IDs. The registry is separate from the ignored,
+untouched legacy `styles.json`, holds at most 256 looks, and rejects unsupported or invalid data
+without rewriting it.
+
+For the assistant, `list_color_looks` returns saved-look IDs and complete Color values.
+`color-patch` with `adjustmentId`, `lookId` and optional `intensity` applies one saved look to one
+adjustment in the edit batch. A look ID cannot be combined with individual settings or a built-in
+`preset`, and is not accepted for clip targets. Save, rename and delete are editor-only operations;
+no saved-look field is added to the session brief.
+
+The built-in values are gentle starting points, not a claim that they match any particular
+footage; tune them against approved reference media before treating them as accepted looks.
 
 ## Assistant
 

@@ -208,6 +208,8 @@ function setColor(next: ProjectDocument, command: Extract<EditCommand, { type: '
 
 /** Listed settings take their value, or neutral for null, on every target; the others keep theirs. */
 function patchColor(next: ProjectDocument, command: Extract<EditCommand, { type: 'color-patch' }>): void {
+  if (command.lookId !== undefined)
+    throw new Error('A saved Color look must be resolved by the service before applying it.');
   if (command.preset !== undefined) {
     if (command.settings !== undefined || command.hsl !== undefined || command.curves !== undefined)
       throw new Error('A Color preset cannot be combined with individual settings.');

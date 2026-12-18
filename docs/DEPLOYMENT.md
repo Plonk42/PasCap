@@ -97,6 +97,8 @@ Export receipts remain version 1 with strict current-schema snapshots and requir
 audio-source/instance-plan arrays; invalid arrays/older snapshots remain preserved
 and rejected. Proxy/current PCM formats and source identity checks are unchanged; the
 registries are `videos.json` version 3 and `music.json` version 2, with full-content checksums.
+Saved Color looks use a separate `color-looks.json` registry; projects contain ordinary Color
+values and do not depend on it. The ignored legacy `styles.json` remains untouched.
 
 Music import populates the project bin/preparation queue, never implicit placement.
 Up to eight independent music tracks can reference the same or different originals

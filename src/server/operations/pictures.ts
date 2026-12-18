@@ -16,13 +16,13 @@ type CompareOutput = Awaited<ReturnType<OperationRunner<typeof compareRecordings
 
 /** The saved project, with candidate commands applied in memory and validated like a save. */
 async function renderedProject(
-  { projects, library, audio, imageLibrary }: ServiceContext,
+  { projects, library, audio, imageLibrary, colorLooks }: ServiceContext,
   projectId: string,
   commands?: EditCommand[],
 ) {
   const saved = await projects.load(projectId);
   if (!commands) return { saved, document: saved };
-  const document = applyBatch(saved, commands, 'Nothing was rendered.');
+  const document = applyBatch(saved, commands, 'Nothing was rendered.', colorLooks);
   assertSourceRanges(document, library, audio, imageLibrary);
   return { saved, document };
 }

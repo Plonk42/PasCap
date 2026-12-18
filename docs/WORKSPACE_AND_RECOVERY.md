@@ -876,7 +876,10 @@ incompatible and never rewritten with fallback/default local fields; there is no
 automatic deletion of
 projects, receipts or finished videos. Proxy/current PCM formats are unchanged; the
 registries are `videos.json` version 3 and `music.json` version 2, with full-content checksums.
-`styles.json`, if present from an earlier version, is ignored and left untouched. Existing still
+Saved Color looks are held separately in `color-looks.json`, up to 256 named complete Color
+snapshots; projects contain ordinary Color values, never look IDs. An unsupported or invalid
+look registry is reported and left unchanged. `styles.json`, if present from an earlier version,
+is ignored and left untouched. Existing still
 images remain in `images.json` version 1: each image's path, format, size and source fingerprint,
 read in place and never copied; an image changed or moved since its import is reported missing.
 The image registry is preserved and read-only; a registry this build cannot read is reported and
