@@ -45,10 +45,3 @@ export function alignmentLine(report: AutoEditReport): string | null {
   const strong = Math.max(alignment.onDownbeat, alignment.onHit);
   return `${alignment.onBeat} of ${alignment.boundaries} cuts on a beat, ${strong} on a downbeat or strong hit`;
 }
-
-/** How the cut was graded, in words. */
-export function gradeLine(report: AutoEditReport): string {
-  const { grade } = report;
-  if (grade.choice === 'none') return 'Clip grades left neutral';
-  return 'Auto per clip';
-}

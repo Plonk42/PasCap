@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { briefInputSchema, type BriefInput, type CheckpointSummary } from '../../src/shared/assistant-session.js';
+import { briefSchema, type Brief, type CheckpointSummary } from '../../src/shared/assistant-session.js';
 import { createProject, projectSchema, type ProjectDocument } from '../../src/shared/model.js';
 import type { OperationOutput } from '../../src/shared/operations/index.js';
 import { calculateLayout } from '../../src/shared/timeline.js';
@@ -24,13 +24,13 @@ export interface MemorySession {
 }
 
 /** A session the editor's Hand off started, as session_start reports it. */
-function startedSession(projectId: string, brief: BriefInput): NonNullable<MemorySession['view']> {
+function startedSession(projectId: string, brief: Brief): NonNullable<MemorySession['view']> {
   return {
     projectId,
     startedAt: '2026-10-21T10:00:00.000Z',
     startedBy: 'user',
     lastActivityAt: '2026-10-21T10:00:00.000Z',
-    brief: briefInputSchema.parse(brief),
+    brief: briefSchema.parse(brief),
     checkpointId: '2026-10-21T10-00-00-000Z-memory',
     edits: [],
     endedAt: null,
@@ -123,7 +123,7 @@ export async function memoryProjects(page: Page, initial: ProjectDocument): Prom
       const body = route.request().postDataJSON() as {
         projectId: string;
         expectedRevision?: number;
-        brief?: BriefInput;
+        brief?: Brief;
         title?: string;
         label?: string | null;
         checkpointId?: string;

@@ -10,7 +10,7 @@ import {
 import { buildCut, type AutoEditPlacement } from '../shared/auto-edit/commands.js';
 import { AUTO_EDIT } from '../shared/auto-edit/constants.js';
 import { followMusic, musicTimeline, type MusicTimeline } from '../shared/auto-edit/music.js';
-import type { AutoEditChoices } from '../shared/auto-edit/options.js';
+import type { AutoEditChoices, AutoEditGrade } from '../shared/auto-edit/options.js';
 import { planAutoEdit, type AutoEditPlan } from '../shared/auto-edit/plan.js';
 import { cutReport, type AutoEditReport } from '../shared/auto-edit/report.js';
 import type { EditCommand } from '../shared/commands.js';
@@ -26,12 +26,12 @@ import type { ServiceContext } from './operations/context.js';
 import { applyBatch } from './operations/edit.js';
 import { runEstimate } from './operations/estimate.js';
 
-export interface AutoEditRequest {
+interface AutoEditRequest {
   brief: Brief;
   choices: AutoEditChoices;
 }
 
-export interface AutoEditOutcome {
+interface AutoEditOutcome {
   /** The project with the cut, graded. */
   document: ProjectDocument;
   /** The commands turning the project into it, in order. */
@@ -39,13 +39,13 @@ export interface AutoEditOutcome {
   report: AutoEditReport;
 }
 
-export type Progress = (share: number, message: string) => void;
+type Progress = (share: number, message: string) => void;
 
 const FPS = PROJECT_FPS.numerator / PROJECT_FPS.denominator;
 /** Shares of the work: reading pictures, then grading. */
 const PICTURES = 0.6;
 /** Clips graded per estimate call, so progress moves and one failure costs little. */
-const GRADE_CHUNK = 8;
+const GRADE_CHUNK = Math.min(8, MAX_ESTIMATE_CLIPS);
 
 function checkSignal(signal: AbortSignal | undefined): void {
   if (signal?.aborted) throw new ServiceError('Auto edit canceled.', 499);
@@ -175,20 +175,24 @@ interface Graded {
 /** Commands of estimates on the in-memory cut, chunk by chunk; a chunk that fails is retried clip by clip. */
 async function estimateChunks(
   context: ServiceContext,
-  document: () => ProjectDocument,
+  document: ProjectDocument,
   clipIds: readonly string[],
-  input: Record<string, unknown>,
-  onChunk: (done: number) => void,
+  progress: Progress,
 ): Promise<{ commands: EditCommand[]; failed: string[] }> {
   const commands: EditCommand[] = [];
   const failed: string[] = [];
-  const local: ServiceContext = { ...context, projects: { ...context.projects, load: async () => document() } };
+  const local: ServiceContext = { ...context, projects: { ...context.projects, load: async () => document } };
   const run = async (ids: readonly string[]) => {
-    const parsed = estimate.input.parse({ projectId: document().id, applyAs: 'shots', clipIds: ids, ...input });
+    const parsed = estimate.input.parse({
+      projectId: document.id,
+      kind: 'auto-adjust',
+      applyAs: 'shots',
+      clipIds: ids,
+    });
     return (await runEstimate(local, parsed)).commands;
   };
   const chunks: string[][] = [];
-  for (let index = 0; index < clipIds.length; index += Math.min(GRADE_CHUNK, MAX_ESTIMATE_CLIPS))
+  for (let index = 0; index < clipIds.length; index += GRADE_CHUNK)
     chunks.push(clipIds.slice(index, index + GRADE_CHUNK));
   let done = 0;
   await forEachSerial(chunks, async (chunk) => {
@@ -204,7 +208,7 @@ async function estimateChunks(
       });
     }
     done += chunk.length;
-    onChunk(done);
+    progress(PICTURES + ((1 - PICTURES - 0.05) * done) / clipIds.length, `Auto on ${done} of ${clipIds.length} clips`);
   });
   return { commands, failed };
 }
@@ -213,38 +217,16 @@ async function estimateChunks(
 async function gradeCut(
   context: ServiceContext,
   cut: { document: ProjectDocument; clipIds: readonly string[] },
-  request: AutoEditRequest,
+  grade: AutoEditGrade,
   progress: Progress,
 ): Promise<Graded> {
-  const { grade } = request.choices;
-  let document = cut.document;
-  const commands: EditCommand[] = [];
   const report: AutoEditReport['grade'] = { choice: grade, clips: 0, failed: null };
-  if (grade === 'none') return { document, commands, report };
-  const failures: string[] = [];
-  const pass = async (
-    ids: readonly string[],
-    input: Record<string, unknown>,
-    from: number,
-    share: number,
-    label: string,
-  ) => {
-    const result = await estimateChunks(
-      context,
-      () => document,
-      ids,
-      input,
-      (done) => progress(from + (share * done) / Math.max(1, ids.length), `${label} ${done} of ${ids.length} clips`),
-    );
-    document = applyBatch(document, result.commands, '');
-    commands.push(...result.commands);
-    failures.push(...result.failed);
-  };
-  await pass(cut.clipIds, { kind: 'auto-adjust' }, PICTURES, 1 - PICTURES - 0.05, 'Auto on');
+  if (grade === 'none') return { document: cut.document, commands: [], report };
+  const { commands, failed: failures } = await estimateChunks(context, cut.document, cut.clipIds, progress);
   report.clips = new Set(commands.flatMap((command) => ('clipIds' in command && command.clipIds) || [])).size;
   if (failures.length)
     report.failed = `${failures.length} clip${failures.length === 1 ? '' : 's'} kept a neutral grade: ${failures.slice(0, 3).join('; ')}`;
-  return { document, commands, report };
+  return { document: applyBatch(cut.document, commands, ''), commands, report };
 }
 
 /**
@@ -319,7 +301,7 @@ export async function buildAutoEdit(
     notes: [...music.notes, ...cut.notes],
   });
   checkSignal(signal);
-  const graded = await gradeCut(context, { document: cut.document, clipIds: cut.clipIds }, request, progress);
+  const graded = await gradeCut(context, cut, choices.grade, progress);
   return {
     document: graded.document,
     commands: [...cut.commands, ...graded.commands],

@@ -3,6 +3,7 @@ import { readdir, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
 import {
+  briefSchema,
   checkpointSummarySchema,
   MAX_SESSION_EDITS,
   sessionSchema,
@@ -19,6 +20,21 @@ import { atomicWrite, SerialWriter, type ProjectStore, type ProjectWriter } from
 
 const CHECKPOINT_ID = /^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z-[0-9a-f]{6}$/;
 const MAX_CHECKPOINT_BYTES = 17 * 1024 * 1024;
+// Keep an old style ID through lease and edit-log writes, but never pass it to an operation.
+const savedBriefSchema = briefSchema.safeExtend({ style: idSchema.nullish() });
+const sessionFileSchema = sessionSchema.extend({ brief: savedBriefSchema });
+type SavedSession = z.output<typeof sessionFileSchema>;
+
+function currentBrief({ style: _style, ...brief }: z.output<typeof savedBriefSchema>): Brief {
+  return brief;
+}
+
+export const readBriefSchema = savedBriefSchema.transform(currentBrief);
+
+function currentSession(session: SavedSession | null): AssistantSession | null {
+  return session && { ...session, brief: currentBrief(session.brief) };
+}
+
 const checkpointFileSchema = z
   .object({
     summary: checkpointSummarySchema,
@@ -109,32 +125,32 @@ export class AssistantSessions {
     return new Date(this.clock()).toISOString();
   }
 
-  private async read(projectId: string): Promise<AssistantSession | null> {
+  private async read(projectId: string): Promise<SavedSession | null> {
     const filename = this.sessionFile(projectId);
     try {
       if (!(await assertNoSymlinks(filename)).isFile())
         throw new ServiceError('A session must be a regular file.', 500);
       // A picture count briefly kept on the mcp branch (#243) means nothing now.
       const { pictures: _pictures, ...saved } = JSON.parse(await readFile(filename, 'utf8')) as Record<string, unknown>;
-      return sessionSchema.parse(upgradeBrief(saved));
+      return sessionFileSchema.parse(upgradeBrief(saved));
     } catch (error) {
       if (isNotFound(error)) return null;
       throw error;
     }
   }
-  private async write(session: AssistantSession): Promise<AssistantSession> {
+  private async write(session: SavedSession): Promise<SavedSession> {
     await atomicWrite(
       this.sessionFile(session.projectId),
-      `${JSON.stringify(sessionSchema.parse(session), null, 2)}\n`,
+      `${JSON.stringify(sessionFileSchema.parse(session), null, 2)}\n`,
     );
     return session;
   }
 
   /** The project's latest session; an active one idle past the lease is ended as expired. */
   current(projectId: string): Promise<AssistantSession | null> {
-    return this.#writer.run(() => this.#current(projectId));
+    return this.#writer.run(async () => currentSession(await this.#current(projectId)));
   }
-  async #current(projectId: string): Promise<AssistantSession | null> {
+  async #current(projectId: string): Promise<SavedSession | null> {
     const session = await this.read(projectId);
     if (session?.endedAt !== null) return session;
     const expiry = this.#expiry(session);
@@ -222,9 +238,11 @@ export class AssistantSessions {
       const session = await this.#current(projectId);
       if (session?.endedAt !== null) {
         if (by === 'assistant') throw new ServiceError(this.#inactiveReason(session), 409);
-        return session;
+        return currentSession(session);
       }
-      return this.write({ ...session, endedAt: this.now(), endedBy: by, notes, lastActivityAt: this.now() });
+      return currentSession(
+        await this.write({ ...session, endedAt: this.now(), endedBy: by, notes, lastActivityAt: this.now() }),
+      );
     });
   }
 

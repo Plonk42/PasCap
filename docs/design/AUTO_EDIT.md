@@ -33,17 +33,17 @@ One pipeline (`src/server/auto-edit.ts`, pure stages in `src/shared/auto-edit/`)
   `edit` takes at once). The brief defaults to the active session's.
 
 Results are kept in `<dataDir>/auto-edit/<job id>.json` (the 30 newest), never in projects.
-Nothing is imported, prepared, exported or deleted, and the project schema is unchanged; the brief
-input accepts the optional `musicId`. New briefs refuse a style ID, saying saved styles were removed;
-older saved results with the retired Match grade choice still open and report as Auto.
+Opening a result does not rewrite the file or change the cut. Only the service's file reader
+accepts the old Match grade choice and its reference metadata. It returns Auto for that choice
+and omits the references and any saved style ID. **Try again** reuses the returned brief.
 
 ## Inputs
 
 The **brief input**: `musicTrackId` or `musicId` (the music), `targetSeconds`, the
 steady-range limits and `maxClips`; its `notes` are for the assistant only. The
 **choices** (`autoEditChoicesSchema`): `pace` (calm, balanced, energetic), `order` (flight,
-energy), `transitions` (auto, cuts, soft), `grade` (auto, none) and `variant` (0–99). The
-saved brief parser retains `style` for compatibility with older sessions and results. Auto edit ignores it.
+energy), `transitions` (auto, cuts, soft), `grade` (auto, none) and `variant` (0–99).
+New briefs reject `style`; neither new sessions nor new results store it.
 
 ## Pipeline
 

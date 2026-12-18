@@ -1,17 +1,11 @@
 import { renderFlat, type AutoCorrection } from '../../src/shared/auto-adjust.js';
-import {
-  createColorSettings,
-  decode709,
-  encode709,
-  temperatureTintGains,
-  type ColorSettings,
-} from '../../src/shared/color.js';
+import { decode709, encode709, temperatureTintGains } from '../../src/shared/color.js';
 import type { AnalysisFrame } from '../../src/shared/white-balance.js';
 
 /** Synthetic footage for the color estimators' tests. */
 
 export type Linear = readonly [number, number, number];
-export type Pixel = (x: number, y: number) => Linear;
+type Pixel = (x: number, y: number) => Linear;
 
 export function hash(x: number, y: number, seed = 0): number {
   let value = Math.imul(x, 374_761_393) + Math.imul(y, 668_265_263) + Math.imul(seed, 2_147_483_647);
@@ -84,15 +78,11 @@ export function flat(pixel: Pixel): Pixel {
 export const frames = (count: number, pixel: (seed: number) => Pixel): AnalysisFrame[] =>
   Array.from({ length: count }, (_, index) => frame(pixel(index + 1)));
 
-/** The frame as PasCap renders it with the correction and `base`'s other settings, for flat areas: Shadows/Highlights on itself. */
-export function apply(
-  input: AnalysisFrame,
-  correction: AutoCorrection,
-  base: ColorSettings = createColorSettings(),
-): AnalysisFrame {
+/** The frame with the correction, for flat areas: Shadows/Highlights on itself. */
+export function apply(input: AnalysisFrame, correction: AutoCorrection): AnalysisFrame {
   const { temperature, tint, shadowTint, saturation, vibrance, ...tone } = correction;
   const gains = temperatureTintGains({ temperature, tint });
-  const render = renderFlat({ temperature, tint }, tone, { saturation, vibrance }, { ...base, shadowTint });
+  const render = renderFlat({ temperature, tint }, tone, { saturation, vibrance }, shadowTint);
   const data = new Uint8ClampedArray(input.data.length);
   for (let index = 0; index < data.length; index += 4) {
     const balanced = [0, 1, 2].map((channel) => decode709(input.data[index + channel]! / 255) * gains[channel]!);

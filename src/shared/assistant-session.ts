@@ -64,7 +64,7 @@ export function steadyLimitShape<T extends z.ZodType>(
 const briefFields = {
   notes: described(
     z.string().max(MAX_BRIEF_NOTES).default(''),
-    'What the user wants, in their words: style, story, what to avoid.',
+    'What the user wants, in their words: story, pacing, what to avoid.',
   ),
   musicTrackId: described(idSchema.nullable().default(null), 'Music track the cut follows; null for any.'),
   musicId: described(
@@ -85,16 +85,8 @@ const validateBrief = (brief: SteadyLimitSource, context: z.RefinementCtx): void
   const error = steadyLimitsError(steadyLimitsFrom(brief));
   if (error) context.addIssue({ code: 'custom', message: error });
 };
+export const RETIRED_BRIEF_STYLE_REASON = 'Saved styles were removed. Omit style from the brief.';
 export const briefSchema = z
-  .object({
-    ...briefFields,
-    style: described(idSchema.nullable().default(null), 'Legacy saved style ID; ignored by this version.'),
-  })
-  .strict()
-  .superRefine(validateBrief);
-export const RETIRED_BRIEF_STYLE_REASON =
-  "Saved styles were removed with Color Match: a brief no longer accepts style. Auto edit's grade auto gives each clip its own correction; use one adjustment for a look shared by several clips.";
-export const briefInputSchema = z
   .object(briefFields, {
     error: (issue) =>
       issue.code === 'unrecognized_keys' && issue.keys.includes('style') ? RETIRED_BRIEF_STYLE_REASON : undefined,
@@ -102,7 +94,6 @@ export const briefInputSchema = z
   .strict()
   .superRefine(validateBrief);
 export type Brief = z.output<typeof briefSchema>;
-export type BriefInput = z.output<typeof briefInputSchema>;
 
 export const sessionEditSchema = z
   .object({

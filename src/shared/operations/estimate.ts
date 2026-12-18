@@ -80,10 +80,14 @@ export const estimate = defineOperation({
         commands: described(z.boolean().default(true), 'False returns the values only, without the edit commands.'),
       },
       {
-        error: (issue) =>
-          issue.code === 'unrecognized_keys' && issue.keys.some((key) => RETIRED_MATCH_INPUTS.has(key))
-            ? RETIRED_MATCH_REASON
-            : undefined,
+        error: (issue) => {
+          if (issue.code !== 'unrecognized_keys') return undefined;
+          // The kind already explains the refusal when both kind and a reference are supplied.
+          const input = issue.input;
+          if (typeof input === 'object' && input !== null && 'kind' in input && input.kind === 'match')
+            return undefined;
+          return issue.keys.some((key) => RETIRED_MATCH_INPUTS.has(key)) ? RETIRED_MATCH_REASON : undefined;
+        },
       },
     )
     .strict(),

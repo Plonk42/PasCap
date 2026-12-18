@@ -99,6 +99,11 @@ describe('MCP endpoint', () => {
       expect(tools.map((tool) => tool.name)).toEqual(
         operations.filter((operation) => operation.audience.includes('assistant')).map((operation) => operation.name),
       );
+      expect(tools.map((tool) => tool.name)).not.toContain('list_styles');
+      for (const name of ['session_start', 'auto_edit', 'estimate']) {
+        const schema = tools.find((tool) => tool.name === name)!.inputSchema;
+        expect(JSON.stringify(schema), name).not.toMatch(/"(style|match|reference\w+)"|Color Match/);
+      }
       const edit = tools.find((tool) => tool.name === 'edit')!;
       expect(edit.inputSchema.required).toEqual(['projectId', 'expectedRevision', 'commands']);
       // The SDK's JSON Schema keeps the descriptions nested inside the commands.
@@ -225,10 +230,14 @@ describe('MCP endpoint', () => {
       expect(outside.isError).toBe(true);
       expect(text(outside)).toMatch(/outside the project/);
       // The removed Color Match and its reference inputs are refused with the reason.
-      for (const retired of [{ kind: 'match' }, { kind: 'auto-adjust', referenceClipId: 'a' }]) {
+      for (const retired of [
+        { kind: 'match' },
+        { kind: 'auto-adjust', referenceClipId: 'a' },
+        { kind: 'match', style: 'look' },
+      ]) {
         const refused = await client.callTool({ name: 'estimate', arguments: { projectId, clipId: 'b', ...retired } });
         expect(refused.isError).toBe(true);
-        expect(text(refused)).toContain(RETIRED_MATCH_REASON);
+        expect(text(refused).split(RETIRED_MATCH_REASON)).toHaveLength(2);
       }
       const styled = await client.callTool({ name: 'auto_edit', arguments: { projectId, brief: { style: 'look' } } });
       expect(styled.isError).toBe(true);
@@ -252,6 +261,7 @@ describe('MCP endpoint', () => {
 
     const file = path.join(dataDir, 'assistant', projectId, 'session.json');
     const saved = JSON.parse(await readFile(file, 'utf8'));
+    expect(saved.brief).toEqual(brief);
     saved.brief.style = 'golden-hour';
     await writeFile(file, JSON.stringify(saved));
 

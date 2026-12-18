@@ -138,12 +138,18 @@ describe('existing image library data', () => {
     expect(listing.json().entries.map((entry: { name: string; kind: string }) => [entry.name, entry.kind])).toEqual([
       ['clip.mp4', 'video'],
     ]);
-    expect(
-      (await app.inject({ method: 'POST', url: '/api/ops/register_images', headers, payload: {} })).statusCode,
-    ).toBe(404);
-    expect((await app.inject({ method: 'POST', url: '/api/ops/list_styles', headers, payload: {} })).statusCode).toBe(
-      404,
-    );
+    for (const name of [
+      'register_images',
+      'register_image_path',
+      'reference_still',
+      'list_styles',
+      'create_style',
+      'delete_style',
+      'browse_style_references',
+    ]) {
+      const reply = await app.inject({ method: 'POST', url: `/api/ops/${name}`, headers, payload: {} });
+      expect(reply.statusCode, name).toBe(404);
+    }
     expect(await readFile(path.join(dataDir, 'images.json'))).toEqual(imageRegistry);
     expect(await readFile(path.join(dataDir, 'styles.json'))).toEqual(stylesRegistry);
   });
@@ -169,6 +175,9 @@ describe('existing image library data', () => {
     expect(loaded.statusCode, loaded.body).toBe(200);
     const { document } = loaded.json<{ document: ProjectDocument }>();
     expect(document).toEqual(projectSchema.parse(upgradeProject(structuredClone(frozen))));
+    const description = await app.inject(op('describe_project', { projectId: frozen.id, include: ['recordings'] }));
+    expect(description.statusCode, description.body).toBe(200);
+    expect(description.json()).not.toHaveProperty('images');
     const saved = await app.inject(op('save_project', { document, expectedRevision: document.revision }));
     expect(saved.statusCode, saved.body).toBe(200);
     const written = JSON.parse(await readFile(path.join(dataDir, 'projects', `${frozen.id}.json`), 'utf8'));

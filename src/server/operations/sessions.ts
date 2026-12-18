@@ -10,14 +10,12 @@ import type {
 import { durationOf } from '../../shared/operations/timecode.js';
 import { calculateLayout } from '../../shared/timeline.js';
 import type { AssistantSession } from '../../shared/assistant-session.js';
-import { briefSchema } from '../../shared/assistant-session.js';
 import { assertProjectSources } from '../project-sources.js';
 import { writerOf, type OperationRunner, type ServiceContext } from './context.js';
 import { editChanges, prepareBatch } from './edit.js';
 
 function view(sessions: ServiceContext['sessions'], session: AssistantSession) {
-  const { style: _legacyStyle, ...brief } = session.brief;
-  return { ...session, brief, active: session.endedAt === null, expiresAt: sessions.expiresAt(session) };
+  return { ...session, active: session.endedAt === null, expiresAt: sessions.expiresAt(session) };
 }
 
 export const runSessionStart: OperationRunner<typeof sessionStart> = async (
@@ -27,7 +25,7 @@ export const runSessionStart: OperationRunner<typeof sessionStart> = async (
   const session = await sessions.start(
     projectId,
     expectedRevision,
-    briefSchema.parse(brief),
+    brief,
     caller === 'assistant' ? 'assistant' : 'user',
   );
   return view(sessions, session);

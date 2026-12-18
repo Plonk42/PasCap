@@ -87,7 +87,7 @@ const unlessEmpty = <K extends string, T>(key: K, list: readonly T[]) =>
 export function editChanges(
   current: ProjectDocument,
   next: ProjectDocument,
-  media: Pick<ServiceContext, 'library' | 'audio' | 'imageLibrary'>,
+  media: Pick<ServiceContext, 'library' | 'audio'>,
 ): EditChanges {
   const before = describeDocument(current, media);
   const after = describeDocument(next, media);

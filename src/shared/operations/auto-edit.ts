@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { briefInputSchema } from '../assistant-session.js';
+import { briefSchema } from '../assistant-session.js';
 import { autoEditChoicesSchema } from '../auto-edit/options.js';
 import { autoEditReportSchema } from '../auto-edit/report.js';
 import { AUTO_EDIT_TARGETS, autoEditResultSchema } from '../auto-edit/result.js';
@@ -23,7 +23,7 @@ export const autoEdit = defineOperation({
     .object({
       projectId,
       brief: described(
-        briefInputSchema.optional(),
+        briefSchema.optional(),
         "The brief: music, target length, steady-range limits and most clips; omitted uses your session's brief.",
       ),
       ...choiceFields,
@@ -62,7 +62,7 @@ export const autoEditStart = defineOperation({
         z.enum(AUTO_EDIT_TARGETS),
         'copy: a new project holding the cut; project: the cut kept for the editor to apply to this project.',
       ),
-      brief: described(briefInputSchema, "The user's brief: music, target length, steady-range limits and most clips."),
+      brief: described(briefSchema, "The user's brief: music, target length, steady-range limits and most clips."),
       choices: described(autoEditChoicesSchema, 'Pace, order, transitions, grade and variant.'),
     })
     .strict(),

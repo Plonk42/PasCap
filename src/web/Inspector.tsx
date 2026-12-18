@@ -909,8 +909,6 @@ interface ColorTabProps {
   /** "Clip 2 of 3 · Track 1": tells apart clips of one recording. */
   clipPlace: string;
   selectedClipCount: number;
-  /** The clips selected together, when several are. */
-  selectedClipIds: readonly string[];
   frame: number;
   /** The source frame the selected clip shows at the playhead, or null off the clip. */
   sourceFrame: number | null;
@@ -1327,7 +1325,6 @@ function InspectorPanel({
             clipLabel={`clip ${trackPosition + 1}`}
             clipPlace={`Clip ${trackPosition + 1} of ${trackClips.length} · ${layer?.name ?? ''}`}
             selectedClipCount={selectedClipIds.length}
-            selectedClipIds={selectedClipIds}
             frame={frame}
             sourceFrame={sourceFrame}
             selectedAdjustmentIds={selectedAdjustmentIds}

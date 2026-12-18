@@ -78,7 +78,7 @@ export const importProject = defineOperation({
   name: 'import_project',
   title: 'Import a project file',
   description:
-    'Saves an opened project file as a new project with a new ID, upgraded to the current schema; it must use only imported recordings, music and images.',
+    'Saves an opened project file as a new project with a new ID, upgraded to the current schema. All media, including any legacy images, must already be registered in this service.',
   input: z.object({ document: described(z.unknown(), 'The parsed content of the project file.') }).strict(),
   output: documentOutput,
   access: 'write',
