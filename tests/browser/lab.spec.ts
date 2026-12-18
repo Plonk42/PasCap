@@ -253,7 +253,18 @@ test('playback and color updates run outside React, shortcuts ignore text inputs
   await page.getByRole('slider', { name: 'Saturation', exact: true }).fill('0.2');
   await page.waitForFunction(() => window.pascapLab?.engine.diagnostics().colorLatencyMs !== null);
   await page.getByRole('button', { name: 'Pause preview' }).click();
+  // The selection follows the playhead, which a slow runner plays past the edited clip: select it again.
+  const edited = (): Promise<string | null> =>
+    page.evaluate(
+      () => window.pascapLab!.project()!.clips.find((clip) => clip.grade.color.saturation === 0.2)?.id ?? null,
+    );
+  await expect.poll(edited).not.toBeNull();
+  await page
+    .locator(`[data-clip-id="${await edited()}"] .timeline-clip-body`)
+    .first()
+    .press('Enter');
   await page.getByRole('button', { name: 'Reset color' }).click();
+  await expect.poll(edited).toBeNull();
   await page.evaluate(() => window.pascapLab!.flush());
 });
 
