@@ -7,6 +7,7 @@ import { createApp } from '../../src/server/app.js';
 import { ASSISTANT_GUIDE } from '../../src/server/assistant-guide.js';
 import { createConfig } from '../../src/server/config.js';
 import { toolResult } from '../../src/server/mcp.js';
+import { RETIRED_BRIEF_STYLE_REASON } from '../../src/shared/assistant-session.js';
 import { RETIRED_MATCH_REASON } from '../../src/shared/operations/estimate.js';
 import { operations } from '../../src/shared/operations/index.js';
 
@@ -229,6 +230,9 @@ describe('MCP endpoint', () => {
         expect(refused.isError).toBe(true);
         expect(text(refused)).toContain(RETIRED_MATCH_REASON);
       }
+      const styled = await client.callTool({ name: 'auto_edit', arguments: { projectId, brief: { style: 'look' } } });
+      expect(styled.isError).toBe(true);
+      expect(text(styled)).toContain(RETIRED_BRIEF_STYLE_REASON);
       const unknown = client.callTool({ name: 'export', arguments: {} });
       await expect(unknown).rejects.toThrow(/Tool export not found/);
     },

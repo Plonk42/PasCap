@@ -3,7 +3,7 @@ import { AUTO_EDIT } from './constants.js';
 import type { Candidate } from './candidates.js';
 
 /** The best similarity of any frame of one candidate to any frame of the other, −1 to 1; 0 without pictures. */
-export function candidateSimilarity(left: Candidate, right: Candidate): number {
+function candidateSimilarity(left: Candidate, right: Candidate): number {
   if (!left.pictures || !right.pictures) return 0;
   let best = -1;
   for (const a of left.pictures.layouts)

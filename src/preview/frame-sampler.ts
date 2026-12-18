@@ -13,26 +13,6 @@ function readPixels(source: CanvasImageSource, sourceWidth: number, sourceHeight
   return { width, height, data: context.getImageData(0, 0, width, height, { colorSpace: 'srgb' }).data };
 }
 
-/** A JPEG still at the analysis size, decoded by the browser like a proxy frame. */
-export async function sampleImage(url: string, signal: AbortSignal): Promise<AnalysisFrame> {
-  const response = await fetch(url, { signal });
-  if (!response.ok) {
-    const body: unknown = await response.json().catch(() => null);
-    const reason =
-      typeof body === 'object' && body !== null && 'error' in body && typeof body.error === 'string'
-        ? body.error
-        : `HTTP ${response.status}`;
-    throw new Error(reason);
-  }
-  const bitmap = await createImageBitmap(await response.blob());
-  try {
-    signal.throwIfAborted();
-    return readPixels(bitmap, bitmap.width, bitmap.height);
-  } finally {
-    bitmap.close();
-  }
-}
-
 /**
  * Decodes exact source frames of a verified proxy on its own temporary one-decoder reader, separate
  * from the timeline and source review, closing each frame once read. Always releases the reader.

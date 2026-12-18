@@ -92,7 +92,15 @@ export const briefSchema = z
   })
   .strict()
   .superRefine(validateBrief);
-export const briefInputSchema = z.object(briefFields).strict().superRefine(validateBrief);
+export const RETIRED_BRIEF_STYLE_REASON =
+  "Saved styles were removed with Color Match: a brief no longer accepts style. Auto edit's grade auto gives each clip its own correction; use one adjustment for a look shared by several clips.";
+export const briefInputSchema = z
+  .object(briefFields, {
+    error: (issue) =>
+      issue.code === 'unrecognized_keys' && issue.keys.includes('style') ? RETIRED_BRIEF_STYLE_REASON : undefined,
+  })
+  .strict()
+  .superRefine(validateBrief);
 export type Brief = z.output<typeof briefSchema>;
 export type BriefInput = z.output<typeof briefInputSchema>;
 

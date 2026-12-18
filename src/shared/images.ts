@@ -3,7 +3,7 @@ import { fingerprintSchema } from './media.js';
 import { idSchema } from './model.js';
 
 /** Registered JPEG stills, read in place in existing projects. */
-export const MAX_IMAGES = 10_000;
+const MAX_IMAGES = 10_000;
 export const IMAGE_FORMATS = ['jpeg'] as const;
 export type ImageFormat = (typeof IMAGE_FORMATS)[number];
 

@@ -270,7 +270,7 @@ export function percentiles(values: readonly number[]): number[] {
 }
 
 /** Risks 0–1 that lower a candidate's quality: exposure (with high ISO), softness and flat or hazy light. */
-export function pictureRisks(candidate: Pick<Candidate, 'pictures' | 'iso'>): {
+function pictureRisks(candidate: Pick<Candidate, 'pictures' | 'iso'>): {
   exposure: number;
   blur: number;
   flat: number;
