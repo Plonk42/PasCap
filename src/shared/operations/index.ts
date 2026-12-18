@@ -1,6 +1,7 @@
 import type { z } from 'zod';
 import { autoEdit, autoEditResult, autoEditStart } from './auto-edit.js';
 import { browseFootage, browseMusic, browseRoots } from './browse.js';
+import { deleteColorLook, listColorLooks, renameColorLook, saveColorLook } from './color-looks.js';
 import { describeProject } from './describe-project.js';
 import { describeRecording } from './describe-recording.js';
 import { describeTrack } from './describe-track.js';
@@ -83,6 +84,10 @@ export const operations = [
   browseRoots,
   browseFootage,
   browseMusic,
+  listColorLooks,
+  saveColorLook,
+  renameColorLook,
+  deleteColorLook,
   listRecordings,
   registerRecordings,
   registerRecordingPath,

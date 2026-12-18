@@ -139,7 +139,7 @@ export const editCommandSchema = z.discriminatedUnion('type', [
   ),
   command(
     'color-patch',
-    "Change Color settings of clips' grades or of an adjustment: a listed setting takes its value, null returns it to neutral, and settings left out keep theirs. For listed scalar settings, reject the whole command if a target has keyframes for one; use layer-key-set instead. Or replace an adjustment's Color with a built-in preset at an Intensity; existing keyframes remain.",
+    "Change Color settings of clips' grades or of an adjustment: a listed setting takes its value, null returns it to neutral, and settings left out keep theirs. For listed scalar settings, reject the whole command if a target has keyframes for one; use layer-key-set instead. Or replace one adjustment's Color with a built-in preset or saved look at an Intensity; existing keyframes remain.",
     {
       clipIds: described(
         z.array(idSchema).min(1).optional(),
@@ -162,9 +162,13 @@ export const editCommandSchema = z.discriminatedUnion('type', [
         colorPresetIdSchema.optional(),
         'Built-in Color preset (Natural, Bright alpine or Soft); adjustment targets only, replaces the whole base Color.',
       ),
+      lookId: described(
+        idSchema.optional(),
+        'ID from list_color_looks; applies a saved Color look to one adjustment only, replacing its whole base Color.',
+      ),
       intensity: described(
         z.number().min(0).max(100).optional(),
-        'With preset: 0–100%, default 100. Scales from neutral; Contrast and Saturation scale geometrically.',
+        'With preset or lookId: 0–100%, default 100. Scales from neutral; Contrast and Saturation scale geometrically.',
       ),
     },
   ),

@@ -417,13 +417,26 @@ function ColorSection({
             onEdit={onEdit}
           />
         )}
-        {!isClipOwner(layer) && layer.adjustmentId && (
+        {isClipOwner(layer) ? (
           <ColorPresets
-            adjustmentId={layer.adjustmentId}
+            key={layer.gradeClipId}
+            clipId={layer.gradeClipId}
+            color={color}
             hasKeyframes={layer.keyframes.length > 0}
             disabled={disabled}
             onEdit={onEdit}
           />
+        ) : (
+          layer.adjustmentId && (
+            <ColorPresets
+              key={layer.adjustmentId}
+              adjustmentId={layer.adjustmentId}
+              color={color}
+              hasKeyframes={layer.keyframes.length > 0}
+              disabled={disabled}
+              onEdit={onEdit}
+            />
+          )
         )}
       </TrackAnimationControls>
       <div className="color-controls">

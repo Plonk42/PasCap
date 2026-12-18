@@ -1,5 +1,6 @@
 import { ZodError } from 'zod';
 import { sessionViolation } from '../../shared/assistant-session.js';
+import { colorAtIntensity } from '../../shared/color-presets.js';
 import { applyCommand, type EditCommand } from '../../shared/commands.js';
 import { editedFrame } from '../../shared/edited-frame.js';
 import type { ProjectDocument } from '../../shared/model.js';
@@ -24,9 +25,30 @@ export function applyBatch(
   document: ProjectDocument,
   commands: readonly EditCommand[],
   consequence: string,
+  colorLooks?: Pick<ServiceContext['colorLooks'], 'get'>,
 ): ProjectDocument {
   return commands.reduce((current, command, index) => {
     try {
+      if (command.type === 'color-patch' && command.lookId !== undefined) {
+        if (
+          !colorLooks ||
+          command.adjustmentId === undefined ||
+          command.clipIds !== undefined ||
+          command.preset !== undefined ||
+          command.settings !== undefined ||
+          command.hsl !== undefined ||
+          command.curves !== undefined
+        )
+          throw new Error(
+            'A saved Color look requires one adjustmentId and cannot be combined with other Color fields.',
+          );
+        const look = colorLooks.get(command.lookId);
+        return applyCommand(current, {
+          type: 'color',
+          adjustmentId: command.adjustmentId,
+          color: colorAtIntensity(look.color, (command.intensity ?? 100) / 100),
+        });
+      }
       return applyCommand(current, command);
     } catch (error) {
       throw new ServiceError(
@@ -144,12 +166,12 @@ export function editChanges(
 
 /** The batch applied in memory with every check of a save, plus the session rules for an assistant. */
 export async function prepareBatch(
-  { caller, library, audio, imageLibrary }: ServiceContext,
+  { caller, library, audio, imageLibrary, colorLooks }: ServiceContext,
   current: ProjectDocument,
   commands: readonly EditCommand[],
   consequence: string,
 ): Promise<ProjectDocument> {
-  const next = applyBatch(current, commands, consequence);
+  const next = applyBatch(current, commands, consequence, colorLooks);
   if (caller === 'assistant') {
     const name = (mediaId: string) => {
       try {

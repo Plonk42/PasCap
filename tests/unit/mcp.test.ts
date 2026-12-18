@@ -7,6 +7,7 @@ import { createApp } from '../../src/server/app.js';
 import { ASSISTANT_GUIDE } from '../../src/server/assistant-guide.js';
 import { createConfig } from '../../src/server/config.js';
 import { toolResult } from '../../src/server/mcp.js';
+import { colorAtIntensity, colorPreset } from '../../src/shared/color-presets.js';
 import { operations } from '../../src/shared/operations/index.js';
 
 const host = '127.0.0.1:4318';
@@ -266,6 +267,70 @@ describe('MCP endpoint', () => {
     const ended = await client.callTool({ name: 'session_end', arguments: { projectId } });
     expect(JSON.parse(text(ended)).session.brief).toEqual(brief);
     expect(JSON.parse(await readFile(file, 'utf8')).brief.style).toBe('golden-hour');
+  });
+
+  it('lets the assistant list and apply saved looks without persisting look IDs', async () => {
+    const { app, mcpToken, projects } = await service();
+    const client = await connect(app, mcpToken, 'modern');
+    const project = await projects.create('Saved look');
+    const editorHeaders = { host, 'x-pascap-client': 'preview-lab' };
+    const setup = await app.inject({
+      method: 'POST',
+      url: '/api/ops/edit',
+      headers: editorHeaders,
+      payload: {
+        projectId: project.id,
+        expectedRevision: project.revision,
+        commands: [{ type: 'adjustment-add', adjustmentId: 'adjustment-1', start: 0, duration: 30 }],
+      },
+    });
+    expect(setup.statusCode, setup.body).toBe(200);
+    const color = colorPreset('bright-alpine').color;
+    const saved = await app.inject({
+      method: 'POST',
+      url: '/api/ops/save_color_look',
+      headers: editorHeaders,
+      payload: { name: 'Mountain light', color },
+    });
+    expect(saved.statusCode, saved.body).toBe(200);
+    const look = saved.json<{ look: { id: string; color: typeof color; name: string } }>().look;
+    const listed = JSON.parse(text(await client.callTool({ name: 'list_color_looks', arguments: {} })));
+    expect(listed.looks).toEqual([look]);
+    const { tools } = await client.listTools();
+    expect(tools.map((tool) => tool.name)).not.toContain('save_color_look');
+    expect(tools.map((tool) => tool.name)).not.toContain('rename_color_look');
+    expect(tools.map((tool) => tool.name)).not.toContain('delete_color_look');
+
+    const started = await client.callTool({
+      name: 'session_start',
+      arguments: { projectId: project.id, expectedRevision: setup.json<{ revision: number }>().revision, brief: {} },
+    });
+    expect(started.isError).toBeFalsy();
+    const applied = await client.callTool({
+      name: 'edit',
+      arguments: {
+        projectId: project.id,
+        expectedRevision: 2,
+        commands: [{ type: 'color-patch', adjustmentId: 'adjustment-1', lookId: look.id, intensity: 42 }],
+      },
+    });
+    expect(applied.isError).toBeFalsy();
+    const after = await projects.load(project.id);
+    expect(after.adjustments[0]!.color).toEqual(colorAtIntensity(color, 0.42));
+    expect(after.adjustments[0]).not.toHaveProperty('lookId');
+    expect(after.revision).toBe(3);
+
+    const unknown = await client.callTool({
+      name: 'edit',
+      arguments: {
+        projectId: project.id,
+        expectedRevision: 3,
+        commands: [{ type: 'color-patch', adjustmentId: 'adjustment-1', lookId: 'missing' }],
+      },
+    });
+    expect(unknown.isError).toBe(true);
+    expect(text(unknown)).toContain('No saved Color look missing is registered.');
+    expect((await projects.load(project.id)).revision).toBe(3);
   });
 
   it('returns pictures as image content beside their legend', () => {

@@ -3,6 +3,7 @@ import type { Operation, OperationName, OperationNamed } from '../../shared/oper
 import type { AssistantConnection } from '../assistant-connection.js';
 import type { AudioLibrary } from '../audio.js';
 import type { AutoEditResults } from '../auto-edit-results.js';
+import type { ColorLookLibrary } from '../color-looks.js';
 import type { AssistantImageBudget } from '../config.js';
 import type { FootageBrowser } from '../footage.js';
 import type { ImageLibrary } from '../images.js';
@@ -36,6 +37,7 @@ export interface ServiceContext {
   library: MediaLibrary;
   audio: AudioLibrary;
   imageLibrary: Pick<ImageLibrary, 'get' | 'list' | 'missing'>;
+  colorLooks: Pick<ColorLookLibrary, 'get' | 'list' | 'save' | 'rename' | 'remove'>;
   footage: Pick<
     FootageBrowser,
     'roots' | 'browse' | 'browseAudio' | 'validatePaths' | 'validateAudioPath' | 'validateManualPath'

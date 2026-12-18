@@ -3,6 +3,7 @@ import { operations, type Operation } from '../../shared/operations/index.js';
 import { ServiceError } from '../errors.js';
 import { runAutoEdit, runAutoEditResult, runAutoEditStart } from './auto-edit.js';
 import { runBrowseFootage, runBrowseMusic, runBrowseRoots } from './browse.js';
+import { runDeleteColorLook, runListColorLooks, runRenameColorLook, runSaveColorLook } from './color-looks.js';
 import type { OperationRunner, OperationRunners, ServiceContext, ServiceResources } from './context.js';
 import { runDescribeProject } from './describe-project.js';
 import { runDescribeRecording } from './describe-recording.js';
@@ -91,6 +92,10 @@ export const runners: OperationRunners = {
   browse_roots: runBrowseRoots,
   browse_footage: runBrowseFootage,
   browse_music: runBrowseMusic,
+  list_color_looks: runListColorLooks,
+  save_color_look: runSaveColorLook,
+  rename_color_look: runRenameColorLook,
+  delete_color_look: runDeleteColorLook,
   list_recordings: runListRecordings,
   register_recordings: runRegisterRecordings,
   register_recording_path: runRegisterRecordingPath,

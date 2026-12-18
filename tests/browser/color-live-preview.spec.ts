@@ -2,6 +2,9 @@ import { expect, test, type Page } from '@playwright/test';
 import path from 'node:path';
 import { applyCommand } from '../../src/shared/commands.js';
 import { colorAtIntensity, colorPreset } from '../../src/shared/color-presets.js';
+import type { SavedColorLook } from '../../src/shared/color-looks.js';
+import type { ColorSettings } from '../../src/shared/color.js';
+import { gradeColorAt } from '../../src/shared/grade.js';
 import { createClip, createProject, projectSchema, type ProjectDocument } from '../../src/shared/model.js';
 import { calculateLayout } from '../../src/shared/timeline.js';
 import {
@@ -16,6 +19,7 @@ import { mockService } from './service-mock.js';
 
 let memory: MemoryProjects;
 let unexpected: string[];
+let savedLooks: SavedColorLook[];
 
 test.beforeEach(async ({ page, request }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -23,7 +27,36 @@ test.beforeEach(async ({ page, request }) => {
   const asset = assets.find((item) => item.name === 'pattern-a.mp4' && item.status === 'ready' && item.prepared);
   if (!asset || asset.sourcePath !== path.resolve('.pascap/browser-tests/synthetic-sources/pattern-a.mp4'))
     throw new Error('Live preview tests require the prepared synthetic pattern; no real-media work.');
-  unexpected = await mockService(page, { recordings: [asset] });
+  savedLooks = [];
+  unexpected = await mockService(page, {
+    recordings: [asset],
+    reads: { list_color_looks: () => ({ looks: savedLooks }) },
+    handle: async (route, pathname) => {
+      if (pathname === '/api/ops/save_color_look') {
+        const input = route.request().postDataJSON() as { name: string; color: ColorSettings };
+        const look = { id: `look-${savedLooks.length + 1}`, ...input };
+        savedLooks = [...savedLooks, look];
+        await route.fulfill({ json: { look } });
+        return true;
+      }
+      if (pathname === '/api/ops/rename_color_look') {
+        const input = route.request().postDataJSON() as { id: string; name: string };
+        const look = savedLooks.find((item) => item.id === input.id);
+        if (!look) return false;
+        const renamed = { ...look, name: input.name };
+        savedLooks = savedLooks.map((item) => (item.id === renamed.id ? renamed : item));
+        await route.fulfill({ json: { look: renamed } });
+        return true;
+      }
+      if (pathname === '/api/ops/delete_color_look') {
+        const input = route.request().postDataJSON() as { id: string };
+        savedLooks = savedLooks.filter((item) => item.id !== input.id);
+        await route.fulfill({ json: { id: input.id } });
+        return true;
+      }
+      return false;
+    },
+  });
   let document = createProject('color-live-memory', 'Color live preview · memory-only');
   document.media.videoIds = [asset.id];
   document = applyCommand(document, { type: 'insert', clip: createClip('first', asset.id, 0, 40), index: 0 });
@@ -108,7 +141,7 @@ test('an adjustment preset previews and cancels without saving, then applies at 
   await inspectorTab(page, 'Adjustment');
   const before = await current(page);
   const graded = await checksum(page);
-  const open = page.locator('summary[aria-label="Color presets"]');
+  const open = page.locator('summary[aria-label="Color looks"]');
 
   await open.click();
   await page.getByRole('radio', { name: 'Bright alpine', exact: true }).check();
@@ -123,7 +156,7 @@ test('an adjustment preset previews and cancels without saving, then applies at 
 
   await open.click();
   await page.getByRole('radio', { name: 'Bright alpine', exact: true }).check();
-  const intensity = await dragSlider(page, 'Preset intensity', 0.42);
+  const intensity = await dragSlider(page, 'Look intensity', 0.42);
   await page.mouse.up();
   const percent = Number(await intensity.inputValue());
   expect(percent).toBeGreaterThan(0);
@@ -141,6 +174,62 @@ test('an adjustment preset previews and cancels without saving, then applies at 
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   expect(await current(page)).toEqual(before);
   await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeDisabled();
+});
+
+test('a saved look applies to a clip grade at intensity and preserves its keyframes', async ({ page }) => {
+  const document = await current(page);
+  document.clips[0]!.grade.keyframes = [gradePoint(10, { exposure: 0.25 })];
+  memory.seed(document);
+  savedLooks = [{ id: 'look-saved', name: 'Mountain light', color: colorPreset('bright-alpine').color }];
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => window.pascapLab?.engine.diagnostics().status)).toBe('paused');
+  await page.evaluate(() => window.pascapLab!.engine.seek(10));
+  await inspectorTab(page, 'Clip grade');
+  const before = await current(page);
+  const open = page.locator('summary[aria-label="Color looks"]');
+  await open.click();
+  await page.getByRole('radio', { name: 'Mountain light', exact: true }).check();
+  const intensity = await dragSlider(page, 'Look intensity', 0.42);
+  await page.mouse.up();
+  const percent = Number(await intensity.inputValue());
+  expect(percent).toBeGreaterThan(0);
+  expect(percent).toBeLessThan(100);
+  expect(await current(page)).toEqual(before);
+  await page.getByRole('button', { name: 'Apply', exact: true }).click();
+  const after = await current(page);
+  expect(after.clips[0]!.grade.color).toEqual(colorAtIntensity(savedLooks[0]!.color, percent / 100));
+  expect(after.clips[0]!.grade.keyframes).toEqual(before.clips[0]!.grade.keyframes);
+  await expect.poll(() => memory.saves).toBe(1);
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  expect(await current(page)).toEqual(before);
+});
+
+test('saving, renaming and deleting a look only changes the local look registry', async ({ page }) => {
+  const document = await current(page);
+  document.clips[0]!.grade.keyframes = [gradePoint(10, { exposure: 0.4 })];
+  memory.seed(document);
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => window.pascapLab?.engine.diagnostics().status)).toBe('paused');
+  await page.evaluate(() => window.pascapLab!.engine.seek(10));
+  await inspectorTab(page, 'Clip grade');
+  const before = await current(page);
+  await page.locator('summary[aria-label="Color looks"]').click();
+  await page.getByLabel('Save current Color as a look').fill('Mountain light');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  expect(savedLooks).toHaveLength(1);
+  expect(savedLooks[0]!.color).toEqual(gradeColorAt(before.clips[0]!.grade, 10));
+  expect(await current(page)).toEqual(before);
+  expect(memory.saves).toBe(0);
+
+  await page.getByRole('button', { name: 'Rename', exact: true }).click();
+  await page.getByLabel('Look name').fill('Evening mountain');
+  await page.getByRole('button', { name: 'Save name', exact: true }).click();
+  expect(savedLooks[0]!.name).toBe('Evening mountain');
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  expect(savedLooks).toEqual([]);
+  expect(await current(page)).toEqual(before);
+  expect(memory.saves).toBe(0);
 });
 
 test('a locked animated slider neither previews nor creates a keyframe', async ({ page }) => {

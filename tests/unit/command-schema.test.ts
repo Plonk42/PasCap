@@ -21,7 +21,7 @@ import type { SpeedSettings } from '../../src/shared/speed.js';
 
 /**
  * The hand-written union `editCommandSchema` replaced (#228), plus the partial track settings (#252), with Color
- * commands naming a clip grade or an adjustment (#286); the inferred type must stay identical.
+ * commands naming a clip grade or an adjustment (#286), and saved-look references; the inferred type must stay identical.
  */
 type FormerEditCommand =
   | { type: 'transform-patch'; layerId: string; settings: { [K in SpatialChannel]?: number | null } }
@@ -47,6 +47,7 @@ type FormerEditCommand =
       hsl?: { [K in HslBand]?: { hue: number; saturation: number; lightness: number } | null } | undefined;
       curves?: { [K in CurveChannel]?: ColorCurvePoint[] | null } | undefined;
       preset?: 'natural' | 'bright-alpine' | 'soft' | undefined;
+      lookId?: string | undefined;
       intensity?: number | undefined;
     }
   | { type: 'speed'; clipId: string; speed: SpeedSettings }
@@ -257,6 +258,19 @@ describe('editCommandSchema', () => {
       adjustmentId: 'look',
       preset: 'bright-alpine',
       intensity: 70,
+    });
+    expect(
+      editCommandSchema.parse({
+        type: 'color-patch',
+        adjustmentId: 'adjustment-1',
+        lookId: 'look-1',
+        intensity: 42,
+      }),
+    ).toEqual({
+      type: 'color-patch',
+      adjustmentId: 'adjustment-1',
+      lookId: 'look-1',
+      intensity: 42,
     });
   });
 

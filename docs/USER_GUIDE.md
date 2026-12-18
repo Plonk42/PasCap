@@ -572,14 +572,25 @@ change it later. The correction belongs to the clip, so it follows the shot when
 or reorder clips. Adjustments have no Auto: set their sliders yourself. See
 [Auto adjust](design/AUTO_ADJUST.md).
 
-### Color presets
+### Color looks and presets
 
-When an adjustment is selected, **Presets** on its Color keyframe line offers **Natural**,
-**Bright alpine** and **Soft**. Choose a preset to preview it, then adjust **Intensity** from
-neutral at 0% to the full preset at 100%. **Apply** replaces the adjustment's base Color in one
-Undo step. Existing keyframes stay unchanged and continue to override settings they animate.
-**Cancel**, Escape or clicking elsewhere discards the preview. The preset becomes ordinary
-project Color values; opening the project does not depend on the built-in preset list.
+The **Looks** button on a clip grade or adjustment previews and applies reusable Color. On an
+adjustment, its **Built-in presets** are **Natural**, **Bright alpine** and **Soft**. Choose one
+to preview it, then adjust **Intensity** from neutral at 0% to the full preset at 100%.
+
+To keep a look, save the current Color at the playhead with a name. Saved looks include the
+complete evaluated Color (including HSL and curves), but not keyframes. They can be applied to
+either a clip grade or adjustment at any Intensity; **Apply** replaces its base Color in one Undo
+step, while existing keyframes stay unchanged and continue to control animated settings. Rename
+or delete a saved look from the same **Looks** panel; the panel confirms before deleting.
+
+Saved looks live in the local `color-looks.json` registry, not in projects. Projects store
+ordinary Color values and do not depend on the registry. The registry holds up to 256 looks;
+renaming or deleting one never changes a project. The legacy `styles.json` is ignored and left
+untouched.
+
+**Cancel**, Escape or clicking elsewhere discards a preview. The look becomes ordinary project
+Color values; opening the project does not depend on the saved look or built-in preset list.
 
 ### HDR
 

@@ -125,6 +125,10 @@ of similar recordings to one that looks and returns the chosen ranges with reaso
 - For a gentle shared look, color-patch an adjustment with preset natural, bright-alpine or
   soft and optional intensity from 0 to 100 (default 100). A preset replaces its complete base
   Color; existing keyframes remain. Do not stack presets to build a look.
+- list_color_looks returns each saved look's ID and complete Color. To apply one, use
+  color-patch with its lookId, one adjustmentId and optional intensity from 0 to 100 (default
+  100). This writes ordinary Color into the project; saved looks cannot be applied to clips by
+  the assistant. Do not put look IDs in the session brief.
 - To animate, layer-key-set keys several settings at one frame in one command, with one Easing
   (hold keeps a value until the next keyframe) or one per setting; settings left out keep what
   they have there, and null disables one. With clipId or adjustmentId it keys a grade; with
