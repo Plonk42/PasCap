@@ -237,6 +237,8 @@ test('seeks before, inside and after every transition and cancels obsolete scrub
 });
 
 test('playback and color updates run outside React, shortcuts ignore text inputs', async ({ page }) => {
+  // About 17 s on a CI-like run.
+  test.setTimeout(50_000);
   // Quarter speed keeps playback running (~20 s) through the slow UI steps of a software-rendered runner.
   let project = projectSchema.parse(await page.evaluate(() => window.pascapLab!.project()));
   for (const clip of project.clips)
