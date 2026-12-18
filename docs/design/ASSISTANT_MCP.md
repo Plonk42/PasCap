@@ -168,7 +168,9 @@ limits of Source preview (`maxJolts`, `minMovement`, `maxMovement`, `minFlightSp
 the assistant may use every operation. The service applies its limits to `describe_recording` and
 `compare_recordings`, `auto_edit` follows the whole brief but its notes
 ([AUTO_EDIT.md](AUTO_EDIT.md)), and otherwise it only stores and returns it. A session saved before the
-limits were named keeps its `allowedMovement` as `maxJolts`.
+limits were named keeps its `allowedMovement` as `maxJolts`. The brief returned by `session_start`,
+`session_status` and `session_end` contains only fields accepted in a new brief. A legacy `style`
+ID stays in the saved session but is never returned or used.
 
 ### Music analysis cache
 

@@ -12,6 +12,7 @@ const expectedRevision = described(frameSchema, 'Revision you last read, from de
 
 export const sessionViewSchema = sessionSchema
   .extend({
+    brief: briefInputSchema,
     active: described(z.boolean(), 'True while the session holds the write lease.'),
     expiresAt: described(
       z.string().nullable(),

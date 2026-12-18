@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { briefSchema, type BriefInput, type CheckpointSummary } from '../../src/shared/assistant-session.js';
+import { briefInputSchema, type BriefInput, type CheckpointSummary } from '../../src/shared/assistant-session.js';
 import { createProject, projectSchema, type ProjectDocument } from '../../src/shared/model.js';
 import type { OperationOutput } from '../../src/shared/operations/index.js';
 import { calculateLayout } from '../../src/shared/timeline.js';
@@ -30,7 +30,7 @@ function startedSession(projectId: string, brief: BriefInput): NonNullable<Memor
     startedAt: '2026-10-21T10:00:00.000Z',
     startedBy: 'user',
     lastActivityAt: '2026-10-21T10:00:00.000Z',
-    brief: briefSchema.parse(brief),
+    brief: briefInputSchema.parse(brief),
     checkpointId: '2026-10-21T10-00-00-000Z-memory',
     edits: [],
     endedAt: null,

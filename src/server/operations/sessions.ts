@@ -16,7 +16,8 @@ import { writerOf, type OperationRunner, type ServiceContext } from './context.j
 import { editChanges, prepareBatch } from './edit.js';
 
 function view(sessions: ServiceContext['sessions'], session: AssistantSession) {
-  return { ...session, active: session.endedAt === null, expiresAt: sessions.expiresAt(session) };
+  const { style: _legacyStyle, ...brief } = session.brief;
+  return { ...session, brief, active: session.endedAt === null, expiresAt: sessions.expiresAt(session) };
 }
 
 export const runSessionStart: OperationRunner<typeof sessionStart> = async (

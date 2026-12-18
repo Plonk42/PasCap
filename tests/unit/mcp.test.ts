@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
@@ -237,6 +237,30 @@ describe('MCP endpoint', () => {
       await expect(unknown).rejects.toThrow(/Tool export not found/);
     },
   );
+
+  it('keeps a legacy style on disk but out of every session reply', async () => {
+    const { app, mcpToken, projects, dataDir } = await service();
+    const client = await connect(app, mcpToken, 'modern');
+    const { id: projectId, revision: expectedRevision } = await projects.create('Flight');
+    const started = await client.callTool({
+      name: 'session_start',
+      arguments: { projectId, expectedRevision, brief: { notes: 'A calm flight', targetSeconds: 30 } },
+    });
+    const { brief } = JSON.parse(text(started));
+    expect(brief).toMatchObject({ notes: 'A calm flight', targetSeconds: 30 });
+    expect(brief).not.toHaveProperty('style');
+
+    const file = path.join(dataDir, 'assistant', projectId, 'session.json');
+    const saved = JSON.parse(await readFile(file, 'utf8'));
+    saved.brief.style = 'golden-hour';
+    await writeFile(file, JSON.stringify(saved));
+
+    const status = await client.callTool({ name: 'session_status', arguments: { projectId } });
+    expect(JSON.parse(text(status)).session.brief).toEqual(brief);
+    const ended = await client.callTool({ name: 'session_end', arguments: { projectId } });
+    expect(JSON.parse(text(ended)).session.brief).toEqual(brief);
+    expect(JSON.parse(await readFile(file, 'utf8')).brief.style).toBe('golden-hour');
+  });
 
   it('returns pictures as image content beside their legend', () => {
     const result = toolResult({
