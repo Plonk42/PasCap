@@ -1,9 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { analyzeAutoAdjust, autoAdjustFrames, scaleCorrection } from '../../src/shared/auto-adjust.js';
 import { applyCommand } from '../../src/shared/commands.js';
-import { detailFrames, measureDetail, suggestDetail } from '../../src/shared/detail-estimate.js';
+import {
+  DETAIL_ESTIMATE,
+  detailFrames,
+  frameBlur,
+  frameNoise,
+  measureDetail,
+  suggestDetail,
+  type LumaFrame,
+} from '../../src/shared/detail-estimate.js';
 import { createClip, createProject, projectSchema, type ProjectDocument } from '../../src/shared/model.js';
-import { operationNamed } from '../../src/shared/operations/index.js';
 import { calculateLayout } from '../../src/shared/timeline.js';
 import {
   frameIlluminant,
@@ -11,7 +18,7 @@ import {
   whiteBalanceWindow,
   type AnalysisFrame,
 } from '../../src/shared/white-balance.js';
-import { runOperation, runners } from '../../src/server/operations/index.js';
+import { runners } from '../../src/server/operations/index.js';
 
 type Context = Parameters<typeof runners.estimate>[0];
 
@@ -37,7 +44,87 @@ function patches(seed: number, width = 64, height = 36): AnalysisFrame {
   return { width, height, data };
 }
 
-function fixture() {
+/** A 720-line luma frame of patches with texture, blurred by `sigma` pixels, with Gaussian `noise` (0–1). */
+function luma(sigma: number, noise: number, seed = 1, width = 320, height = 180): LumaFrame {
+  const base = new Float64Array(width * height);
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++) {
+      const patch = Math.floor(x / 20) * 5 + Math.floor(y / 18) * 3;
+      base[y * width + x] = 40 + 170 * hash(patch);
+    }
+  const blurred = sigma ? gaussian(base, width, height, sigma) : base;
+  const data = new Uint8Array(width * height);
+  for (let index = 0; index < data.length; index++) {
+    const u = hash(index * 2 + seed * 7919) || 1e-9;
+    const v = hash(index * 2 + 1 + seed * 7919);
+    const normal = Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+    data[index] = Math.max(0, Math.min(255, Math.round(blurred[index]! + normal * noise * 255)));
+  }
+  return { width, height, data };
+}
+
+function gaussian(image: Float64Array, width: number, height: number, sigma: number): Float64Array {
+  const radius = Math.ceil(3 * sigma);
+  const kernel = Array.from({ length: 2 * radius + 1 }, (_, i) => Math.exp(-((i - radius) ** 2) / (2 * sigma ** 2)));
+  const total = kernel.reduce((sum, value) => sum + value, 0);
+  const pass = (input: Float64Array, horizontal: boolean): Float64Array => {
+    const output = new Float64Array(input.length);
+    for (let y = 0; y < height; y++)
+      for (let x = 0; x < width; x++) {
+        let sum = 0;
+        for (let k = -radius; k <= radius; k++) {
+          const sx = horizontal ? Math.min(width - 1, Math.max(0, x + k)) : x;
+          const sy = horizontal ? y : Math.min(height - 1, Math.max(0, y + k));
+          sum += input[sy * width + sx]! * kernel[k + radius]!;
+        }
+        output[y * width + x] = sum / total;
+      }
+    return output;
+  };
+  return pass(pass(image, true), false);
+}
+
+describe('detail estimate', () => {
+  it('measures noise and softness in order, ignoring texture, and suggests nothing on clean sharp footage', () => {
+    const noises = [0, 0.005, 0.01, 0.02].map((noise) => frameNoise(luma(0, noise))!);
+    expect(noises[0]).toBeLessThan(DETAIL_ESTIMATE.noiseFloor);
+    for (const [index, noise] of [0, 0.005, 0.01, 0.02].entries()) expect(noises[index]).toBeCloseTo(noise, 2);
+    // Heavy noise hides the gentle slopes of heavily blurred edges: up to 2-pixel blur there.
+    for (const [noise, sigmas] of [
+      [0, [0, 1, 2, 4]],
+      [0.005, [0, 1, 2, 4]],
+      [0.01, [0, 1, 2]],
+      [0.02, [0, 1, 2]],
+    ] as const) {
+      const blurs = sigmas.map((sigma) => {
+        const frame = luma(sigma, noise);
+        return frameBlur(frame, frameNoise(frame))!;
+      });
+      for (let index = 1; index < blurs.length; index++) expect(blurs[index]).toBeGreaterThan(blurs[index - 1]!);
+    }
+    expect(suggestDetail(measureDetail([luma(0, 0)]))).toEqual({ sharpen: 0, clarity: 0, denoise: 0 });
+    const noisy = suggestDetail(measureDetail([luma(0, 0.01), luma(0, 0.01, 2)]));
+    const soft = suggestDetail(measureDetail([luma(2, 0), luma(2, 0, 2)]));
+    expect(noisy).toMatchObject({ sharpen: 0, clarity: 0 });
+    expect(noisy.denoise).toBeGreaterThan(0.1);
+    expect(soft).toMatchObject({ clarity: 0, denoise: 0 });
+    expect(soft.sharpen).toBeGreaterThan(0.2);
+    expect(suggestDetail(measureDetail([luma(0, 0.05)])).denoise).toBe(DETAIL_ESTIMATE.denoiseMax);
+  });
+
+  it('cannot judge uniform or clipped frames', () => {
+    const uniform: LumaFrame = { width: 64, height: 64, data: new Uint8Array(64 * 64).fill(128) };
+    const black: LumaFrame = { width: 64, height: 64, data: new Uint8Array(64 * 64) };
+    expect(frameBlur(uniform, 0)).toBeNull();
+    expect(frameNoise(black)).toBeNull();
+    expect(measureDetail([black])).toEqual({ noise: null, blur: null });
+    expect(suggestDetail({ noise: null, blur: null })).toEqual({ sharpen: 0, clarity: 0, denoise: 0 });
+    expect(detailFrames(100, 104)).toEqual([100, 101, 102, 103]);
+    expect(detailFrames(0, 800)).toHaveLength(DETAIL_ESTIMATE.frames);
+  });
+});
+
+describe('estimate operation', () => {
   const base = createProject('estimate', 'Estimate');
   const project: ProjectDocument = projectSchema.parse({
     ...base,
@@ -45,6 +132,7 @@ function fixture() {
     clips: [createClip('a', 'rec-1', 0, 300), { ...createClip('b', 'rec-2', 100, 200), start: 300 }],
     layers: [{ ...base.layers[0]!, transitions: [{ leftId: 'a', rightId: 'b', type: 'cut', duration: 0 }] }],
   });
+  const layerId = project.layers[0]!.id;
   const reads: { mediaId: string; frames: number[] }[] = [];
   const lumaReads: number[][] = [];
   const context = {
@@ -57,104 +145,194 @@ function fixture() {
       },
       lumaFrames: async (_: string, frames: number[]) => {
         lumaReads.push(frames);
-        return frames.map(() => ({ width: 2, height: 2, data: new Uint8Array([0, 20, 40, 60]) }));
+        return frames.map((frame) => luma(0, 0.01, frame));
       },
     },
   } as unknown as Context;
-  return { project, context, reads, lumaReads };
-}
+  const input = { projectId: 'estimate', applyAs: 'values', intensity: 80, commands: true } as const;
 
-describe('estimate operation', () => {
-  it('fits Auto adjust to the clip frames and returns the edit that applies it', async () => {
-    const { project, context, reads } = fixture();
-    const result = await runners.estimate(context, {
-      projectId: project.id,
-      kind: 'auto-adjust',
-      clipId: 'a',
-      applyAs: 'values',
-      intensity: 80,
-      commands: true,
-    });
+  it('fits Auto adjust to the frames the editor analyzes and returns the edit that applies it', async () => {
+    reads.length = 0;
+    const result = await runners.estimate(context, { ...input, kind: 'auto-adjust', clipId: 'a' });
     const sourceFrames = autoAdjustFrames(0, 300);
     expect(reads).toEqual([{ mediaId: 'rec-1', frames: sourceFrames }]);
     const expected = scaleCorrection(analyzeAutoAdjust(sourceFrames.map((frame) => patches(frame / 30)))!, 0.8);
     expect(result.correction).toEqual(expected);
     expect(result.analyzed).toEqual({ description: 'the whole clip a', frames: 16 });
+    expect(result.revision).toBe(project.revision);
+    expect(result.unchanged).toEqual([]);
     expect(result.commands).toEqual([{ type: 'color-patch', clipIds: ['a'], settings: expected }]);
-    expect(applyCommand(project, result.commands[0]!).clips[0]!.grade.color).toMatchObject(expected);
-  });
+    const edited = applyCommand(project, result.commands[0]!);
+    expect(edited.clips[0]!.grade.color).toMatchObject(expected);
+    expect(edited.clips[1]!.grade).toEqual(project.clips[1]!.grade);
+    expect(edited.layers).toEqual(project.layers);
 
-  it('estimates white balance using the same project-frame window as the editor', async () => {
-    const { project, context, reads } = fixture();
-    const clip = calculateLayout(project).clips[0]!;
-    const frame = 10;
-    const result = await runners.estimate(context, {
-      projectId: project.id,
-      kind: 'white-balance',
-      clipId: 'a',
-      frame,
-      applyAs: 'values',
-      commands: true,
-    });
-    const expectedFrames = whiteBalanceWindow(clip, frame).map((position) =>
-      clip.retiming.sourceAt(position - clip.start),
-    );
-    expect(reads).toEqual([{ mediaId: 'rec-1', frames: expectedFrames }]);
-    expect(result.whiteBalance).toEqual(
-      poolWhiteBalance(expectedFrames.map((source) => frameIlluminant(patches(source / 30)))),
-    );
-    expect(result.commands).toHaveLength(1);
-  });
+    const half = await runners.estimate(context, { ...input, kind: 'auto-adjust', clipId: 'a', intensity: 40 });
+    expect(half.correction!['tint']).toBeCloseTo(expected.tint / 2, 2);
+    const valuesOnly = await runners.estimate(context, { ...input, kind: 'auto-adjust', clipId: 'a', commands: false });
+    expect(valuesOnly).toMatchObject({ correction: expected, commands: [] });
 
-  it('writes separate whole-clip corrections when asked for one per shot', async () => {
-    const { project, context } = fixture();
-    const result = await runners.estimate(context, {
-      projectId: project.id,
+    // A keyframe at a frame analyzes the second around it and keys the eleven settings of the clip grade at the
+    // source frame shown there.
+    const keyed = await runners.estimate(context, {
+      ...input,
       kind: 'auto-adjust',
-      clipIds: ['a', 'b'],
-      applyAs: 'shots',
-      commands: true,
-    });
-    expect(result.clips?.map(({ clipId, frames }) => [clipId, frames])).toEqual([
-      ['a', 16],
-      ['b', 16],
-    ]);
-    expect(result.commands).toHaveLength(2);
-    expect(result.commands.map((command) => (command.type === 'color-patch' ? command.clipIds : null))).toEqual([
-      ['a'],
-      ['b'],
-    ]);
-  });
-
-  it('estimates detail from proxy luma and suggests the clip detail settings', async () => {
-    const { project, context, lumaReads } = fixture();
-    const result = await runners.estimate(context, {
-      projectId: project.id,
-      kind: 'detail',
       clipId: 'a',
-      applyAs: 'values',
-      commands: true,
+      frame: 100,
+      applyAs: 'keyframe',
     });
-    expect(lumaReads).toEqual([detailFrames(0, 300)]);
-    expect(result.detail?.suggested).toEqual(
-      suggestDetail(
-        measureDetail(lumaReads[0]!.map(() => ({ width: 2, height: 2, data: new Uint8Array([0, 20, 40, 60]) }))),
-      ),
-    );
-    expect(result.commands).toEqual([{ type: 'detail-patch', clipIds: ['a'], settings: result.detail!.suggested }]);
+    expect(keyed.analyzed.frames).toBe(16);
+    let next = project;
+    for (const command of keyed.commands) next = applyCommand(next, command);
+    expect(next.clips[0]!.grade.keyframes).toHaveLength(1);
+    expect(next.clips[0]!.grade.keyframes[0]).toMatchObject({
+      frame: 100,
+      values: { exposure: keyed.correction!['exposure'] },
+    });
+    expect(next.clips[0]!.grade.color).toEqual(project.clips[0]!.grade.color);
+    expect(next.layers).toEqual(project.layers);
+    const later = await runners.estimate(context, {
+      ...input,
+      kind: 'auto-adjust',
+      clipId: 'b',
+      frame: 310,
+      applyAs: 'keyframe',
+    });
+    for (const command of later.commands) next = applyCommand(next, command);
+    // Clip b starts at frame 300 on source frame 100.
+    expect(next.clips[1]!.grade.keyframes.map((key) => key.frame)).toEqual([110]);
   });
 
-  it('clearly rejects requests for the retired Match estimate kind', async () => {
-    const { project, context } = fixture();
-    await expect(
-      runOperation(operationNamed('estimate'), context, {
-        projectId: project.id,
-        kind: 'match',
-        clipId: 'a',
-      }),
-    ).rejects.toMatchObject({
-      statusCode: 410,
-      message: 'Color Match was removed; use kind auto-adjust to estimate Color corrections.',
+  it('estimates Temperature and Tint like Auto white balance, from each project frame of the window', async () => {
+    reads.length = 0;
+    const result = await runners.estimate(context, { ...input, kind: 'white-balance', clipId: 'b', frame: 310 });
+    const clip = calculateLayout(project).clips.find((item) => item.clip.id === 'b')!;
+    const sourceFrames = whiteBalanceWindow(clip, 310).map((frame) => clip.retiming.sourceAt(frame - clip.start));
+    const expected = poolWhiteBalance(sourceFrames.map((frame) => frameIlluminant(patches(frame / 30))))!;
+    expect(result.whiteBalance).toEqual(expected);
+    expect(result.commands).toEqual([
+      { type: 'color-patch', clipIds: ['b'], settings: { temperature: expected.temperature, tint: expected.tint } },
+    ]);
+  });
+
+  it('analyzes every clip of a track by duration for one compromise, and a recording range, without commands', async () => {
+    reads.length = 0;
+    const track = await runners.estimate(context, { ...input, kind: 'auto-adjust', layerId, commands: false });
+    expect(reads.map((read) => read.mediaId)).toEqual(['rec-1', 'rec-2']);
+    expect(reads[0]!.frames.length).toBeGreaterThan(reads[1]!.frames.length);
+    expect(track.correction).toBeDefined();
+    expect(track.commands).toEqual([]);
+    const range = await runners.estimate(context, {
+      ...input,
+      kind: 'white-balance',
+      mediaId: 'rec-2',
+      sourceIn: 0,
+      sourceOut: 600,
     });
+    expect(range.commands).toEqual([]);
+    expect(range.whiteBalance).toBeDefined();
+  });
+
+  it("measures a clip's detail on proxy luma and returns its detail edit", async () => {
+    lumaReads.length = 0;
+    const result = await runners.estimate(context, { ...input, kind: 'detail', clipId: 'b' });
+    expect(lumaReads).toEqual([detailFrames(100, 200)]);
+    expect(result.detail!.noise).toBeCloseTo(0.01, 2);
+    expect(result.detail!.suggested.denoise).toBeGreaterThan(0);
+    expect(result.commands).toEqual([{ type: 'detail-patch', clipIds: ['b'], settings: result.detail!.suggested }]);
+  });
+
+  it('writes each clip its own whole-clip correction into its clip grade, keeping its keyframes', async () => {
+    reads.length = 0;
+    const third = { ...createClip('c', 'rec-1', 400, 500), start: 0 };
+    const dissolved = applyCommand(
+      projectSchema.parse({
+        ...project,
+        clips: [...project.clips, third],
+        layers: [
+          {
+            ...project.layers[0]!,
+            transitions: [
+              { leftId: 'a', rightId: 'b', type: 'cross-dissolve', duration: 20 },
+              { leftId: 'b', rightId: 'c', type: 'cut', duration: 0 },
+            ],
+          },
+        ],
+      }),
+      { type: 'layer-key-set', clipId: 'b', frame: 150, values: { hue: 10 } },
+    );
+    const shots = { ...context, projects: { load: async () => dissolved } } as unknown as Context;
+    const result = await runners.estimate(shots, { ...input, kind: 'auto-adjust', layerId, applyAs: 'shots' });
+    expect(reads.map((read) => read.frames)).toEqual([
+      autoAdjustFrames(0, 300),
+      autoAdjustFrames(100, 200),
+      autoAdjustFrames(400, 500),
+    ]);
+    expect(result.correction).toBeUndefined();
+    expect(result.clips!.map((clip) => clip.clipId)).toEqual(['a', 'b', 'c']);
+    // Only the values each clip's grade does not animate: clip b keys Hue.
+    expect(result.commands).toEqual(
+      result.clips!.map((clip) => ({
+        type: 'color-patch',
+        clipIds: [clip.clipId],
+        settings: Object.fromEntries(
+          Object.entries(clip.correction!).filter(([setting]) => clip.clipId !== 'b' || setting !== 'hue'),
+        ),
+      })),
+    );
+    let graded = dissolved;
+    for (const command of result.commands) graded = applyCommand(graded, command);
+    expect(graded.layers).toEqual(dissolved.layers);
+    expect(graded.adjustments).toEqual([]);
+    expect(graded.clips.map((clip) => clip.grade.color.exposure)).toEqual(
+      result.clips!.map((clip) => clip.correction!.exposure),
+    );
+    expect(graded.clips.find((clip) => clip.id === 'b')!.grade.keyframes).toHaveLength(1);
+
+    // One clip of a list, on its own: only its Temperature and Tint change.
+    const one = await runners.estimate(shots, { ...input, kind: 'white-balance', clipIds: ['b'], applyAs: 'shots' });
+    expect(one.commands).toEqual([{ type: 'color-patch', clipIds: ['b'], settings: one.clips![0]!.whiteBalance }]);
+  });
+
+  it('measures the detail of several clips, each on its own, in one call', async () => {
+    lumaReads.length = 0;
+    const listed = await runners.estimate(context, { ...input, kind: 'detail', clipIds: ['b', 'a'] });
+    expect(lumaReads).toEqual([detailFrames(0, 300), detailFrames(100, 200)]);
+    expect(listed.clips!.map((clip) => clip.clipId)).toEqual(['a', 'b']);
+    expect(listed.commands).toEqual(
+      listed.clips!.map((clip) => ({
+        type: 'detail-patch',
+        clipIds: [clip.clipId],
+        settings: clip.detail!.suggested,
+      })),
+    );
+    const track = await runners.estimate(context, { ...input, kind: 'detail', layerId });
+    expect(track.commands).toEqual(listed.commands);
+  });
+
+  it('rejects ambiguous, misplaced and unsupported targets', async () => {
+    const rejects = (fields: Record<string, unknown>, statusCode: number) =>
+      expect(
+        runners.estimate(context, { ...input, kind: 'auto-adjust', ...fields } as Parameters<
+          typeof runners.estimate
+        >[1]),
+      ).rejects.toMatchObject({ statusCode });
+    await rejects({}, 422);
+    await rejects({ clipId: 'a', layerId }, 422);
+    // A track has no Color of its own to write.
+    await rejects({ layerId }, 422);
+    await rejects({ clipId: 'a', clipIds: ['b'] }, 422);
+    await rejects({ clipId: 'a', frame: 400 }, 422);
+    await rejects({ layerId, frame: 10 }, 422);
+    await rejects({ clipId: 'a', applyAs: 'keyframe' }, 422);
+    await rejects({ clipId: 'z' }, 404);
+    await rejects({ clipIds: ['a', 'z'], applyAs: 'shots' }, 404);
+    await rejects({ clipIds: ['a', 'a'], applyAs: 'shots' }, 422);
+    await rejects({ clipIds: ['a', 'b'] }, 422);
+    await rejects({ clipId: 'a', frame: 10, applyAs: 'shots' }, 422);
+    await rejects({ clipIds: ['a'], kind: 'detail', applyAs: 'shots' }, 422);
+    await rejects({ mediaId: 'rec-9', sourceIn: 0, sourceOut: 10 }, 404);
+    await rejects({ mediaId: 'rec-1', sourceIn: 10, sourceOut: 10 }, 422);
+    await rejects({ mediaId: 'rec-1', sourceIn: 0, sourceOut: 601 }, 422);
   });
 });

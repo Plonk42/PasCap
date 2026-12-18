@@ -118,14 +118,6 @@ export const runners: OperationRunners = {
 };
 
 export async function runOperation(operation: Operation, context: ServiceContext, input: unknown): Promise<unknown> {
-  if (
-    operation.name === 'estimate' &&
-    typeof input === 'object' &&
-    input !== null &&
-    'kind' in input &&
-    input.kind === 'match'
-  )
-    throw new ServiceError('Color Match was removed; use kind auto-adjust to estimate Color corrections.', 410);
   const run = runners[operation.name] as OperationRunner<Operation>;
   const output = operation.output.safeParse(await run(context, operation.input.parse(input)));
   if (!output.success)

@@ -160,7 +160,7 @@ function targetOf(project: ProjectDocument, input: Input, context: ServiceContex
   return rangeTarget(project, input, context);
 }
 
-/** The clips analyzed each on its own, in timeline order, or null for one analysis; a match leaves its hero out. */
+/** The clips analyzed each on its own, in timeline order, or null for one analysis. */
 function separateClips(project: ProjectDocument, input: Input): PlacedClip[] | null {
   const shots = input.applyAs === 'shots';
   if (shots && input.kind === 'detail') throw invalid('applyAs shots keys Color: use it with a Color kind.');

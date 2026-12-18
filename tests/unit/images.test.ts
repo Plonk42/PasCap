@@ -5,8 +5,15 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { createApp } from '../../src/server/app.js';
 import { createConfig } from '../../src/server/config.js';
 import { fingerprintFile } from '../../src/server/files.js';
+import { audioAssetSchema } from '../../src/shared/audio.js';
 import { imageFileUrl, type ImageAsset } from '../../src/shared/images.js';
+import { mediaAssetSchema } from '../../src/shared/media.js';
+import { PROJECT_SCHEMA_VERSION, projectSchema, type ProjectDocument } from '../../src/shared/model.js';
 import type { OperationName } from '../../src/shared/operations/index.js';
+import { upgradeProject } from '../../src/shared/project-migrations.js';
+import { framesToSeconds, videoRate } from '../../src/shared/timing.js';
+
+const FIXTURES = path.join(import.meta.dirname, '../fixtures/projects');
 
 const roots: string[] = [];
 const services: Awaited<ReturnType<typeof createApp>>[] = [];
@@ -33,12 +40,16 @@ async function fixture() {
   return { root, sources, dataDir, config };
 }
 
-async function writeExistingImage(sources: string, dataDir: string): Promise<{ image: ImageAsset; bytes: Buffer }> {
+async function writeExistingImage(
+  sources: string,
+  dataDir: string,
+  id = 'legacy-image',
+): Promise<{ image: ImageAsset; bytes: Buffer }> {
   const sourcePath = path.join(sources, 'legacy.jpg');
   const bytes = Buffer.from('existing image bytes');
   await writeFile(sourcePath, bytes);
   const image: ImageAsset = {
-    id: 'legacy-image',
+    id,
     name: path.basename(sourcePath),
     sourcePath,
     format: 'jpeg',
@@ -50,6 +61,51 @@ async function writeExistingImage(sources: string, dataDir: string): Promise<{ i
   await mkdir(dataDir, { recursive: true });
   await writeFile(path.join(dataDir, 'images.json'), `${JSON.stringify({ version: 1, images: [image] }, null, 2)}\n`);
   return { image, bytes };
+}
+
+/** Registers unit-only stand-ins for the recordings and music of a saved project, long enough for its ranges. */
+async function registerSourcesOf(document: ProjectDocument, sources: string, dataDir: string): Promise<void> {
+  const identity = async (name: string) => {
+    const sourcePath = path.join(sources, name);
+    await writeFile(sourcePath, `unit-only identity of ${name}`);
+    return { sourcePath, fingerprint: await fingerprintFile(sourcePath) };
+  };
+  const videos = await Promise.all(
+    document.media.videoIds.map(async (id) => {
+      const frameRate = videoRate(document, id);
+      return mediaAssetSchema.parse({
+        id,
+        name: `${id}.mp4`,
+        ...(await identity(`${id}.mp4`)),
+        content: null,
+        metadata: {
+          ...{ width: 320, height: 180, codec: 'h264', pixelFormat: 'yuv420p', frameRate, frameCount: 600 },
+          durationSeconds: framesToSeconds(600, frameRate),
+          ...{ colorPrimaries: 'bt709', colorTransfer: 'bt709', colorSpace: 'bt709', colorRange: 'tv' },
+          hasAudio: false,
+        },
+        status: 'registered',
+        error: null,
+        prepared: null,
+      });
+    }),
+  );
+  const music = await Promise.all(
+    document.media.audioIds.map(async (id) =>
+      audioAssetSchema.parse({
+        id,
+        name: `${id}.wav`,
+        ...(await identity(`${id}.wav`)),
+        content: null,
+        metadata: { codec: 'pcm_s16le', sampleRate: 48_000, channels: 2, durationSeconds: 20, frameCount: 600 },
+        status: 'registered',
+        error: null,
+        waveform: [],
+      }),
+    ),
+  );
+  await writeFile(path.join(dataDir, 'videos.json'), JSON.stringify({ version: 3, assets: videos }));
+  await writeFile(path.join(dataDir, 'music.json'), JSON.stringify({ version: 2, assets: music }));
 }
 
 afterEach(async () => {
@@ -90,6 +146,36 @@ describe('existing image library data', () => {
     );
     expect(await readFile(path.join(dataDir, 'images.json'))).toEqual(imageRegistry);
     expect(await readFile(path.join(dataDir, 'styles.json'))).toEqual(stylesRegistry);
+  });
+
+  it('opens and saves a frozen project with images, keeping its images and both registries unchanged', async () => {
+    const { sources, dataDir, config } = await fixture();
+    const name = `schema-${PROJECT_SCHEMA_VERSION}.json`;
+    const frozen = JSON.parse(await readFile(path.join(FIXTURES, name), 'utf8')) as ProjectDocument;
+    expect(frozen.media.imageIds.length).toBeGreaterThan(0);
+    await writeExistingImage(sources, dataDir, frozen.media.imageIds[0]);
+    await registerSourcesOf(frozen, sources, dataDir);
+    await writeFile(path.join(dataDir, 'styles.json'), 'legacy styles are not read or rewritten\n');
+    await mkdir(path.join(dataDir, 'projects'));
+    await writeFile(path.join(dataDir, 'projects', `${frozen.id}.json`), JSON.stringify(frozen));
+    const registries = await Promise.all(
+      ['images.json', 'styles.json'].map((file) => readFile(path.join(dataDir, file))),
+    );
+    const service = await createApp(config);
+    services.push(service);
+    const { app } = service;
+
+    const loaded = await app.inject(op('load_project', { projectId: frozen.id }));
+    expect(loaded.statusCode, loaded.body).toBe(200);
+    const { document } = loaded.json<{ document: ProjectDocument }>();
+    expect(document).toEqual(projectSchema.parse(upgradeProject(structuredClone(frozen))));
+    const saved = await app.inject(op('save_project', { document, expectedRevision: document.revision }));
+    expect(saved.statusCode, saved.body).toBe(200);
+    const written = JSON.parse(await readFile(path.join(dataDir, 'projects', `${frozen.id}.json`), 'utf8'));
+    expect(written.media).toEqual(frozen.media);
+    expect(await Promise.all(['images.json', 'styles.json'].map((file) => readFile(path.join(dataDir, file))))).toEqual(
+      registries,
+    );
   });
 
   it('refuses to save a project whose image library holds an unregistered image', async () => {

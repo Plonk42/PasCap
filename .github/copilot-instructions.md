@@ -185,7 +185,7 @@ request: read one only when the task touches its area.
   right after Temperature/Tint and Exposure, gains $2^{\pm S w/4}$ on R, B vs G normalized like Tint (a gray
   keeps its luminance), with $w = 1 - \mathrm{smoothstep}(0.2, 0.6, v)$ of the encoded luma $v$ (shared
   `SHADOW_TINT_RANGE`). Auto sets it green-only to neutralize the magenta of the output shadows (sky-lit
-  violet shade); Match keeps the reference's. Earlier projects open with it neutral (an upgrade step).
+  violet shade). Earlier projects open with it neutral (an upgrade step).
   No Kelvin/HDR output. #285: both automatic tools write **clip grades only** (Color tab, Clip
   target; adjustments have neither). #218 **Auto white balance** (under Tint) estimates Temperature/Tint
   from 16 proxy frames within ±30 of the playhead (on the graded clip, mapped through retiming) on its
@@ -199,13 +199,12 @@ request: read one only when the task touches its area.
   the grades' values, leaving animated settings and keyframes unchanged; Keyframe (Playhead source only)
   captures all twelve at the source frame like their diamonds (initial, with Playhead, once any is
   animated). Constants in `src/shared/auto-adjust.ts`, no schema/render change
-  (`docs/design/AUTO_ADJUST.md`). #315/#314 **Match** (first Color tab section, clip grades only) matches each
-  selected clip's frame (playhead, else middle) to a reference frame (timeline frame as graded, Source preview
-  recording frame as shot), a Media library image as shot (JPEG in `images.json`, project `media.imageIds`) or a
-  registered style (`styles.json`); the reference lives in the browser per project
-  (`pascap-color-reference-<id>`, never saved). It starts from the reference's settings plus the two frames' Auto
-  difference and follows the fitted picture only as far as the scenes look alike (`src/shared/look-match.ts`,
-  `estimate` kind `match`); Intensity moves current → match. See `docs/design/COLOR_MATCH.md`.
+  (`docs/design/AUTO_ADJUST.md`). #356 removed Color **Match** (#315/#314): no Match section, color
+  reference, Styles, image import, `estimate` kind `match` (refused with the reason, as are its reference
+  inputs) or auto edit `match` grade. Saved data still opens with the same meaning: `styles.json` stays
+  unread and unchanged; projects keep `media.imageIds` (their images stay listed and removable, read from
+  `images.json`, never rewritten); saved briefs keep `style`; kept auto edit results read `match` as Auto.
+  Auto edit groups alike takes with the scene layout similarity of `src/shared/scene-layout.ts`.
   Main/stored slider/exact-field/reset/diamond/navigation retain
   explicit capture and one-step gestures.
   Compare bypasses all Color, including Temperature/Tint, and clip Detail, never coverage or geometry.

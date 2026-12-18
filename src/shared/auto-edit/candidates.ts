@@ -32,7 +32,7 @@ export interface PictureFeatures {
   colorfulness: number;
   /** Detail estimate softness, 0 crisp to 1 very soft; null on uniform frames. */
   blur: number | null;
-  /** Coarse log-luma layouts of the frames, for scene likeness. */
+  /** Coarse log-luma layouts of the frames, to group alike takes. */
   layouts: (number[] | null)[];
 }
 

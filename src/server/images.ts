@@ -65,7 +65,7 @@ export class ImageLibrary {
     } catch (error) {
       if (!(error instanceof ServiceError) || error.statusCode !== 409) throw error;
       throw new ServiceError(
-        `${image.name} is no longer at ${image.sourcePath} as imported: restore it there, or import it again.`,
+        `${image.name} is no longer at ${image.sourcePath} as imported: restore it there, or remove it from the project.`,
         409,
       );
     }

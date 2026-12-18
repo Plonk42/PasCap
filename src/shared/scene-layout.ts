@@ -24,12 +24,11 @@ export function frameLayout(frame: AnalysisFrame): number[] | null {
   return Array.from(sums, (sum, cell) => Math.log2(sum / Math.max(1, counts[cell]!) + 1e-3));
 }
 
-/** Similarity of two frames' coarse log-luma layouts, which exposure and white balance barely change. */
-export function frameSimilarity(left: AnalysisFrame, right: AnalysisFrame): number {
-  return layoutSimilarity(frameLayout(left), frameLayout(right));
-}
-
-/** Correlation of two precomputed frame layouts, or 0 when either is uniform. */
+/**
+ * How alike two frames' scenes are from their layouts, −1 to 1: the correlation of their coarse log-luma layouts,
+ * which exposure, contrast and white balance barely change. About 1 for frames of one shot a second apart, near 0 or
+ * below for different scenes, and 0 when either frame is uniform.
+ */
 export function layoutSimilarity(a: readonly number[] | null, b: readonly number[] | null): number {
   if (!a || !b) return 0;
   const meanA = a.reduce((sum, value) => sum + value, 0) / a.length;

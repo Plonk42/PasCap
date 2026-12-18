@@ -168,8 +168,9 @@ After the cut, on the in-memory project, by calling `estimate` as the assistant 
 at a time (a failing group is retried clip by clip and the failures noted):
 
 - **none**: neutral clip grades.
-- **auto**: `auto-adjust` with `applyAs: shots`, one clip grade per clip.
-  Grades stay static; Detail stays neutral.
+- **auto** (default): `auto-adjust` with `applyAs: shots`, one clip grade per clip.
+
+Grades stay static; Detail stays neutral.
 
 ## Report
 

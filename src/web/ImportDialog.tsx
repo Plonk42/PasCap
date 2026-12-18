@@ -121,7 +121,7 @@ function mediaSummary(videos: number, music: number): string {
     videos && count(videos, 'video recording', 'video recordings'),
     music && count(music, 'music recording', 'music recordings'),
   ].filter(Boolean);
-  return parts.length > 2 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts.join(' and ');
+  return parts.join(' and ');
 }
 
 const FOLDER_SEARCH =

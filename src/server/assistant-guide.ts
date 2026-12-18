@@ -42,7 +42,7 @@ of similar recordings to one that looks and returns the chosen ranges with reaso
   in a minute or two, without pictures of yours: every steady range inside the kept ranges, alike
   takes of one subject grouped so the best is kept, shots in flight order with an establishing
   shot first, cut on downbeats and strong hits with lengths following the music's sections,
-  dissolves in quiet sections and fades, then Auto per clip or neutral grades when requested. It
+  dissolves in quiet sections and fades, then Auto per clip (grade none leaves neutral grades). It
   goes on a new Ripple track named Auto edit, hiding the others and
   turning adjustments off; music the brief names but the timeline lacks is placed. Its report
   gives each clip's recording, section and reasons, the alike takes left out and the alignment.
@@ -113,8 +113,8 @@ of similar recordings to one that looks and returns the chosen ranges with reaso
   and the edit applying it to its clip grade; white-balance only Temperature and Tint; detail
   suggests a clip's Denoise and Sharpen (clipIds or layerId: every clip in one call). For a
   correction per shot, estimate with applyAs shots (layerId or clipIds) writes each clip's own
-  correction into its clip grade in one call; dissolves blend the two grades.   Auto edit can apply Auto's correction to each clip. Keep adjustments for a look shared by every
-  shot of a stretch.
+  correction into its clip grade in one call; dissolves blend the two grades. Keep adjustments
+  for a look shared by every shot of a stretch.
 - Every edit command follows one rule: a listed setting takes its value, null returns it to
   neutral, and what it leaves out keeps its value. color-patch changes Color settings of clips
   (clipIds, one or several) or of an adjustment (scalar settings, HSL ranges, curves);

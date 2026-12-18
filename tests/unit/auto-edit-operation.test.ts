@@ -235,6 +235,7 @@ describe('auto edit operation', () => {
     const kept = results.get(again.job.id)!;
     expect(kept.projectId).toBe('flight');
     expect(projectSchema.parse(kept.document).id).toBe('flight');
+    // A result kept by an earlier version, graded by the retired Match to a reference clip and a style.
     const reopenedLegacy = autoEditResultSchema.parse({
       ...kept,
       brief: { ...kept.brief, style: 'legacy-style' },
@@ -242,7 +243,12 @@ describe('auto edit operation', () => {
       report: {
         ...kept.report,
         choices: { ...kept.report.choices, grade: 'match' },
-        grade: { ...kept.report.grade, choice: 'match', hero: 'legacy-hero', style: 'legacy-style' },
+        grade: {
+          ...kept.report.grade,
+          choice: 'match',
+          hero: { clipId: kept.report.clips[0]!.clipId, recording: kept.report.clips[0]!.recording },
+          style: { id: 'legacy-style', name: 'Evening lake' },
+        },
       },
     });
     expect(reopenedLegacy.brief.style).toBe('legacy-style');

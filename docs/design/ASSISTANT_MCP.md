@@ -781,7 +781,7 @@ Write; for editor. Queues the tempo, beat, hit and section analysis of a prepare
 
 #### `list_images`
 
-Read; for editor. Images already in projects and the IDs of those whose original is missing.
+Read; for editor. Still images registered by an earlier version, which existing projects may still list, and the IDs of those whose original is missing.
 
 | Input | Type | Description |
 | ----- | ---- | ----------- |

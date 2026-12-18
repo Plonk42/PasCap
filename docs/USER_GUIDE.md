@@ -93,6 +93,12 @@ data separately.
    the selection header). If clips use it, PasCap asks first and removes them
    too; Undo restores everything. The original file and prepared media are kept.
 
+A project saved by an earlier PasCap that imported still images keeps them: the Media panel
+lists them under **Images** (shown only when the project has some). Choose one to view it in
+Source preview, or its trash button to remove it from the project; the original image is kept.
+Images can no longer be imported, and an image whose original was moved or changed shows
+**Original missing**.
+
 **Other location**, at the bottom of the locations, imports a path you type: a video
 or music recording, or a folder, which recursively imports every video recording in
 it and can queue substantial work. Use it deliberately, with a narrow folder.
