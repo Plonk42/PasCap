@@ -85,14 +85,7 @@ const validateBrief = (brief: SteadyLimitSource, context: z.RefinementCtx): void
   const error = steadyLimitsError(steadyLimitsFrom(brief));
   if (error) context.addIssue({ code: 'custom', message: error });
 };
-export const RETIRED_BRIEF_STYLE_REASON = 'Saved styles were removed. Omit style from the brief.';
-export const briefSchema = z
-  .object(briefFields, {
-    error: (issue) =>
-      issue.code === 'unrecognized_keys' && issue.keys.includes('style') ? RETIRED_BRIEF_STYLE_REASON : undefined,
-  })
-  .strict()
-  .superRefine(validateBrief);
+export const briefSchema = z.object(briefFields).strict().superRefine(validateBrief);
 export type Brief = z.output<typeof briefSchema>;
 
 export const sessionEditSchema = z

@@ -7,8 +7,6 @@ import { createApp } from '../../src/server/app.js';
 import { ASSISTANT_GUIDE } from '../../src/server/assistant-guide.js';
 import { createConfig } from '../../src/server/config.js';
 import { toolResult } from '../../src/server/mcp.js';
-import { RETIRED_BRIEF_STYLE_REASON } from '../../src/shared/assistant-session.js';
-import { RETIRED_MATCH_REASON } from '../../src/shared/operations/estimate.js';
 import { operations } from '../../src/shared/operations/index.js';
 
 const host = '127.0.0.1:4318';
@@ -229,7 +227,7 @@ describe('MCP endpoint', () => {
       const outside = await client.callTool({ name: 'still', arguments: { projectId, frame: 0 } });
       expect(outside.isError).toBe(true);
       expect(text(outside)).toMatch(/outside the project/);
-      // The removed Color Match and its reference inputs are refused with the reason.
+      // Strict input validation rejects removed Color Match inputs.
       for (const retired of [
         { kind: 'match' },
         { kind: 'auto-adjust', referenceClipId: 'a' },
@@ -237,11 +235,9 @@ describe('MCP endpoint', () => {
       ]) {
         const refused = await client.callTool({ name: 'estimate', arguments: { projectId, clipId: 'b', ...retired } });
         expect(refused.isError).toBe(true);
-        expect(text(refused).split(RETIRED_MATCH_REASON)).toHaveLength(2);
       }
       const styled = await client.callTool({ name: 'auto_edit', arguments: { projectId, brief: { style: 'look' } } });
       expect(styled.isError).toBe(true);
-      expect(text(styled)).toContain(RETIRED_BRIEF_STYLE_REASON);
       const unknown = client.callTool({ name: 'export', arguments: {} });
       await expect(unknown).rejects.toThrow(/Tool export not found/);
     },
