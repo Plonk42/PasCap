@@ -6,7 +6,6 @@ import {
   alignmentLine,
   autoEditHeadline,
   GRADE_LABELS,
-  gradeLine,
   ORDER_LABELS,
   PACE_LABELS,
   TRANSITION_LABELS,
@@ -112,7 +111,6 @@ export function AutoEditReportDialog({
         </p>
         <p>{choicesLine(report)}</p>
         {alignment && <p>{alignment}</p>}
-        <p>{gradeLine(report)}</p>
       </div>
       <Notes report={report} />
       <div className="auto-edit-table">

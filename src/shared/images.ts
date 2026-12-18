@@ -4,15 +4,13 @@ import { idSchema } from './model.js';
 
 /** Registered JPEG stills, read in place in existing projects. */
 const MAX_IMAGES = 10_000;
-export const IMAGE_FORMATS = ['jpeg'] as const;
-export type ImageFormat = (typeof IMAGE_FORMATS)[number];
 
 export const imageAssetSchema = z
   .object({
     id: idSchema,
     name: z.string().min(1),
     sourcePath: z.string().min(1).max(4096),
-    format: z.enum(IMAGE_FORMATS),
+    format: z.literal('jpeg'),
     width: z.number().int().positive(),
     height: z.number().int().positive(),
     fingerprint: fingerprintSchema,
@@ -29,7 +27,7 @@ export const imagesFileSchema = z
   })
   .strict();
 
-export const IMAGE_MIME: Record<ImageFormat, string> = { jpeg: 'image/jpeg' };
+export const IMAGE_MIME: Record<ImageAsset['format'], string> = { jpeg: 'image/jpeg' };
 
 /** The original as the editor reads it; its digest makes a changed original a new URL. */
 export function imageFileUrl(image: Pick<ImageAsset, 'id' | 'fingerprint'>): string {

@@ -170,7 +170,9 @@ the assistant may use every operation. The service applies its limits to `descri
 ([AUTO_EDIT.md](AUTO_EDIT.md)), and otherwise it only stores and returns it. A session saved before the
 limits were named keeps its `allowedMovement` as `maxJolts`. The brief returned by `session_start`,
 `session_status` and `session_end` contains only fields accepted in a new brief. A legacy `style`
-ID stays in the saved session but is never returned or used.
+ID stays in the saved session through edits and lease updates but is never returned or used.
+New sessions omit that field entirely. `describe_project` lists video and music recordings,
+not legacy image references; the editor still lists a project's existing images.
 
 ### Music analysis cache
 
@@ -621,7 +623,7 @@ Write; for editor. Deletes a saved project when its saved revision is still the 
 
 #### `import_project`
 
-Write; for editor. Saves an opened project file as a new project with a new ID, upgraded to the current schema; it must use only imported recordings, music and images.
+Write; for editor. Saves an opened project file as a new project with a new ID, upgraded to the current schema. All media, including any legacy images, must already be registered in this service.
 
 | Input      | Type   | Description                             |
 | ---------- | ------ | --------------------------------------- |

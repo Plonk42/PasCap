@@ -690,7 +690,7 @@ export function MediaLibrary({
           <button
             className="secondary-button small"
             aria-label="Import media"
-            title="Import video and music recordings and images; originals stay in place"
+            title="Import video and music recordings; originals stay in place"
             disabled={busy}
             onClick={onImport}
           >

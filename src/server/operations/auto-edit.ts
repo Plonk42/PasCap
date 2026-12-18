@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { briefSchema, type Brief, type BriefInput } from '../../shared/assistant-session.js';
+import { briefSchema, type Brief } from '../../shared/assistant-session.js';
 import type { autoEdit, autoEditResult, autoEditStart } from '../../shared/operations/auto-edit.js';
 import { autoEditSummary, buildAutoEdit } from '../auto-edit.js';
 import { ServiceError } from '../errors.js';
@@ -9,9 +9,8 @@ import { runEdit } from './edit.js';
 
 const COPY_SUFFIX = ' · Auto edit';
 
-/** The brief asked for, else the active session's, else an empty one. */
-async function briefFor(context: ServiceContext, projectId: string, asked: BriefInput | undefined): Promise<Brief> {
-  if (asked) return briefSchema.parse(asked);
+/** The active session's brief, else an empty one. */
+async function sessionBrief(context: ServiceContext, projectId: string): Promise<Brief> {
   const session = await context.sessions.current(projectId);
   return session?.endedAt === null ? session.brief : briefSchema.parse({});
 }
@@ -26,7 +25,7 @@ export const runAutoEdit: OperationRunner<typeof autoEdit> = async (context, inp
       `Stale edit: the project is at revision ${project.revision}, not ${expectedRevision}. Read it again before editing.`,
       409,
     );
-  const brief = await briefFor(context, projectId, input.brief);
+  const brief = input.brief ?? (await sessionBrief(context, projectId));
   const outcome = await buildAutoEdit(
     context,
     project,
@@ -47,7 +46,7 @@ export const runAutoEditStart: OperationRunner<typeof autoEditStart> = async (co
       409,
     );
   const label = `Auto edit of ${project.title}`.slice(0, 200);
-  const brief = briefSchema.parse(input.brief);
+  const { brief } = input;
   const job = context.jobs.submit('auto-edit', label, async (job) => {
     const outcome = await buildAutoEdit(
       context,

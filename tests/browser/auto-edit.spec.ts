@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { briefInputSchema, briefSchema } from '../../src/shared/assistant-session.js';
+import { briefSchema } from '../../src/shared/assistant-session.js';
 import { DEFAULT_AUTO_EDIT_CHOICES } from '../../src/shared/auto-edit/options.js';
 import type { AutoEditReport } from '../../src/shared/auto-edit/report.js';
 import type { AutoEditResult } from '../../src/shared/auto-edit/result.js';
@@ -176,7 +176,7 @@ test('auto edits a copy from Hand off, opens it with its report, and tries again
       projectId: PROJECT_ID,
       expectedRevision: 1,
       into: 'copy',
-      brief: briefInputSchema.parse({}),
+      brief: briefSchema.parse({}),
       choices: { ...DEFAULT_AUTO_EDIT_CHOICES, pace: 'calm' },
     },
   ]);
@@ -187,7 +187,8 @@ test('auto edits a copy from Hand off, opens it with its report, and tries again
   await expect(page).toHaveURL(new RegExp(`project=${COPY_ID}`));
   const report = page.getByRole('dialog', { name: 'Auto edit' });
   await expect(report).toContainText('2 clips · 00:04:00');
-  await expect(report).toContainText('Calm pace · As filmed · Mixed · grade auto');
+  await expect(report).toContainText('Calm pace · As filmed · Mixed · grade auto per clip');
+  await expect(report.getByText(/auto per clip/i)).toHaveCount(1);
   await expect(report).toContainText('The steady footage fills 4 of the 30 seconds wanted');
   await expect(report.getByRole('table', { name: 'Clips of the auto edit' }).getByRole('row')).toHaveCount(3);
   await expect(report).toContainText('establishing shot, opens the cut');
@@ -204,10 +205,11 @@ test('auto edits a copy from Hand off, opens it with its report, and tries again
   results.set('auto-edit-job-2', result('auto-edit-job-2', 'project', copy(3), 1));
   await report.getByRole('button', { name: 'Try again' }).click();
   await expect(report.getByRole('progressbar', { name: 'Try again progress' })).toBeVisible();
-  expect(started[1]).toMatchObject({
+  expect(started[1]).toEqual({
     projectId: COPY_ID,
     expectedRevision: 1,
     into: 'project',
+    brief: started[0]!.brief,
     choices: { ...DEFAULT_AUTO_EDIT_CHOICES, pace: 'calm', variant: 1 },
   });
   finish('3 clips, 00:06:00');

@@ -117,7 +117,9 @@ test('keeps an existing project image reviewable and removable without changing 
 
 test('does not offer image registration in the import dialog', async ({ page }) => {
   await open(page, []);
-  await page.getByRole('button', { name: 'Import media', exact: true }).first().click();
+  const trigger = page.getByRole('button', { name: 'Import media', exact: true }).first();
+  await expect(trigger).toHaveAttribute('title', 'Import video and music recordings; originals stay in place');
+  await trigger.click();
   const dialog = page.getByRole('dialog', { name: 'Import media' });
   await expect(dialog.getByRole('button', { name: 'Images', exact: true })).toHaveCount(0);
   await expect(dialog.getByRole('button', { name: 'Video', exact: true })).toBeVisible();

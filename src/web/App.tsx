@@ -11,7 +11,7 @@ import {
 import type { GpuComparison, GpuCompositionComparison } from '../preview/compositor.js';
 import type { OriginalMode, PreviewDiagnostics, PreviewEngine } from '../preview/engine.js';
 import type { AudioAsset } from '../shared/audio.js';
-import type { BriefInput } from '../shared/assistant-session.js';
+import type { Brief } from '../shared/assistant-session.js';
 import type { ColorSettings } from '../shared/color.js';
 import { applyCommand, EditHistory, type EditCommand } from '../shared/commands.js';
 import type { ExportProfile } from '../shared/export.js';
@@ -2042,7 +2042,7 @@ export function App() {
       await assistant.refresh();
     });
   };
-  const handOff = async (brief: BriefInput): Promise<boolean> =>
+  const handOff = async (brief: Brief): Promise<boolean> =>
     (
       await act(async () => {
         if (!current.current) throw new Error('Open a project before handing it off.');

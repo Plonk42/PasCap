@@ -200,8 +200,8 @@ request: read one only when the task touches its area.
   captures all twelve at the source frame like their diamonds (initial, with Playhead, once any is
   animated). Constants in `src/shared/auto-adjust.ts`, no schema/render change
   (`docs/design/AUTO_ADJUST.md`). #356 removed Color **Match** (#315/#314): no Match section, color
-  reference, Styles, image import, `estimate` kind `match` (refused with the reason, as are its reference
-  inputs) or auto edit `match` grade. Saved data still opens with the same meaning: `styles.json` stays
+  reference, Styles, image import, `estimate` kind `match` or its reference inputs (not accepted by strict
+  input validation), or auto edit `match` grade. Saved data still opens with the same meaning: `styles.json` stays
   unread and unchanged; projects keep `media.imageIds` (their images stay listed and removable, read from
   `images.json`, never rewritten); saved briefs keep `style`; kept auto edit results read `match` as Auto.
   Auto edit groups alike takes with the scene layout similarity of `src/shared/scene-layout.ts`.

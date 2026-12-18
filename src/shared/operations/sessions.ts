@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { briefInputSchema, checkpointSummarySchema, MAX_SESSION_NOTES, sessionSchema } from '../assistant-session.js';
+import { briefSchema, checkpointSummarySchema, MAX_SESSION_NOTES, sessionSchema } from '../assistant-session.js';
 import { referencedEditCommandSchema } from '../command-schema.js';
 import { described } from '../described.js';
 import { frameSchema, idSchema } from '../model.js';
@@ -12,7 +12,6 @@ const expectedRevision = described(frameSchema, 'Revision you last read, from de
 
 export const sessionViewSchema = sessionSchema
   .extend({
-    brief: briefInputSchema,
     active: described(z.boolean(), 'True while the session holds the write lease.'),
     expiresAt: described(
       z.string().nullable(),
@@ -31,7 +30,7 @@ export const sessionStart = defineOperation({
       projectId,
       expectedRevision,
       brief: described(
-        briefInputSchema.default(briefInputSchema.parse({})),
+        briefSchema.default(briefSchema.parse({})),
         "The user's brief, from what they asked; every field is optional.",
       ),
     })

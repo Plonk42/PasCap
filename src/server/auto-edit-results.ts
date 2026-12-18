@@ -1,15 +1,37 @@
 import { readdir, readFile, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
+import { z } from 'zod';
+import { autoEditChoicesSchema } from '../shared/auto-edit/options.js';
+import { autoEditReportSchema } from '../shared/auto-edit/report.js';
 import { autoEditResultSchema, type AutoEditResult } from '../shared/auto-edit/result.js';
 import { idSchema } from '../shared/model.js';
 import { forEachSerial } from '../shared/serial.js';
 import { isNotFound, ServiceError } from './errors.js';
 import { assertNoSymlinks } from './files.js';
+import { readBriefSchema } from './sessions.js';
 import { atomicWrite, SerialWriter } from './storage.js';
 
 /** Results kept; older ones are removed, never a project. */
 const KEPT_RESULTS = 30;
 const MAX_RESULT_BYTES = 20 * 1024 * 1024;
+
+// Only disk reads accept the old grading choice and reference metadata.
+const savedGrade = z.preprocess((value) => (value === 'match' ? 'auto' : value), autoEditChoicesSchema.shape.grade);
+const savedChoices = autoEditChoicesSchema.extend({ grade: savedGrade });
+const savedResultSchema = autoEditResultSchema.extend({
+  brief: readBriefSchema,
+  choices: savedChoices,
+  report: autoEditReportSchema.extend({
+    choices: savedChoices,
+    grade: autoEditReportSchema.shape.grade
+      .extend({
+        choice: savedGrade,
+        hero: z.object({ clipId: idSchema, recording: z.string() }).strict().nullish(),
+        style: z.object({ id: idSchema, name: z.string() }).strict().nullish(),
+      })
+      .transform(({ hero: _hero, style: _style, ...grade }) => grade),
+  }),
+});
 
 /** Finished editor auto edits in `<dataDir>/auto-edit/<job id>.json`, so the editor can open them after the job. */
 export class AutoEditResults {
@@ -35,7 +57,7 @@ export class AutoEditResults {
     try {
       const info = await assertNoSymlinks(filename);
       if (!info.isFile() || info.size > MAX_RESULT_BYTES) throw new ServiceError('Invalid auto edit result.', 422);
-      return autoEditResultSchema.parse(JSON.parse(await readFile(filename, 'utf8')));
+      return savedResultSchema.parse(JSON.parse(await readFile(filename, 'utf8')));
     } catch (error) {
       if (isNotFound(error)) throw new ServiceError('This auto edit is no longer kept; run it again.', 404);
       throw error;

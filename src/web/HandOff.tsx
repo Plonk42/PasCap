@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState, type RefObject } from 'react';
-import { MAX_BRIEF_NOTES, type BriefInput } from '../shared/assistant-session.js';
+import { MAX_BRIEF_NOTES, type Brief } from '../shared/assistant-session.js';
 import {
   AUTO_EDIT_GRADES,
   AUTO_EDIT_ORDERS,
@@ -44,8 +44,8 @@ interface Props {
   /** The auto edit this dialog started, as Activity last saw it, or null. */
   autoEditJob: MediaJob | null;
   onJobs: (jobs: MediaJob[]) => void;
-  onHandOff: (brief: BriefInput) => Promise<boolean>;
-  onAutoEdit: (brief: BriefInput, choices: AutoEditChoices) => Promise<boolean>;
+  onHandOff: (brief: Brief) => Promise<boolean>;
+  onAutoEdit: (brief: Brief, choices: AutoEditChoices) => Promise<boolean>;
   onOpenAutoEdit: (jobId: string) => void;
   onClose: () => void;
 }
@@ -235,7 +235,7 @@ function initialMusic(project: ProjectDocument, choices: readonly { value: strin
   return project.music.length === 0 && choices[0] ? choices[0].value : '';
 }
 
-function briefMusic(choice: string): Pick<BriefInput, 'musicTrackId' | 'musicId'> {
+function briefMusic(choice: string): Pick<Brief, 'musicTrackId' | 'musicId'> {
   if (choice.startsWith(RECORDING)) return { musicTrackId: null, musicId: choice.slice(RECORDING.length) };
   return { musicTrackId: choice || null, musicId: null };
 }
@@ -503,7 +503,7 @@ export function HandOffDialog({
       refresh();
     }
   };
-  const brief = (): BriefInput => ({
+  const brief = (): Brief => ({
     notes: notes.trim(),
     ...briefMusic(musicChoice),
     targetSeconds: targetSeconds.value,
@@ -596,7 +596,7 @@ export function HandOffDialog({
           rows={3}
           maxLength={MAX_BRIEF_NOTES}
           value={notes}
-          placeholder="Style, story, shots to favor or avoid… (for the assistant)"
+          placeholder="Story, pacing, shots to favor or avoid… (for the assistant)"
           disabled={submitting}
           onChange={(event) => setNotes(event.target.value)}
         />

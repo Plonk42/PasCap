@@ -1,13 +1,15 @@
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { applyCommand } from '../../src/shared/commands.js';
 import { DEFAULT_AUTO_EDIT_CHOICES } from '../../src/shared/auto-edit/options.js';
 import { briefSchema } from '../../src/shared/assistant-session.js';
-import { autoEditResultSchema } from '../../src/shared/auto-edit/result.js';
 import { createProject, projectSchema, type MusicLane, type ProjectDocument } from '../../src/shared/model.js';
 import { MUSIC_SAMPLES_PER_FRAME } from '../../src/shared/music-format.js';
 import { calculateLayout } from '../../src/shared/timeline.js';
 import { PROJECT_FPS } from '../../src/shared/timing.js';
-import type { AutoEditResult } from '../../src/shared/auto-edit/result.js';
+import { AutoEditResults } from '../../src/server/auto-edit-results.js';
 import { JobQueue } from '../../src/server/jobs.js';
 import { runners } from '../../src/server/operations/index.js';
 import { flight, motion, scene, song } from './auto-edit-fixtures.js';
@@ -62,7 +64,6 @@ function project(music: MusicLane[] = []): ProjectDocument {
 
 function context(document: ProjectDocument, options: { analyzed?: boolean } = {}) {
   const saved: ProjectDocument[] = [];
-  const results = new Map<string, AutoEditResult>();
   const reads: string[] = [];
   const jobs = new JobQueue();
   const asset = (id: string) => ({
@@ -120,14 +121,8 @@ function context(document: ProjectDocument, options: { analyzed?: boolean } = {}
         frames.map((frame) => lumaOf(scene(RECORDINGS.indexOf(mediaId) * 10 + Math.floor(frame / 400), frame))),
     },
     jobs,
-    autoEdits: {
-      save: async (result: AutoEditResult) => {
-        results.set(result.id, result);
-      },
-      get: async (id: string) => results.get(id)!,
-    },
   } as unknown as Context;
-  return { context: value, saved, results, reads, jobs };
+  return { context: value, saved, reads, jobs };
 }
 
 const choices = DEFAULT_AUTO_EDIT_CHOICES;
@@ -197,10 +192,12 @@ describe('auto edit operation', () => {
     );
   });
 
-  it('runs as a job saving a copy of the project, or keeping the cut for the editor', async () => {
+  it('runs as a job saving a copy of the project, or keeping the cut for the editor', async ({ onTestFinished }) => {
     const document = project([lane()]);
-    const { context: fake, saved, results, jobs } = context(document);
-    const editor = { ...fake, caller: 'editor' } as Context;
+    const { context: fake, saved, jobs } = context(document);
+    const dataDir = await mkdtemp(path.join(os.tmpdir(), 'pascap-auto-edit-'));
+    onTestFinished(() => rm(dataDir, { recursive: true, force: true }));
+    const editor: Context = { ...fake, caller: 'editor', autoEdits: new AutoEditResults(dataDir) };
     const brief = briefSchema.parse({});
     await expect(
       runners.auto_edit_start(editor, { projectId: 'flight', expectedRevision: 3, into: 'copy', brief, choices }),
@@ -232,11 +229,14 @@ describe('auto edit operation', () => {
       choices: { ...choices, grade: 'none', variant: 1 },
     });
     await jobs.wait(again.job.id);
-    const kept = results.get(again.job.id)!;
+    const kept = await editor.autoEdits.get(again.job.id);
     expect(kept.projectId).toBe('flight');
     expect(projectSchema.parse(kept.document).id).toBe('flight');
+    const file = path.join(dataDir, 'auto-edit', `${kept.id}.json`);
+    expect(JSON.parse(await readFile(file, 'utf8')).brief).not.toHaveProperty('style');
+    expect(stored.brief).not.toHaveProperty('style');
     // A result kept by an earlier version, graded by the retired Match to a reference clip and a style.
-    const reopenedLegacy = autoEditResultSchema.parse({
+    const legacy = JSON.stringify({
       ...kept,
       brief: { ...kept.brief, style: 'legacy-style' },
       choices: { ...kept.choices, grade: 'match' },
@@ -251,7 +251,12 @@ describe('auto edit operation', () => {
         },
       },
     });
-    expect(reopenedLegacy.brief.style).toBe('legacy-style');
+    await writeFile(file, legacy);
+    const { result: reopenedLegacy } = await runners.auto_edit_result(editor, { resultId: kept.id });
+    expect(await readFile(file, 'utf8')).toBe(legacy);
+    expect(reopenedLegacy.brief).not.toHaveProperty('style');
+    expect(reopenedLegacy.brief).toEqual(brief);
+    expect(reopenedLegacy.document).toEqual(kept.document);
     expect(reopenedLegacy.choices.grade).toBe('auto');
     expect(reopenedLegacy.report.choices.grade).toBe('auto');
     expect(reopenedLegacy.report.grade).toEqual({
