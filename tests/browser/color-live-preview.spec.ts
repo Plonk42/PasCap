@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import path from 'node:path';
 import { applyCommand } from '../../src/shared/commands.js';
+import { colorAtIntensity, colorPreset } from '../../src/shared/color-presets.js';
 import { createClip, createProject, projectSchema, type ProjectDocument } from '../../src/shared/model.js';
 import { calculateLayout } from '../../src/shared/timeline.js';
 import {
@@ -98,6 +99,48 @@ test('releasing the drag commits one Undo step and the preview stays on the comm
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   expect(await current(page)).toEqual(before);
   await expect.poll(() => checksum(page)).toBe(graded);
+});
+
+test('an adjustment preset previews and cancels without saving, then applies at its intensity in one Undo step', async ({
+  page,
+}) => {
+  await page.evaluate(() => window.pascapLab!.engine.seek(10));
+  await inspectorTab(page, 'Adjustment');
+  const before = await current(page);
+  const graded = await checksum(page);
+  const open = page.locator('summary[aria-label="Color presets"]');
+
+  await open.click();
+  await page.getByRole('radio', { name: 'Bright alpine', exact: true }).check();
+  await expect.poll(() => checksum(page)).not.toBe(graded);
+  expect(await current(page)).toEqual(before);
+  expect(memory.saves).toBe(0);
+  await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect.poll(() => checksum(page)).toBe(graded);
+  expect(await current(page)).toEqual(before);
+  expect(memory.saves).toBe(0);
+
+  await open.click();
+  await page.getByRole('radio', { name: 'Bright alpine', exact: true }).check();
+  const intensity = await dragSlider(page, 'Preset intensity', 0.42);
+  await page.mouse.up();
+  const percent = Number(await intensity.inputValue());
+  expect(percent).toBeGreaterThan(0);
+  expect(percent).toBeLessThan(100);
+  expect(await current(page)).toEqual(before);
+  expect(memory.saves).toBe(0);
+  await page.getByRole('button', { name: 'Apply', exact: true }).click();
+
+  const after = await current(page);
+  expect(after.adjustments[0]!.color).toEqual(colorAtIntensity(colorPreset('bright-alpine').color, percent / 100));
+  expect(after.adjustments[0]!.keyframes).toEqual(before.adjustments[0]!.keyframes);
+  expect(after.clips).toEqual(before.clips);
+  await expect.poll(() => memory.saves).toBe(1);
+  await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeEnabled();
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  expect(await current(page)).toEqual(before);
+  await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeDisabled();
 });
 
 test('a locked animated slider neither previews nor creates a keyframe', async ({ page }) => {

@@ -46,6 +46,8 @@ type FormerEditCommand =
       settings?: { [K in ScalarColorSetting]?: number | null } | undefined;
       hsl?: { [K in HslBand]?: { hue: number; saturation: number; lightness: number } | null } | undefined;
       curves?: { [K in CurveChannel]?: ColorCurvePoint[] | null } | undefined;
+      preset?: 'natural' | 'bright-alpine' | 'soft' | undefined;
+      intensity?: number | undefined;
     }
   | { type: 'speed'; clipId: string; speed: SpeedSettings }
   | { type: 'reverse'; clipId: string; reverse: boolean }
@@ -243,6 +245,19 @@ describe('editCommandSchema', () => {
   it('accepts one valid command of every type unchanged', () => {
     expect(editCommandSchema.options).toHaveLength(Object.keys(samples).length);
     for (const sample of Object.values(samples)) expect(editCommandSchema.parse(sample)).toEqual(sample);
+    expect(
+      editCommandSchema.parse({
+        type: 'color-patch',
+        adjustmentId: 'look',
+        preset: 'bright-alpine',
+        intensity: 70,
+      }),
+    ).toEqual({
+      type: 'color-patch',
+      adjustmentId: 'look',
+      preset: 'bright-alpine',
+      intensity: 70,
+    });
   });
 
   it('describes every command and every field for an LLM', () => {

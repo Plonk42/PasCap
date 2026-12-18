@@ -572,6 +572,15 @@ change it later. The correction belongs to the clip, so it follows the shot when
 or reorder clips. Adjustments have no Auto: set their sliders yourself. See
 [Auto adjust](design/AUTO_ADJUST.md).
 
+### Color presets
+
+When an adjustment is selected, **Presets** on its Color keyframe line offers **Natural**,
+**Bright alpine** and **Soft**. Choose a preset to preview it, then adjust **Intensity** from
+neutral at 0% to the full preset at 100%. **Apply** replaces the adjustment's base Color in one
+Undo step. Existing keyframes stay unchanged and continue to override settings they animate.
+**Cancel**, Escape or clicking elsewhere discards the preview. The preset becomes ordinary
+project Color values; opening the project does not depend on the built-in preset list.
+
 ### HDR
 
 **HDR**, in the Effects group of the **Color** tab, opens shadows and recovers highlights

@@ -46,6 +46,7 @@ import {
 } from './grade.js';
 import type { ColorCurvePoint, CurveChannel, HslBand, HslSettings } from './advanced-color.js';
 import { colorSchema, NEUTRAL_COLOR, type ColorSettings, type ScalarColorSetting } from './color.js';
+import { colorAtIntensity, colorPreset } from './color-presets.js';
 import {
   MAX_TRANSFORM_KEYFRAMES,
   NEUTRAL_SPATIAL_POSE,
@@ -207,6 +208,18 @@ function setColor(next: ProjectDocument, command: Extract<EditCommand, { type: '
 
 /** Listed settings take their value, or neutral for null, on every target; the others keep theirs. */
 function patchColor(next: ProjectDocument, command: Extract<EditCommand, { type: 'color-patch' }>): void {
+  if (command.preset !== undefined) {
+    if (command.settings !== undefined || command.hsl !== undefined || command.curves !== undefined)
+      throw new Error('A Color preset cannot be combined with individual settings.');
+    const targets = colorTargets(next, command);
+    if (targets.some(({ kind }) => kind !== 'adjustment'))
+      throw new Error('Built-in Color presets apply to adjustments only.');
+    const intensity = (command.intensity ?? 100) / 100;
+    const settings = colorAtIntensity(colorPreset(command.preset).color, intensity);
+    for (const { grade } of targets) grade.color = structuredClone(settings);
+    return;
+  }
+  if (command.intensity !== undefined) throw new Error('Color intensity requires a built-in preset.');
   const settings = listed<ScalarColorSetting>(command.settings);
   const bands = Object.entries(command.hsl ?? {}) as [HslBand, HslSettings[HslBand] | null][];
   const curves = Object.entries(command.curves ?? {}) as [CurveChannel, ColorCurvePoint[] | null][];

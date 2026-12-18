@@ -9,6 +9,7 @@ interface Props {
   title?: string;
   className?: string;
   trigger?: ReactNode;
+  disabled?: boolean;
   /** Called after the popover opens or closes, however it does. */
   onOpenChange?: (open: boolean) => void;
   children: ReactNode | ((close: () => void) => ReactNode);
@@ -20,6 +21,7 @@ export function Popover({
   title = label,
   className = '',
   trigger: triggerContent,
+  disabled = false,
   onOpenChange,
   children,
 }: Readonly<Props>) {
@@ -118,9 +120,12 @@ export function Popover({
         aria-label={label}
         title={title}
         aria-expanded={open}
+        aria-disabled={disabled || undefined}
         aria-controls={contentId}
+        tabIndex={disabled ? -1 : undefined}
         onClick={(event) => {
           event.preventDefault();
+          if (disabled) return;
           if (open) close();
           else setOpen(true);
         }}

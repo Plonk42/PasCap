@@ -1,0 +1,100 @@
+.color-presets {
+  display: inline-flex;
+}
+
+.editor-popover.color-presets-popover > summary.editor-popover-trigger {
+  display: inline-flex;
+  align-items: center;
+  width: auto;
+  height: 24px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 4px;
+  color: #b1d8bc;
+  font-size: 10px;
+}
+
+.editor-popover.color-presets-popover > summary[aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.section-keyframe-line:has(> .color-presets) {
+  container: color-presets-line / inline-size;
+}
+
+@container color-presets-line (width < 280px) {
+  .section-keyframe-line > .color-presets {
+    flex-basis: 100%;
+    justify-content: flex-end;
+  }
+}
+
+.color-presets-panel {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.color-presets-options {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.color-presets-options legend {
+  margin-bottom: 2px;
+  padding: 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.editor-popover-content .color-presets-options label {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: inherit;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.editor-popover-content .color-presets-options input[type='radio'] {
+  width: auto;
+  margin: 2px 0 0;
+}
+
+.color-presets-options small {
+  display: block;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.color-presets-intensity {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.color-presets-intensity label {
+  font-size: 12px;
+}
+
+.color-presets-intensity .value-control {
+  grid-column: 1 / -1;
+}
+
+.color-presets-keyframes {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.color-presets-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

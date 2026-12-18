@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { colorCurveSchema, CURVE_CHANNELS, HSL_BANDS, hslBandSchema } from './advanced-color.js';
 import { COLOR_CONTROLS, colorSchema, NEUTRAL_COLOR } from './color.js';
+import { colorPresetIdSchema } from './color-presets.js';
 import { described } from './described.js';
 import { detailSchema } from './detail.js';
 import { GRADE_SETTINGS, gradeSettingSchema } from './grade.js';
@@ -138,7 +139,7 @@ export const editCommandSchema = z.discriminatedUnion('type', [
   ),
   command(
     'color-patch',
-    "Change Color settings of clips' grades or of an adjustment: a listed setting takes its value, null returns it to neutral, and settings left out keep theirs. Rejected as a whole while a listed scalar setting has keyframes on a target: change those with layer-key-set.",
+    "Change Color settings of clips' grades or of an adjustment: a listed setting takes its value, null returns it to neutral, and settings left out keep theirs. For listed scalar settings, reject the whole command if a target has keyframes for one; use layer-key-set instead. Or replace an adjustment's Color with a built-in preset at an Intensity; existing keyframes remain.",
     {
       clipIds: described(
         z.array(idSchema).min(1).optional(),
@@ -156,6 +157,14 @@ export const editCommandSchema = z.discriminatedUnion('type', [
       curves: described(
         z.partialRecord(z.enum(CURVE_CHANNELS), colorCurveSchema.nullable()).optional(),
         'Curves (master, red, green, blue): 2–16 control nodes {x, y} in 0–1 with inputs strictly ascending from 0 to 1, or null for identity (0,0), (0.5,0.5), (1,1).',
+      ),
+      preset: described(
+        colorPresetIdSchema.optional(),
+        'Built-in Color preset (Natural, Bright alpine or Soft); adjustment targets only, replaces the whole base Color.',
+      ),
+      intensity: described(
+        z.number().min(0).max(100).optional(),
+        'With preset: 0–100%, default 100. Scales from neutral; Contrast and Saturation scale geometrically.',
       ),
     },
   ),

@@ -256,6 +256,21 @@ Auto and Auto white balance write **clip grades only** (#285): as clip values or
 at the playhead. There is no Auto on items. The Track source grades each clip of the track on its
 own, and the track-level compromise grade is removed with track Color.
 
+## Built-in adjustment presets
+
+The Color keyframe line offers **Natural**, **Bright alpine** and **Soft** for an adjustment.
+The preset popover previews a complete Color from neutral to the preset with **Intensity**; 0%
+is neutral and 100% is the preset. **Apply** replaces the adjustment's base Color in one Undo
+step, while existing keyframes remain unchanged and continue to override their animated
+settings. Cancel, Escape and clicking elsewhere discard the preview. Presets are ordinary Color
+values: they add no project fields, registry, render path or dependency on the preset list.
+
+The assistant applies the same built-ins with `color-patch`, `adjustmentId`, a `preset` id and
+optional `intensity` from 0 to 100 (default 100). Presets are adjustment-only and cannot be
+combined with individual Color fields in one command. The defined values are gentle starting
+points, not a claim that they match any particular footage; tune them against approved reference
+media before treating them as accepted looks.
+
 ## Assistant
 
 - **Clip grades (owner, implemented):** the patch commands take several clips (`color-patch` and

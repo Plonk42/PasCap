@@ -21,6 +21,7 @@ import { adjustmentLabel } from './adjustment-ui.js';
 import { TrackAnimationControls } from './AnimationControls.js';
 import { AutoAdjust } from './AutoAdjust.js';
 import { AutoWhiteBalance } from './AutoWhiteBalance.js';
+import { ColorPresets } from './ColorPresets.js';
 import { followedBoundary, selectionClick, type SelectionClick } from './boundary-selection.js';
 import { ClipSourceRange } from './ClipSourceRange.js';
 import { COLOR_GROUPS, colorGroupResetCommands, colorResetCommands } from './color-reset.js';
@@ -412,6 +413,14 @@ function ColorSection({
             layout={layout}
             assets={assets}
             playhead={playhead}
+            disabled={disabled}
+            onEdit={onEdit}
+          />
+        )}
+        {!isClipOwner(layer) && layer.adjustmentId && (
+          <ColorPresets
+            adjustmentId={layer.adjustmentId}
+            hasKeyframes={layer.keyframes.length > 0}
             disabled={disabled}
             onEdit={onEdit}
           />

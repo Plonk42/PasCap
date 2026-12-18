@@ -122,6 +122,9 @@ of similar recordings to one that looks and returns the chosen ranges with reaso
   fades a track's opening or closing fade. To copy a look onto other clips, list its changed
   settings and null those the targets change that it leaves neutral. A keyed setting follows
   its keyframes, so change those instead (layer-key-set).
+- For a gentle shared look, color-patch an adjustment with preset natural, bright-alpine or
+  soft and optional intensity from 0 to 100 (default 100). A preset replaces its complete base
+  Color; existing keyframes remain. Do not stack presets to build a look.
 - To animate, layer-key-set keys several settings at one frame in one command, with one Easing
   (hold keeps a value until the next keyframe) or one per setting; settings left out keep what
   they have there, and null disables one. With clipId or adjustmentId it keys a grade; with
