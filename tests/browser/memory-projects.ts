@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import type { Brief, CheckpointSummary } from '../../src/shared/assistant-session.js';
+import { briefSchema, type BriefInput, type CheckpointSummary } from '../../src/shared/assistant-session.js';
 import { createProject, projectSchema, type ProjectDocument } from '../../src/shared/model.js';
 import type { OperationOutput } from '../../src/shared/operations/index.js';
 import { calculateLayout } from '../../src/shared/timeline.js';
@@ -24,13 +24,13 @@ export interface MemorySession {
 }
 
 /** A session the editor's Hand off started, as session_start reports it. */
-function startedSession(projectId: string, brief: Brief): NonNullable<MemorySession['view']> {
+function startedSession(projectId: string, brief: BriefInput): NonNullable<MemorySession['view']> {
   return {
     projectId,
     startedAt: '2026-10-21T10:00:00.000Z',
     startedBy: 'user',
     lastActivityAt: '2026-10-21T10:00:00.000Z',
-    brief,
+    brief: briefSchema.parse(brief),
     checkpointId: '2026-10-21T10-00-00-000Z-memory',
     edits: [],
     endedAt: null,
@@ -116,10 +116,6 @@ export async function memoryProjects(page: Page, initial: ProjectDocument): Prom
   };
   // The waveform of a placed synthetic music fixture is a read of its prepared cache.
   await page.route('**/api/ops/music_waveform', (route) => route.continue());
-  // Color → Match renders its reference frame from a prepared synthetic recording's proxy.
-  await page.route('**/api/ops/reference_still', (route) => route.continue());
-  // No style is registered: Auto and Hand off offer the generic look only.
-  await page.route('**/api/ops/list_styles', (route) => route.fulfill({ json: { styles: [] } }));
   await page.route(
     /\/api\/ops\/(session_status|session_start|session_end|checkpoint|checkpoint_restore|checkpoint_copy|hand_off_readiness)$/,
     async (route) => {
@@ -127,7 +123,7 @@ export async function memoryProjects(page: Page, initial: ProjectDocument): Prom
       const body = route.request().postDataJSON() as {
         projectId: string;
         expectedRevision?: number;
-        brief?: Brief;
+        brief?: BriefInput;
         title?: string;
         label?: string | null;
         checkpointId?: string;

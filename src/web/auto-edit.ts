@@ -28,8 +28,7 @@ export const TRANSITION_LABELS: Readonly<Record<AutoEditChoices['transitions'], 
   soft: 'Soft',
 };
 export const GRADE_LABELS: Readonly<Record<AutoEditChoices['grade'], string>> = {
-  match: 'Auto + match',
-  auto: 'Auto only',
+  auto: 'Auto per clip',
   none: 'None',
 };
 
@@ -51,8 +50,5 @@ export function alignmentLine(report: AutoEditReport): string | null {
 export function gradeLine(report: AutoEditReport): string {
   const { grade } = report;
   if (grade.choice === 'none') return 'Clip grades left neutral';
-  if (grade.style) return `Every clip matched to the style ${grade.style.name}`;
-  if (grade.hero)
-    return `Auto per clip, then matched to clip ${report.clips.findIndex((clip) => clip.clipId === grade.hero!.clipId) + 1} (${grade.hero.recording})`;
   return 'Auto per clip';
 }

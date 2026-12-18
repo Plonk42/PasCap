@@ -1,6 +1,6 @@
 import type { z } from 'zod';
 import { autoEdit, autoEditResult, autoEditStart } from './auto-edit.js';
-import { browseFootage, browseMusic, browseRoots, browseStyleReferences } from './browse.js';
+import { browseFootage, browseMusic, browseRoots } from './browse.js';
 import { describeProject } from './describe-project.js';
 import { describeRecording } from './describe-recording.js';
 import { describeTrack } from './describe-track.js';
@@ -9,7 +9,7 @@ import { estimate } from './estimate.js';
 import { exportPreflight, startExport, startReference } from './exports.js';
 import { renderFullFrame } from './full-frame.js';
 import { handOffReadiness } from './hand-off.js';
-import { listImages, registerImagePath, registerImages } from './images.js';
+import { listImages } from './images.js';
 import { cancelJob, getJob, listJobs } from './jobs.js';
 import { listProjects } from './list-projects.js';
 import { checkAlignment, musicAnalysis, snapCutsToBeats } from './music.js';
@@ -23,7 +23,7 @@ import {
   relinkMusic,
 } from './music-library.js';
 import { musicWaveform } from './music-waveform.js';
-import { compareRecordings, recordingSheet, referenceStill, still, timelineSheet } from './pictures.js';
+import { compareRecordings, recordingSheet, still, timelineSheet } from './pictures.js';
 import { createProject, deleteProject, importProject, loadProject, projectSummaries, saveProject } from './projects.js';
 import {
   analyzeMotion,
@@ -45,7 +45,6 @@ import {
   sessionStart,
   sessionStatus,
 } from './sessions.js';
-import { createStyle, deleteStyle, listStyles } from './styles.js';
 
 /** Every operation of the service; one that is not listed here does not exist. */
 export const operations = [
@@ -69,10 +68,8 @@ export const operations = [
   still,
   timelineSheet,
   recordingSheet,
-  referenceStill,
   compareRecordings,
   estimate,
-  listStyles,
   autoEdit,
   autoEditStart,
   autoEditResult,
@@ -86,7 +83,6 @@ export const operations = [
   browseRoots,
   browseFootage,
   browseMusic,
-  browseStyleReferences,
   listRecordings,
   registerRecordings,
   registerRecordingPath,
@@ -104,10 +100,6 @@ export const operations = [
   musicAnalysisStatus,
   analyzeMusic,
   listImages,
-  registerImages,
-  registerImagePath,
-  createStyle,
-  deleteStyle,
   listJobs,
   getJob,
   cancelJob,

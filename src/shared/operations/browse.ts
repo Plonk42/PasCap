@@ -1,11 +1,6 @@
 import { z } from 'zod';
 import { described } from '../described.js';
-import {
-  audioDirectorySchema,
-  footageDirectorySchema,
-  footageRootSchema,
-  referenceDirectorySchema,
-} from '../footage.js';
+import { audioDirectorySchema, footageDirectorySchema, footageRootSchema } from '../footage.js';
 import { defineOperation } from './spec.js';
 
 /** A typed or browsed path on this machine. */
@@ -21,8 +16,7 @@ const browseInput = z
 export const browseRoots = defineOperation({
   name: 'browse_roots',
   title: 'List footage roots',
-  description:
-    'The approved folders the import and style dialogs may browse, with whether each is available on this machine.',
+  description: 'The approved folders the import dialog may browse, with whether each is available on this machine.',
   input: z.object({}).strict(),
   output: z.object({ roots: z.array(footageRootSchema).max(32) }).strict(),
   access: 'read',
@@ -32,7 +26,7 @@ export const browseRoots = defineOperation({
 export const browseFootage = defineOperation({
   name: 'browse_footage',
   title: 'Browse footage',
-  description: 'One folder of an approved root: its subfolders, video recordings and images, read in place.',
+  description: 'One folder of an approved root: its subfolders and video recordings, read in place.',
   input: browseInput,
   output: footageDirectorySchema,
   access: 'read',
@@ -45,17 +39,6 @@ export const browseMusic = defineOperation({
   description: 'One folder of an approved root: its subfolders and audio files, read in place.',
   input: browseInput,
   output: audioDirectorySchema,
-  access: 'read',
-  audience: ['editor'],
-});
-
-export const browseStyleReferences = defineOperation({
-  name: 'browse_style_references',
-  title: 'Browse style references',
-  description:
-    'One folder of an approved root: its subfolders, videos and stills that could become references of a new style.',
-  input: browseInput,
-  output: referenceDirectorySchema,
   access: 'read',
   audience: ['editor'],
 });

@@ -93,6 +93,12 @@ data separately.
    the selection header). If clips use it, PasCap asks first and removes them
    too; Undo restores everything. The original file and prepared media are kept.
 
+A project saved by an earlier PasCap that imported still images keeps them: the Media panel
+lists them under **Images** (shown only when the project has some). Choose one to view it in
+Source preview, or its trash button to remove it from the project; the original image is kept.
+Images can no longer be imported, and an image whose original was moved or changed shows
+**Original missing**.
+
 **Other location**, at the bottom of the locations, imports a path you type: a video
 or music recording, or a folder, which recursively imports every video recording in
 it and can queue substantial work. Use it deliberately, with a narrow folder.
@@ -566,52 +572,6 @@ change it later. The correction belongs to the clip, so it follows the shot when
 or reorder clips. Adjustments have no Auto: set their sliders yourself. See
 [Auto adjust](design/AUTO_ADJUST.md).
 
-### Match colors to a reference
-
-**Match**, the first section of the **Color** tab for a clip, grades clips so they look like a
-**reference**:
-
-- a **timeline frame**, as its grade shows it: put the playhead on it and choose **Use playhead
-  frame**, or right-click a clip and choose **Use as color reference** (its frame at the
-  playhead, or its middle frame when the playhead is elsewhere);
-- a **recording frame**, as shot: in **Source preview**, choose **Use as reference** at the
-  frame shown;
-- an **image**, as shot: import JPEG stills with **Import** (the **Images** filter of the
-  Import dialog), then choose one in the **Images** section of the Media library to see it in
-  **Source preview** and choose **Use as reference** there, or choose it under
-  **Styles**. Images stay where they are, are never copied or changed, and never go on the
-  timeline; **Remove from project** takes one out of the library;
-- one of your **styles**, the look of your own finished edits: open **Styles**, choose one, or
-  **Manage styles…** to register a style from up to 8 of your finished videos or JPEG stills in
-  the footage folders (read where they are, never copied or changed) or delete one.
-
-The section shows the reference with its image and remembers it for the project in this
-browser, while you select other clips. Hold the image to see the reference in the preview at
-full size, as the export renders it, and release to see your clip again. Then select the clip to
-match, put the playhead on the
-frame that should look like the reference, and choose **Match**. With several clips selected
-(Ctrl-click), **Match N clips** matches each one, at the playhead when it is over the clip,
-otherwise at its middle frame. A clip is never matched at the reference frame itself.
-
-Match compares the two frames. When they show the same scene, such as two moments of one flight
-over the same ridge, it matches them picture to picture. When the scenes differ, it gives the
-clip the reference's light and look instead: copying the statistics of a sky onto a forest
-would darken or wash it out. A line under the result says which it did.
-
-The result is previewed in the image. **Intensity** moves each clip from its grade (0%) to the
-match (100%). **Apply** sets the twelve settings Auto sets in each clip's grade in one Undo step,
-or with **Keyframe at playhead** keys them there for one clip, so you can match a clip at
-several frames whose light changes. Animated settings are left unchanged and listed. A clip
-whose HSL, curves, HDR or Local contrast you never changed also takes the reference's (HSL
-without its hue shifts), plus red,
-green and blue curves for what the settings cannot match, such as cool shadows under warm
-highlights; the line **Also sets …** names them. What you set yourself is never changed, and
-keyframes never set them. A clip taking HDR or Local contrast exports on the slower composited
-path, like the reference.
-Matching the shots of a sequence to one hero, then giving their shared look to one adjustment
-over them, keeps later changes to the look in one place. See
-[Color match](design/COLOR_MATCH.md).
-
 ### HDR
 
 **HDR**, in the Effects group of the **Color** tab, opens shadows and recovers highlights
@@ -1037,8 +997,7 @@ Auto edit too. In its **Auto edit** section choose:
   **By energy** (the liveliest shots on the loudest music).
 - **Transitions**: **Mixed** (cuts, dissolves in quiet sections and between takes of one subject,
   fades through black in silences), **Cuts only**, or **Soft** (dissolves everywhere but at peaks).
-- **Grade**: **Auto + match** (Auto on each clip, then every clip matched to the chosen **Look**,
-  else to the clip most like the others), **Auto only**, or **None**.
+- **Grade**: **Auto per clip** or **None**.
 
 Then choose **Auto edit**. It uses prepared recordings whose camera motion is analyzed and, to cut
 on the music, analyzed music: **What PasCap can use** prepares and analyzes what is missing.

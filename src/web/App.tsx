@@ -11,7 +11,7 @@ import {
 import type { GpuComparison, GpuCompositionComparison } from '../preview/compositor.js';
 import type { OriginalMode, PreviewDiagnostics, PreviewEngine } from '../preview/engine.js';
 import type { AudioAsset } from '../shared/audio.js';
-import type { Brief } from '../shared/assistant-session.js';
+import type { BriefInput } from '../shared/assistant-session.js';
 import type { ColorSettings } from '../shared/color.js';
 import { applyCommand, EditHistory, type EditCommand } from '../shared/commands.js';
 import type { ExportProfile } from '../shared/export.js';
@@ -23,7 +23,6 @@ import {
   type MediaSelections,
 } from '../shared/media-selection.js';
 import type { MediaAsset, MediaJob } from '../shared/media.js';
-import type { ImageAsset, ImageRegistration } from '../shared/images.js';
 import {
   createClip,
   createLayer,
@@ -83,7 +82,7 @@ import {
 import { previewCommands, registerLivePreview } from './live-preview.js';
 import { MediaLibrary, type MediaReveal, type ReviewTarget } from './MediaLibrary.js';
 import { nextLayerName } from './move-to-track.js';
-import type { ImageImportResult, ImportActions, ImportKind, ImportResult, RelinkTarget } from './ImportDialog.js';
+import type { ImportActions, ImportKind, ImportResult, RelinkTarget } from './ImportDialog.js';
 import { useProjectImages } from './images.js';
 import { MusicControls, MusicPlayheadContext, type MusicBoundaryRequest } from './MusicControls.js';
 import { addMusicRangeEdit, musicAddTarget, nextMusicSelection } from './music-ui.js';
@@ -298,23 +297,6 @@ function splitAdjustmentAt(
   } catch (cause) {
     return message(cause, 'Cannot split this adjustment.');
   }
-}
-
-const FAILED_IMAGE_IMPORT: ImageImportResult = { ok: false, added: 0, rejected: [], rejectedPaths: [] };
-
-function imageImportResult({ images, errors }: ImageRegistration): ImageImportResult {
-  return {
-    ok: true,
-    added: images.length,
-    rejected: errors.map((issue) => `${issue.path.split('/').at(-1)}: ${issue.message}`),
-    rejectedPaths: errors.map((issue) => issue.path),
-  };
-}
-
-/** The project with these registered images in its library. */
-function withImages(project: ProjectDocument, images: readonly ImageAsset[]): ProjectDocument {
-  const imageIds = [...new Set([...project.media.imageIds, ...images.map((image) => image.id)])];
-  return { ...project, media: { ...project.media, imageIds } };
 }
 
 function handOffBlocked(save: SaveState, drafting: boolean): string | null {
@@ -1892,23 +1874,10 @@ export function App() {
     });
     return result.ok && result.value;
   };
-  const importImages = async (operation: () => Promise<ImageRegistration>): Promise<ImageImportResult> => {
-    if (!current.current) {
-      setActionError('Create or open a project before importing images.');
-      return FAILED_IMAGE_IMPORT;
-    }
-    const result = await act(operation);
-    if (!result.ok) return FAILED_IMAGE_IMPORT;
-    projectImages.add(result.value.images);
-    if (result.value.images.length && current.current) commit(withImages(current.current, result.value.images));
-    return imageImportResult(result.value);
-  };
   const importActions: ImportActions = {
     registerVideos: (paths) =>
       importOriginals(() => callOperation('register_recordings', { paths: [...paths] }, IMPORT_OPTIONS)),
     registerMusic: (path) => importMusic(() => callOperation('register_music', { path }, IMPORT_OPTIONS)),
-    registerImages: (paths) =>
-      importImages(() => callOperation('register_images', { paths: [...paths] }, IMPORT_OPTIONS)),
     importFolder: (directory) =>
       importOriginals(() => callOperation('import_recording_folder', { directory }, IMPORT_OPTIONS)),
     importVideoPath: (path) =>
@@ -1925,7 +1894,6 @@ export function App() {
         };
       }),
     importMusicPath: (path) => importMusic(() => callOperation('register_music_path', { path }, IMPORT_OPTIONS)),
-    importImagePath: (path) => importImages(() => callOperation('register_image_path', { path }, IMPORT_OPTIONS)),
   };
   const openMedia = (focusSearch = false): void => {
     workspace.update({ mediaOpen: true, ...(workspace.viewport.width < 980 ? { inspectorOpen: false } : {}) });
@@ -2074,7 +2042,7 @@ export function App() {
       await assistant.refresh();
     });
   };
-  const handOff = async (brief: Brief): Promise<boolean> =>
+  const handOff = async (brief: BriefInput): Promise<boolean> =>
     (
       await act(async () => {
         if (!current.current) throw new Error('Open a project before handing it off.');
@@ -2636,7 +2604,6 @@ export function App() {
                     key={imageAsset.id}
                     image={imageAsset}
                     missing={projectImages.missing.has(imageAsset.id)}
-                    projectId={project?.id ?? null}
                     onClose={closeReview}
                   />
                 )}
@@ -2666,7 +2633,6 @@ export function App() {
                     targetLayer={targetLayer}
                     selectionDone={project?.selectsDone.includes(reviewAsset.id) ?? false}
                     onSelectionDone={(done) => edit({ type: 'select-done', mediaId: reviewAsset.id, done }, true)}
-                    projectId={project?.id ?? null}
                   />
                 )}
               </Suspense>
@@ -2762,7 +2728,6 @@ export function App() {
                   <Inspector
                     project={visible}
                     assets={assets}
-                    images={projectImages.images}
                     selectedClipId={selectedId}
                     selectedClipIds={clipGroup.group}
                     selectedAdjustmentIds={adjustmentGroup.group}

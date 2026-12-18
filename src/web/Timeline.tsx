@@ -2160,7 +2160,6 @@ export function Timeline(props: Readonly<Props>) {
           }}
           assets={assets}
           project={project}
-          playhead={frame}
           selected={gradeSelection}
           copiedGrade={copiedGrade}
           onCopyGrade={setCopiedGrade}

@@ -285,7 +285,7 @@ const baseProjectSchema = z
           .array(idSchema)
           .max(10_000)
           .refine((ids) => new Set(ids).size === ids.length, { message: 'Audio library IDs must be unique.' }),
-        /** Still images, which Color → Match can take as references; they never render or export. */
+        /** Existing still-image assets, which do not render or export. */
         imageIds: z
           .array(idSchema)
           .max(1_000)

@@ -91,8 +91,6 @@ export const AUTO_EDIT = Object.freeze({
   /** Opening fade: up to the first beat, within these frames; closing fade: one bar within these seconds. */
   openingFade: { minimum: 8, maximumSeconds: 2 },
   closingFade: { minimumSeconds: 0.5, maximumSeconds: 3 },
-  /** Hero of a matched grade: clips at least this share as alike as the most alike one. */
-  heroShare: 0.8,
   /**
    * Pace multipliers tried, in order: the strong candidates near the pace asked, then every candidate from the pace
    * asked to slower and faster ones, until the footage fills the cut.

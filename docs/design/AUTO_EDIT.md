@@ -2,14 +2,14 @@
 
 Auto edit builds a complete first cut **without an LLM**: one deterministic algorithm chaining the
 analyses PasCap already has (steady ranges and shot kinds, flight data, kept ranges, music
-analysis, Auto, Match) into shot selection, ordering, cut lengths on the music, transitions, fades
-and grading. The same project, brief and choices always give the same cut. The user, or an
+analysis and Auto) into shot selection, ordering, cut lengths on the music, transitions, fades
+and optional grading. The same project, brief and choices always give the same cut. The user, or an
 assistant with a few pictures, then judges what PasCap cannot see: subjects and composition.
 
 Owner decisions (2026-11-20): the editor builds the cut in a **copy** of the project; flight order
 by default with an energy order as an option; music the brief names is placed when the timeline
-lacks it; the default grade is Auto per clip then a match to a representative clip; flight order
-comes from recording names (no capture time is stored); no pattern recognition or image model.
+lacks it; Auto per clip is the default grade, with neutral grades as an option; flight order comes
+from recording names (no capture time is stored); no pattern recognition or image model.
 
 ## Where it runs
 
@@ -34,14 +34,17 @@ One pipeline (`src/server/auto-edit.ts`, pure stages in `src/shared/auto-edit/`)
 
 Results are kept in `<dataDir>/auto-edit/<job id>.json` (the 30 newest), never in projects.
 Nothing is imported, prepared, exported or deleted, and the project schema is unchanged; the brief
-gained the optional `musicId`.
+input accepts the optional `musicId`. New briefs refuse a style ID, saying saved styles were removed;
+older saved results
+with the retired Match grade choice still open and report as Auto.
 
 ## Inputs
 
-The **brief** (`briefSchema`): `musicTrackId` or `musicId` (the music), `targetSeconds`, the
-steady-range limits, `maxClips` and `style`; its `notes` are for the assistant only. The
+The **brief input**: `musicTrackId` or `musicId` (the music), `targetSeconds`, the
+steady-range limits and `maxClips`; its `notes` are for the assistant only. The
 **choices** (`autoEditChoicesSchema`): `pace` (calm, balanced, energetic), `order` (flight,
-energy), `transitions` (auto, cuts, soft), `grade` (match, auto, none) and `variant` (0–99).
+energy), `transitions` (auto, cuts, soft), `grade` (auto, none) and `variant` (0–99). The
+persisted legacy brief parser retains its old `style` field solely to read saved results.
 
 ## Pipeline
 
@@ -73,8 +76,8 @@ Each candidate's proxy is decoded at three frames (`pictureShares`: 1/6, 1/2, 5/
 analysis size, RGBA) and its middle frame as full-size luma, one recording at a time on the still
 renderer's queue. They give the share of clipped (any channel ≥ `clippedCode`) and crushed (luma ≤
 `crushedCode`) pixels, the encoded luma spread (p95 − p5), Hasler–Süsstrunk colorfulness, the
-detail estimate's softness, and each frame's coarse log-luma layout (`frameLayout`, as Match's
-scene likeness reads it).
+detail estimate's softness, and each frame's coarse log-luma layout (`frameLayout`), used to
+group alike takes.
 
 ### Quality, energy, establishing
 
@@ -166,11 +169,7 @@ After the cut, on the in-memory project, by calling `estimate` as the assistant 
 at a time (a failing group is retried clip by clip and the failures noted):
 
 - **none**: neutral clip grades.
-- **auto**: `auto-adjust` with `applyAs: shots`, one clip grade per clip.
-- **match** (default): with the brief's style, `match` of every clip to it; else Auto per clip,
-  then `match` of every other clip to a **hero**: among the clips whose mean scene likeness to the
-  others is at least `heroShare` (0.8) of the highest, the one with the best quality times one minus
-  its exposure risk.
+- **auto** (default): `auto-adjust` with `applyAs: shots`, one clip grade per clip.
 
 Grades stay static; Detail stays neutral.
 
@@ -180,13 +179,12 @@ Grades stay static; Detail stays neutral.
 edit placed it), each clip (recording, source range, project frames, section, kind, quality and
 reasons), transition counts, boundaries within a frame of a beat, downbeat or strong hit, alike
 takes left out, steady ranges left out with their reason (the first 40 and their count), skipped
-recordings, the grade (clips graded, hero or style, failures) and notes.
+recordings, the grade (choice, clips graded and failures) and notes.
 
 ## Cost
 
-Pictures take about 0.3 s per steady range, Auto about 1.6 s per clip and the match about 0.75 s per
-clip on the still renderer's serial queue: about a minute and a half for a 34-clip cut of 45 steady
-ranges. Planning itself takes well under a second.
+Pictures take about 0.3 s per steady range and Auto about 1.6 s per clip on the still renderer's
+serial queue. Planning itself takes well under a second.
 
 ## Limits
 

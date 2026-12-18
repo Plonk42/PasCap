@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { applyCommand } from '../../src/shared/commands.js';
 import { DEFAULT_AUTO_EDIT_CHOICES } from '../../src/shared/auto-edit/options.js';
 import { briefSchema } from '../../src/shared/assistant-session.js';
+import { autoEditResultSchema } from '../../src/shared/auto-edit/result.js';
 import { createProject, projectSchema, type MusicLane, type ProjectDocument } from '../../src/shared/model.js';
 import { MUSIC_SAMPLES_PER_FRAME } from '../../src/shared/music-format.js';
 import { calculateLayout } from '../../src/shared/timeline.js';
@@ -118,7 +119,6 @@ function context(document: ProjectDocument, options: { analyzed?: boolean } = {}
       lumaFrames: async (mediaId: string, frames: number[]) =>
         frames.map((frame) => lumaOf(scene(RECORDINGS.indexOf(mediaId) * 10 + Math.floor(frame / 400), frame))),
     },
-    styles: { get: async (id: string) => ({ id, name: 'Style', look: null }) },
     jobs,
     autoEdits: {
       save: async (result: AutoEditResult) => {
@@ -145,8 +145,7 @@ describe('auto edit operation', () => {
     expect(report.music).toEqual({ trackId: 'auto-music', recording: 'Song.mp3', placed: true, analyzed: true });
     expect(report.clips.length).toBeGreaterThan(3);
     expect(report.alignment!.onBeat).toBe(report.alignment!.boundaries);
-    expect(report.grade.choice).toBe('match');
-    expect(report.grade.hero).not.toBeNull();
+    expect(report.grade.choice).toBe('auto');
     expect(report.grade.failed).toBeNull();
     const built = result.commands.reduce((current, command) => applyCommand(current, command), document);
     expect(calculateLayout(built).duration).toBe(report.duration.frames);
@@ -163,7 +162,7 @@ describe('auto edit operation', () => {
     const document = project([lane()]);
     const { context: fake, saved } = context(document);
     const auto = await runners.auto_edit(fake, { projectId: 'flight', ...choices, grade: 'auto', apply: false });
-    expect(auto.report.grade).toMatchObject({ choice: 'auto', hero: null });
+    expect(auto.report.grade.choice).toBe('auto');
     expect(auto.report.music).toMatchObject({ trackId: 'music-1', placed: false });
     const none = await runners.auto_edit(fake, { projectId: 'flight', ...choices, grade: 'none', apply: false });
     expect(none.commands.some((command) => command.type === 'color-patch')).toBe(false);
@@ -236,6 +235,30 @@ describe('auto edit operation', () => {
     const kept = results.get(again.job.id)!;
     expect(kept.projectId).toBe('flight');
     expect(projectSchema.parse(kept.document).id).toBe('flight');
+    // A result kept by an earlier version, graded by the retired Match to a reference clip and a style.
+    const reopenedLegacy = autoEditResultSchema.parse({
+      ...kept,
+      brief: { ...kept.brief, style: 'legacy-style' },
+      choices: { ...kept.choices, grade: 'match' },
+      report: {
+        ...kept.report,
+        choices: { ...kept.report.choices, grade: 'match' },
+        grade: {
+          ...kept.report.grade,
+          choice: 'match',
+          hero: { clipId: kept.report.clips[0]!.clipId, recording: kept.report.clips[0]!.recording },
+          style: { id: 'legacy-style', name: 'Evening lake' },
+        },
+      },
+    });
+    expect(reopenedLegacy.brief.style).toBe('legacy-style');
+    expect(reopenedLegacy.choices.grade).toBe('auto');
+    expect(reopenedLegacy.report.choices.grade).toBe('auto');
+    expect(reopenedLegacy.report.grade).toEqual({
+      choice: 'auto',
+      clips: kept.report.grade.clips,
+      failed: kept.report.grade.failed,
+    });
     expect(saved).toHaveLength(1);
   });
 });

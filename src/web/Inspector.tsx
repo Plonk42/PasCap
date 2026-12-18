@@ -13,7 +13,6 @@ import { applyCommand, type EditCommand } from '../shared/commands.js';
 import { COLOR_CONTROLS, NEUTRAL_COLOR, type ScalarColorSetting } from '../shared/color.js';
 import { gradeColorAt, type Adjustment } from '../shared/grade.js';
 import { activeLayerSetting, hasLayerKeys, isKeyframeFrame } from '../shared/keyframes.js';
-import type { ImageAsset } from '../shared/images.js';
 import type { MediaAsset } from '../shared/media.js';
 import type { ProjectDocument, Transition, VideoClip, VideoLayer } from '../shared/model.js';
 import { calculateLayout, transitionOffset, type PlacedClip, type TimelineLayout } from '../shared/timeline.js';
@@ -24,7 +23,6 @@ import { AutoAdjust } from './AutoAdjust.js';
 import { AutoWhiteBalance } from './AutoWhiteBalance.js';
 import { followedBoundary, selectionClick, type SelectionClick } from './boundary-selection.js';
 import { ClipSourceRange } from './ClipSourceRange.js';
-import { ColorMatchSection } from './ColorMatch.js';
 import { COLOR_GROUPS, colorGroupResetCommands, colorResetCommands } from './color-reset.js';
 import { DetailSection } from './DetailControls.js';
 import { shortName, sourceSeconds } from './display.js';
@@ -73,10 +71,8 @@ export type { InspectorMode } from './InspectorSection.js';
 interface Props {
   project: ProjectDocument;
   assets: MediaAsset[];
-  /** The registered images of the project's library, which Color → Match can take as references. */
-  images?: readonly ImageAsset[];
   selectedClipId: string | null;
-  /** Clips selected together (Ctrl/Cmd-click), empty with one; Detail and Color → Match edit them all, a grade only one alone. */
+  /** Clips selected together (Ctrl/Cmd-click), empty with one; Detail edits them all, a grade only one alone. */
   selectedClipIds?: readonly string[];
   /** The adjustments selected on the timeline; the Color tab edits one selected alone. */
   selectedAdjustmentIds?: readonly string[];
@@ -102,7 +98,6 @@ interface Props {
 
 const NO_ADJUSTMENTS: readonly string[] = [];
 const NO_CLIPS: readonly string[] = [];
-const NO_IMAGES: readonly ImageAsset[] = [];
 
 const INSPECTOR_MODES: readonly { id: InspectorMode; label: string }[] = [
   { id: 'clip', label: 'Clip' },
@@ -906,7 +901,6 @@ function SourceRangeSection({
 interface ColorTabProps {
   project: ProjectDocument;
   assets: MediaAsset[];
-  images: readonly ImageAsset[];
   /** The selected clip, when it is placed. */
   clip: VideoClip | undefined;
   placed: PlacedClip | undefined;
@@ -1030,27 +1024,7 @@ function ColorTab(props: Readonly<ColorTabProps>) {
     </div>
   );
   const empty = nothingToEdit(clip ? Math.max(1, props.selectedClipCount) : 0, items.length);
-  let matched: readonly string[] = [];
-  if (clip && !items.length) matched = props.selectedClipIds.length ? props.selectedClipIds : [clip.id];
-  const match = matched.length > 0 && (
-    <ColorMatchSection
-      project={project}
-      layout={props.layout}
-      assets={props.assets}
-      images={props.images}
-      playhead={props.frame}
-      clipIds={matched}
-      disabled={drafting}
-      onEdit={onEdit}
-    />
-  );
-  if (empty)
-    return (
-      <>
-        {match}
-        <div className="inspector-empty">{empty}</div>
-      </>
-    );
+  if (empty) return <div className="inspector-empty">{empty}</div>;
   const clipName = asset ? shortName(asset.name) : 'Unavailable recording';
   let owner: ColorOwner;
   let frame: number;
@@ -1081,7 +1055,6 @@ function ColorTab(props: Readonly<ColorTabProps>) {
             <AdjustmentScope item={item!} />,
             <AdjustmentActions item={item!} disabled={drafting} onEdit={onEdit} />,
           )}
-      {match}
       <KeyframeNavigationContext.Provider value={ownerNavigation}>
         <ColorSection
           project={project}
@@ -1127,7 +1100,6 @@ export const Inspector = memo(InspectorPanel);
 function InspectorPanel({
   project,
   assets,
-  images = NO_IMAGES,
   selectedClipId,
   selectedClipIds = NO_CLIPS,
   selectedAdjustmentIds = NO_ADJUSTMENTS,
@@ -1349,7 +1321,6 @@ function InspectorPanel({
           <ColorTab
             project={project}
             assets={assets}
-            images={images}
             clip={clip && placed ? clip : undefined}
             placed={placed}
             asset={asset}

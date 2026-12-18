@@ -1,4 +1,4 @@
-import type { browseFootage, browseMusic, browseRoots, browseStyleReferences } from '../../shared/operations/browse.js';
+import type { browseFootage, browseMusic, browseRoots } from '../../shared/operations/browse.js';
 import type { OperationRunner } from './context.js';
 
 export const runBrowseRoots: OperationRunner<typeof browseRoots> = async ({ footage }) => ({
@@ -10,8 +10,3 @@ export const runBrowseFootage: OperationRunner<typeof browseFootage> = ({ footag
 
 export const runBrowseMusic: OperationRunner<typeof browseMusic> = ({ footage }, { rootId, directory }) =>
   footage.browseAudio(rootId, directory);
-
-export const runBrowseStyleReferences: OperationRunner<typeof browseStyleReferences> = (
-  { footage },
-  { rootId, directory },
-) => footage.browseReferences(rootId, directory);

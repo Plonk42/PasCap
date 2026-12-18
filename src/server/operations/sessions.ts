@@ -10,6 +10,7 @@ import type {
 import { durationOf } from '../../shared/operations/timecode.js';
 import { calculateLayout } from '../../shared/timeline.js';
 import type { AssistantSession } from '../../shared/assistant-session.js';
+import { briefSchema } from '../../shared/assistant-session.js';
 import { assertProjectSources } from '../project-sources.js';
 import { writerOf, type OperationRunner, type ServiceContext } from './context.js';
 import { editChanges, prepareBatch } from './edit.js';
@@ -25,7 +26,7 @@ export const runSessionStart: OperationRunner<typeof sessionStart> = async (
   const session = await sessions.start(
     projectId,
     expectedRevision,
-    brief,
+    briefSchema.parse(brief),
     caller === 'assistant' ? 'assistant' : 'user',
   );
   return view(sessions, session);

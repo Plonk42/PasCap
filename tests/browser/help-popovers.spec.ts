@@ -179,6 +179,7 @@ test('Color, Track and Audio bulk expansion change only their own sections', asy
     await inspectorTab(page, tab);
     // HSL ranges, Color curves and Transform start collapsed: a mixed tab offers Collapse all first.
     await page.getByRole('button', { name: `Collapse all ${tab} sections`, exact: true }).click();
+    if (tab === 'Color') expect(await sections(['match'])).toEqual([null]);
     expect(await sections([...ids])).toEqual(closed);
     await page.getByRole('button', { name: `Expand all ${tab} sections`, exact: true }).click();
     expect(await sections([...ids])).toEqual(open);

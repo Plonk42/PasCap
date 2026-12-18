@@ -2,8 +2,8 @@ import { z } from 'zod';
 import { fingerprintSchema } from './media.js';
 import { idSchema } from './model.js';
 
-/** Registered JPEG stills, read in place: Color → Match can take one as its reference. */
-export const MAX_IMAGES = 10_000;
+/** Registered JPEG stills, read in place in existing projects. */
+const MAX_IMAGES = 10_000;
 export const IMAGE_FORMATS = ['jpeg'] as const;
 export type ImageFormat = (typeof IMAGE_FORMATS)[number];
 
@@ -28,14 +28,6 @@ export const imagesFileSchema = z
     images: z.array(imageAssetSchema).max(MAX_IMAGES),
   })
   .strict();
-
-export const imageRegistrationSchema = z
-  .object({
-    images: z.array(imageAssetSchema),
-    errors: z.array(z.object({ path: z.string(), message: z.string() }).strict()),
-  })
-  .strict();
-export type ImageRegistration = z.infer<typeof imageRegistrationSchema>;
 
 export const IMAGE_MIME: Record<ImageFormat, string> = { jpeg: 'image/jpeg' };
 

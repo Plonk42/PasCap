@@ -299,7 +299,7 @@ describe('approved footage-root configuration', () => {
 });
 
 describe('metadata-only single-directory footage browsing', () => {
-  it('naturally sorts directories before videos and images, ignores other entries and never reads/probes/prepares originals', async () => {
+  it('naturally sorts directories before videos, ignores other entries and never reads/probes/prepares originals', async () => {
     const { sources, outside, config } = await setup();
     const directories = ['Flight 10', 'Flight 2'];
     await Promise.all(directories.map((name) => fs.mkdir(path.join(sources, name))));
@@ -319,7 +319,7 @@ describe('metadata-only single-directory footage browsing', () => {
       rootId: 'root-0',
       directory: sources,
       parent: null,
-      ignored: 6,
+      ignored: 7,
       truncated: false,
       warnings: [],
     });
@@ -330,7 +330,6 @@ describe('metadata-only single-directory footage browsing', () => {
       ['Clip 2.mp4', 'video'],
       ['Clip 10.MOV', 'video'],
       ['Clip 20.MP4', 'video'],
-      ['photo.JPG', 'image'],
     ]);
     expect(result.entries.filter((entry) => entry.kind === 'directory').every((entry) => entry.size === null)).toBe(
       true,

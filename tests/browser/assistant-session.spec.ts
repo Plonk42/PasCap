@@ -279,7 +279,7 @@ test('hands off with a brief after showing what the assistant can use, then open
     minFlightSpeed: null,
     maxFlightSpeed: null,
     maxClips: null,
-    // No style is registered: the brief aims at Auto's generic balance.
+    // Legacy saved field; this version always leaves it null.
     style: null,
   });
 

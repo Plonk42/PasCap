@@ -164,9 +164,7 @@ The **brief** is what the user tells the assistant, in the chat or later in the 
 dialog: notes (≤ 2,000 characters), music track, or a music recording of the bin to place when no
 track plays it (`musicId`), target length in seconds, the steady-range
 limits of Source preview (`maxJolts`, `minMovement`, `maxMovement`, `minFlightSpeed`,
-`maxFlightSpeed`), the maximum number of clips and a registered **style**
-([#314](https://github.com/Plonk42/PasCap/issues/314), `list_styles`) the grade should aim at, all
-optional. It carries no permissions:
+`maxFlightSpeed`) and the maximum number of clips, all optional. It carries no permissions:
 the assistant may use every operation. The service applies its limits to `describe_recording` and
 `compare_recordings`, `auto_edit` follows the whole brief but its notes
 ([AUTO_EDIT.md](AUTO_EDIT.md)), and otherwise it only stores and returns it. A session saved before the
@@ -513,17 +511,6 @@ Read; for editor and assistant. Render source frames of one video recording's ed
 | `mediaId` | string           | ID of a prepared video recording.                         |
 | `frames`  | array of integer | Source frames of the recording in the order to show them. |
 
-#### `reference_still`
-
-Read; for editor. Render one source frame of a prepared video recording alone, through a grade's Color and a clip's Detail, as the export composes them (HDR, Local contrast and Detail included), at the 1280 × 720 still size: Color → Match's reference.
-
-| Input         | Type    | Description                                           |
-| ------------- | ------- | ----------------------------------------------------- |
-| `mediaId`     | string  | ID of a prepared video recording.                     |
-| `sourceFrame` | integer | Source frame of the recording.                        |
-| `color`       | object  | The Color to render it through; neutral when absent.  |
-| `detail`      | object  | The Detail to render it through; neutral when absent. |
-
 #### `compare_recordings`
 
 Read; for assistant. Show candidate shots from several video recordings in one contact sheet, without any grade or Transform, to pick the best of similar takes before placing it. Each candidate takes `frames` cells in a row, spread across its range (frames 1 lays the candidates out row by row). A candidate without a range shows its recording's best steady range (rank 1) inside the kept ranges within the session's steady-range limits, as describe_recording lists them, else its first kept range or the whole recording. The number of cells is limited by the service's image budget.
@@ -536,48 +523,35 @@ Read; for assistant. Show candidate shots from several video recordings in one c
 
 #### `estimate`
 
-Read; for editor and assistant. Measure footage the way the editor's automatic tools do, from proxy frames, and return the values with the edit commands that apply them (pass them to edit; nothing changes until then). kind auto-adjust is Color → Auto: twelve Color settings balancing exposure, contrast, white balance, color and the tint of the shadows. match is Color → Match: it sets the same twelve settings so a frame of the clip looks like a reference frame, a hero clip's as its grade shows it (referenceClipId and/or referenceFrame) or a recording's as shot (referenceMediaId, referenceSourceFrame), or a still image of the project as shot (referenceImageId), or like a registered style (style, from list_styles); the reference never changes. Frames of one scene are matched picture to picture; across scenes the clip takes the reference's light and look (likeness says which). white-balance is Auto white balance: Temperature and Tint. detail measures noise and softness and suggests the clip's Denoise and Sharpen (never Clarity, a look). Analyze a clip (clipId: the whole clip, or with frame the second around that project frame, as at the playhead; a match reads that frame, else the clip's middle frame), several clips each on its own (clipIds, up to 64), a whole track (layerId: each clip on its own for detail or applyAs shots; all its clips by duration for one compromise, values only with commands false) or a recording range (mediaId, sourceIn, sourceOut: values only, no commands). Commands write clip grades, applied before any adjustment; for a grade per shot use applyAs shots. Estimates and pictures render one at a time: a call waits its turn, up to a few minutes. Judge the result with a still.
+Read; for editor and assistant. Measure footage the way the editor's automatic tools do, from proxy frames, and return the values with the edit commands that apply them (pass them to edit; nothing changes until then). kind auto-adjust is Color → Auto: twelve Color settings balancing exposure, contrast, white balance, color and the tint of the shadows. white-balance is Auto white balance: Temperature and Tint. detail measures noise and softness and suggests the clip's Denoise and Sharpen (never Clarity, a look). Analyze a clip (clipId: the whole clip, or with frame the second around that project frame, as at the playhead), several clips each on its own (clipIds, up to 64), a whole track (layerId: each clip on its own for detail or applyAs shots; all its clips by duration for one compromise, values only with commands false) or a recording range (mediaId, sourceIn, sourceOut: values only, no commands). Commands write clip grades, applied before any adjustment; for a grade per shot use applyAs shots. Estimates and pictures render one at a time: a call waits its turn, up to a few minutes. Judge the result with a still.
 
-| Input                  | Type                                                    | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| ---------------------- | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `projectId`            | string                                                  | ID of the saved project.                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| `kind`                 | "auto-adjust" or "white-balance" or "detail" or "match" | What to estimate.                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `clipId`               | string                                                  | Analyze this clip.                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `clipIds`              | array of string                                         | Analyze each of these clips on its own, whole: detail, or a Color kind with applyAs shots.                                                                                                                                                                                                                                                                                                                                                                              |
-| `frame`                | integer                                                 | With clipId: analyze the project frames within 1 s of this one, inside the clip, instead of the whole clip.                                                                                                                                                                                                                                                                                                                                                             |
-| `layerId`              | string                                                  | Analyze every clip of this video track instead.                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `mediaId`              | string                                                  | Analyze a range of this video recording instead, with sourceIn and sourceOut.                                                                                                                                                                                                                                                                                                                                                                                           |
-| `sourceIn`             | integer                                                 | First source frame of the recording range.                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `sourceOut`            | integer                                                 | Source frame after the recording range (exclusive).                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `referenceClipId`      | string                                                  | match: the hero clip, measured through its grade at referenceFrame, else at its middle frame. It is never changed, and left out of layerId.                                                                                                                                                                                                                                                                                                                             |
-| `referenceFrame`       | integer                                                 | match: the project frame of the hero to match; without referenceClipId, the hero is the clip playing then (give referenceClipId when several tracks play one).                                                                                                                                                                                                                                                                                                          |
-| `referenceMediaId`     | string                                                  | match: a prepared video recording of the project as reference instead, its frame referenceSourceFrame as shot.                                                                                                                                                                                                                                                                                                                                                          |
-| `referenceSourceFrame` | integer                                                 | match: the source frame of referenceMediaId.                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `referenceImageId`     | string                                                  | match: a still image of the project (describe_project images) as reference instead, as shot.                                                                                                                                                                                                                                                                                                                                                                            |
-| `style`                | string                                                  | match: aim at this registered style (list_styles), the user's own finished look, instead of a frame: Auto's balance moved towards the style, within Auto's bounds.                                                                                                                                                                                                                                                                                                      |
-| `applyAs`              | "values" or "keyframe" or "shots"                       | Color kinds: values replaces the clip grade's values (clipId; leaving animated settings unchanged); keyframe keys the settings in the clip grade at the source frame shown at frame, which needs clipId and frame; shots writes each clip's own whole-clip correction (clipId, clipIds or every clip of layerId) into its clip grade. Clip grades apply before any adjustment and stay with the clip when it moves; a setting the grade animates follows its keyframes. |
-| `intensity`            | number                                                  | auto-adjust: strength of the correction in %, 80 by default, the correction as fitted (100 exaggerates it by a quarter). match: how far each clip moves from its grade to the match, 100 by default.                                                                                                                                                                                                                                                                    |
-| `commands`             | boolean                                                 | False returns the values only, without the edit commands (applying as values repeats the clip grade's whole Color, HSL ranges and curves included).                                                                                                                                                                                                                                                                                                                     |
-
-#### `list_styles`
-
-Read; for editor and assistant. List the styles the user registered from their own finished edits (reference videos or stills), with the file names of their references. estimate kind match with style moves Auto's correction towards a style's tone and color; the session brief may name the style the user wants.
-
-| Input | Type | Description |
-| ----- | ---- | ----------- |
+| Input       | Type                                         | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| ----------- | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `projectId` | string                                       | ID of the saved project.                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `kind`      | "auto-adjust" or "white-balance" or "detail" | What to estimate.                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `clipId`    | string                                       | Analyze this clip.                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `clipIds`   | array of string                              | Analyze each of these clips on its own, whole: detail, or a Color kind with applyAs shots.                                                                                                                                                                                                                                                                                                                                                                              |
+| `frame`     | integer                                      | With clipId: analyze the project frames within 1 s of this one, inside the clip, instead of the whole clip.                                                                                                                                                                                                                                                                                                                                                             |
+| `layerId`   | string                                       | Analyze every clip of this video track instead.                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `mediaId`   | string                                       | Analyze a range of this video recording instead, with sourceIn and sourceOut.                                                                                                                                                                                                                                                                                                                                                                                           |
+| `sourceIn`  | integer                                      | First source frame of the recording range.                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `sourceOut` | integer                                      | Source frame after the recording range (exclusive).                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `applyAs`   | "values" or "keyframe" or "shots"            | Color kinds: values replaces the clip grade's values (clipId; leaving animated settings unchanged); keyframe keys the settings in the clip grade at the source frame shown at frame, which needs clipId and frame; shots writes each clip's own whole-clip correction (clipId, clipIds or every clip of layerId) into its clip grade. Clip grades apply before any adjustment and stay with the clip when it moves; a setting the grade animates follows its keyframes. |
+| `intensity` | number                                       | auto-adjust: strength of the correction in %, 80 by default, the correction as fitted (100 exaggerates it by a quarter).                                                                                                                                                                                                                                                                                                                                                |
+| `commands`  | boolean                                      | False returns the values only, without the edit commands.                                                                                                                                                                                                                                                                                                                                                                                                               |
 
 #### `auto_edit`
 
-Write; for assistant. Build a whole first cut without pictures of your own, in a minute or two: every steady range inside the kept ranges (camera motion analyzed), alike takes of one subject grouped so one is kept, shots ordered like the flight with an establishing shot first, cut on downbeats and strong hits with lengths following the music's sections, dissolves in quiet sections and fades, then Auto per clip and a match to the brief's style or the most representative clip. The cut goes on a new Ripple track named Auto edit above the others, which it hides, with the adjustments turned off; music named by the brief but not on the timeline is placed, and music longer than the cut ends with it. Returns a report: each clip with its recording, range, section and reasons, alike takes left out, alignment and notes. With apply (inside your session, expectedRevision) it saves the cut as one edit; without, it returns the commands, often more than edit takes at once. Then judge it with one timeline_sheet and replace the shots you disagree with; variant 1, 2… gives the next-best alternatives.
+Write; for assistant. Build a whole first cut without pictures of your own, in a minute or two: every steady range inside the kept ranges (camera motion analyzed), alike takes of one subject grouped so one is kept, shots ordered like the flight with an establishing shot first, cut on downbeats and strong hits with lengths following the music's sections, dissolves in quiet sections and fades, and Auto per clip unless grade none. The cut goes on a new Ripple track named Auto edit above the others, which it hides, with the adjustments turned off; music named by the brief but not on the timeline is placed, and music longer than the cut ends with it. Returns a report: each clip with its recording, range, section and reasons, alike takes left out, alignment and notes. With apply (inside your session, expectedRevision) it saves the cut as one edit; without, it returns the commands, often more than edit takes at once. Then judge it with one timeline_sheet and replace the shots you disagree with; variant 1, 2… gives the next-best alternatives.
 
 | Input              | Type                                | Description                                                                                                                                                                                          |
 | ------------------ | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `projectId`        | string                              | ID of the saved project.                                                                                                                                                                             |
-| `brief`            | object                              | The brief: music, target length, steady-range limits, most clips and style; omitted uses your session's brief.                                                                                       |
+| `brief`            | object                              | The brief: music, target length, steady-range limits and most clips; omitted uses your session's brief.                                                                                              |
 | `pace`             | "calm" or "balanced" or "energetic" | Clip lengths on the music: calm holds shots half as long again, energetic cuts in about half the beats.                                                                                              |
 | `order`            | "flight" or "energy"                | flight: shots in the order they were filmed (recording names), an establishing shot first; energy: any order, the liveliest shots on the loudest music.                                              |
 | `transitions`      | "auto" or "cuts" or "soft"          | auto: cuts, with dissolves in quiet sections and between alike shots and fades through black in silences; cuts: cuts only; soft: dissolves everywhere but at peaks, fades through black in silences. |
-| `grade`            | "match" or "auto" or "none"         | match: Auto per clip, then every clip matched to the brief's style, else to the clip most like the others; auto: Auto per clip; none: neutral clip grades.                                           |
+| `grade`            | "auto" or "none"                    | auto: Auto per clip; none: neutral clip grades.                                                                                                                                                      |
 | `variant`          | integer                             | Which alternative: 0 is the best cut, 1, 2… choose other shots where they score nearly as well.                                                                                                      |
 | `apply`            | boolean                             | True saves the cut as one edit; false only proposes it.                                                                                                                                              |
 | `expectedRevision` | integer                             | Revision you last read, from describe_project; required with apply.                                                                                                                                  |
@@ -591,7 +565,7 @@ Read; for editor. Start an auto edit job of a project: into copy saves the cut a
 | `projectId`        | string              | ID of the saved project.                                                                            |
 | `expectedRevision` | integer             | The saved revision the editor shows.                                                                |
 | `into`             | "copy" or "project" | copy: a new project holding the cut; project: the cut kept for the editor to apply to this project. |
-| `brief`            | object              | The user's brief: music, target length, steady-range limits, most clips, style.                     |
+| `brief`            | object              | The user's brief: music, target length, steady-range limits and most clips.                         |
 | `choices`          | object              | Pace, order, transitions, grade and variant.                                                        |
 
 #### `auto_edit_result`
@@ -653,14 +627,14 @@ Write; for editor. Saves an opened project file as a new project with a new ID, 
 
 #### `browse_roots`
 
-Read; for editor. The approved folders the import and style dialogs may browse, with whether each is available on this machine.
+Read; for editor. The approved folders the import dialog may browse, with whether each is available on this machine.
 
 | Input | Type | Description |
 | ----- | ---- | ----------- |
 
 #### `browse_footage`
 
-Read; for editor. One folder of an approved root: its subfolders, video recordings and images, read in place.
+Read; for editor. One folder of an approved root: its subfolders and video recordings, read in place.
 
 | Input       | Type   | Description                                           |
 | ----------- | ------ | ----------------------------------------------------- |
@@ -670,15 +644,6 @@ Read; for editor. One folder of an approved root: its subfolders, video recordin
 #### `browse_music`
 
 Read; for editor. One folder of an approved root: its subfolders and audio files, read in place.
-
-| Input       | Type   | Description                                           |
-| ----------- | ------ | ----------------------------------------------------- |
-| `rootId`    | string | ID of an approved footage root.                       |
-| `directory` | string | Folder inside that root; omitted for the root itself. |
-
-#### `browse_style_references`
-
-Read; for editor. One folder of an approved root: its subfolders, videos and stills that could become references of a new style.
 
 | Input       | Type   | Description                                           |
 | ----------- | ------ | ----------------------------------------------------- |
@@ -816,43 +781,10 @@ Write; for editor. Queues the tempo, beat, hit and section analysis of a prepare
 
 #### `list_images`
 
-Read; for editor. Every registered image that can serve as a color reference, and the IDs of those whose original is missing.
+Read; for editor. Still images registered by an earlier version, which existing projects may still list, and the IDs of those whose original is missing.
 
 | Input | Type | Description |
 | ----- | ---- | ----------- |
-
-#### `register_images`
-
-Write; for editor. Registers images chosen in an approved root, read in place; each refused one carries the reason.
-
-| Input   | Type            | Description                             |
-| ------- | --------------- | --------------------------------------- |
-| `paths` | array of string | Images inside an approved footage root. |
-
-#### `register_image_path`
-
-Write; for editor. Registers one typed image, read in place; a refused one carries the reason.
-
-| Input  | Type   | Description                          |
-| ------ | ------ | ------------------------------------ |
-| `path` | string | Absolute image path on this machine. |
-
-#### `create_style`
-
-Write; for editor. Registers a style measured on reference videos or stills chosen in an approved root, read in place; measuring them can take a while.
-
-| Input   | Type            | Description                                                 |
-| ------- | --------------- | ----------------------------------------------------------- |
-| `name`  | string          | Name the user gives the style.                              |
-| `paths` | array of string | Reference videos or stills inside an approved footage root. |
-
-#### `delete_style`
-
-Write; for editor. Removes a registered style; its reference files are never touched.
-
-| Input     | Type   | Description                 |
-| --------- | ------ | --------------------------- |
-| `styleId` | string | ID of the registered style. |
 
 #### `list_jobs`
 
@@ -1136,23 +1068,11 @@ values plus the `edit` commands that apply them; it edits nothing itself:
   ([#274](https://github.com/Plonk42/PasCap/issues/274)).
 
 `kind: auto-adjust` runs `analyzeAutoAdjust` and scales the correction by `intensity` (80 %
-is the fitted correction); `white-balance` runs `frameIlluminant` and `poolWhiteBalance`;
-`match` ([#315](https://github.com/Plonk42/PasCap/issues/315),
-[#314](https://github.com/Plonk42/PasCap/issues/314)) is Color → Match
-([Color match](COLOR_MATCH.md)): it reads one frame of each target (`frame` with `clipId`, else
-the clip's middle frame) and matches it with `matchFrame` to one reference frame, the hero's
-(`referenceClipId` at its middle frame, the clip playing at `referenceFrame`, or both: that frame
-of that clip) as its grade shows it, or a recording's frame as shot (`referenceMediaId` with
-`referenceSourceFrame`), reported in `reference` with `likeness` (0 different scenes, 1 the same
-scene); or, with `style`, moves Auto's correction towards a registered style with `matchStyle`,
-reported in `style`. `intensity` moves the grade towards the match, 100 % by default. The hero
-is left out of `layerId` and refused in `clipIds`, and a clip is refused at the reference frame
-itself; `list_styles` (both) lists the styles with their references' file names and looks. Their
-commands are the editor's and write clip grades only, never adjustments: with `clipId`, the
-clip grade's values as one `color` edit leaving animated settings unchanged
-(listed in `unchanged`), or with `applyAs: keyframe` the settings captured at the source frame
-shown at `frame`, like their
-diamonds ([shared helpers](../../src/shared/auto-color.ts)). `applyAs: shots`
+is the fitted correction); `white-balance` runs `frameIlluminant` and `poolWhiteBalance`.
+Their commands write clip grades only, never adjustments: with `clipId`, values as one `color`
+edit leaving animated settings unchanged (listed in `unchanged`), or with `applyAs: keyframe`
+the settings captured at the source frame shown at `frame`, like their diamonds
+([shared helpers](../../src/shared/auto-color.ts)). `applyAs: shots`
 ([#272](https://github.com/Plonk42/PasCap/issues/272), clip grades since
 [#273](https://github.com/Plonk42/PasCap/issues/273)) writes each analyzed clip's own correction
 into its clip grade, one `color` command per clip keeping the grade's other settings and keyframes;
@@ -1452,11 +1372,10 @@ The LLM is told what good looks like and what PasCap can do; the tools do the ar
    between sections, opening and closing fades matching the music's fade; one length per kind
    across the project, reused when revising a cut (a cut where the footage cannot hold it).
 5. **Grade**: `estimate auto-adjust` on a representative clip, or with `applyAs: shots` for a
-   correction per shot, applied at 80 % to clip grades; an adjustment only for a look shared by
-   every shot of a stretch. To make shots alike, `estimate match` with a hero clip, then one
-   adjustment for the shared look. Compare `still`s of two or three frames per clip before and after; adjust
-   Temperature/Tint or Exposure in a clip's grade when shots differ. Set Detail per clip from `estimate detail`, verified
-   on a 1:1 crop (no halos, no waxy denoise).
+   correction per shot, applied at 80 % to clip grades; use one adjustment only for a look shared
+   by every shot of a stretch. Compare `still`s of two or three frames per clip before and after;
+   adjust Temperature/Tint or Exposure in a clip's grade when shots differ. Set Detail per clip
+   from `estimate detail`, verified on a 1:1 crop (no halos, no waxy denoise).
 6. **Verify**: a full `timeline_sheet`, the alignment report, the duration against the
    target, every clip inside its selects, music fades; then `session_end` with notes
    naming the structure, the choices and anything the user should look at.

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { briefSchema } from '../../src/shared/assistant-session.js';
+import { briefInputSchema, briefSchema } from '../../src/shared/assistant-session.js';
 import { DEFAULT_AUTO_EDIT_CHOICES } from '../../src/shared/auto-edit/options.js';
 import type { AutoEditReport } from '../../src/shared/auto-edit/report.js';
 import type { AutoEditResult } from '../../src/shared/auto-edit/result.js';
@@ -115,7 +115,7 @@ function report(document: ProjectDocument, variant: number): AutoEditReport {
     leftOutCount: 1,
     candidates: 3,
     skipped: [],
-    grade: { choice: 'match', clips: document.clips.length, hero: null, style: null, failed: null },
+    grade: { choice: 'auto', clips: document.clips.length, failed: null },
     notes: ['The steady footage fills 4 of the 30 seconds wanted: keep more or longer ranges for a longer cut.'],
   };
 }
@@ -176,7 +176,7 @@ test('auto edits a copy from Hand off, opens it with its report, and tries again
       projectId: PROJECT_ID,
       expectedRevision: 1,
       into: 'copy',
-      brief: briefSchema.parse({}),
+      brief: briefInputSchema.parse({}),
       choices: { ...DEFAULT_AUTO_EDIT_CHOICES, pace: 'calm' },
     },
   ]);
@@ -187,7 +187,7 @@ test('auto edits a copy from Hand off, opens it with its report, and tries again
   await expect(page).toHaveURL(new RegExp(`project=${COPY_ID}`));
   const report = page.getByRole('dialog', { name: 'Auto edit' });
   await expect(report).toContainText('2 clips · 00:04:00');
-  await expect(report).toContainText('Calm pace · As filmed · Mixed · grade auto + match');
+  await expect(report).toContainText('Calm pace · As filmed · Mixed · grade auto');
   await expect(report).toContainText('The steady footage fills 4 of the 30 seconds wanted');
   await expect(report.getByRole('table', { name: 'Clips of the auto edit' }).getByRole('row')).toHaveCount(3);
   await expect(report).toContainText('establishing shot, opens the cut');

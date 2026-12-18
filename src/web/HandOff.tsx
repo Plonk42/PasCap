@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState, type RefObject } from 'react';
-import { MAX_BRIEF_NOTES, type Brief } from '../shared/assistant-session.js';
+import { MAX_BRIEF_NOTES, type BriefInput } from '../shared/assistant-session.js';
 import {
   AUTO_EDIT_GRADES,
   AUTO_EDIT_ORDERS,
@@ -23,7 +23,6 @@ import { Icon } from './icons.js';
 import { Modal } from './Modal.js';
 import { callOperation } from './operations.js';
 import { steadyLimitsText, useSteadyLimits } from './SmoothRange.js';
-import { useStyles } from './styles.js';
 import './hand-off.css';
 
 type Readiness = OperationOutput<'hand_off_readiness'>;
@@ -45,8 +44,8 @@ interface Props {
   /** The auto edit this dialog started, as Activity last saw it, or null. */
   autoEditJob: MediaJob | null;
   onJobs: (jobs: MediaJob[]) => void;
-  onHandOff: (brief: Brief) => Promise<boolean>;
-  onAutoEdit: (brief: Brief, choices: AutoEditChoices) => Promise<boolean>;
+  onHandOff: (brief: BriefInput) => Promise<boolean>;
+  onAutoEdit: (brief: BriefInput, choices: AutoEditChoices) => Promise<boolean>;
   onOpenAutoEdit: (jobId: string) => void;
   onClose: () => void;
 }
@@ -236,7 +235,7 @@ function initialMusic(project: ProjectDocument, choices: readonly { value: strin
   return project.music.length === 0 && choices[0] ? choices[0].value : '';
 }
 
-function briefMusic(choice: string): Pick<Brief, 'musicTrackId' | 'musicId'> {
+function briefMusic(choice: string): Pick<BriefInput, 'musicTrackId' | 'musicId'> {
   if (choice.startsWith(RECORDING)) return { musicTrackId: null, musicId: choice.slice(RECORDING.length) };
   return { musicTrackId: choice || null, musicId: null };
 }
@@ -482,8 +481,6 @@ export function HandOffDialog({
   const [useLimits, setUseLimits] = useState(true);
   const [limits] = useSteadyLimits();
   const [maxClips, setMaxClips] = useState('');
-  const styles = useStyles();
-  const [styleId, setStyleId] = useState('');
   const [choices, setChoices] = useState<AutoEditChoices>({ ...DEFAULT_AUTO_EDIT_CHOICES });
   const [pending, setPending] = useState(false);
   const [queueError, setQueueError] = useState('');
@@ -506,13 +503,12 @@ export function HandOffDialog({
       refresh();
     }
   };
-  const brief = (): Brief => ({
+  const brief = (): BriefInput => ({
     notes: notes.trim(),
     ...briefMusic(musicChoice),
     targetSeconds: targetSeconds.value,
     ...briefLimits(useLimits ? limits : null),
     maxClips: clips.value,
-    style: styles.some((style) => style.id === styleId) ? styleId : null,
   });
   const submit = async (action: () => Promise<boolean>, closes: boolean): Promise<void> => {
     if (submitting || submission.current || invalid || blocked) return;
@@ -624,24 +620,6 @@ export function HandOffDialog({
         </div>
         {field('target', 'Target length (s)', target, setTarget, targetSeconds.error, 'Music', 'any')}
         {field('clips', 'Most clips', maxClips, setMaxClips, clips.error, 'Any', '1')}
-        {styles.length > 0 && (
-          <div className="hand-off-field">
-            <label htmlFor={`${id}-style`}>Look</label>
-            <select
-              id={`${id}-style`}
-              value={styleId}
-              disabled={submitting}
-              onChange={(event) => setStyleId(event.target.value)}
-            >
-              <option value="">Generic</option>
-              {styles.map((style) => (
-                <option key={style.id} value={style.id}>
-                  {style.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
         <div className="hand-off-check">
           <input
             id={`${id}-limits`}

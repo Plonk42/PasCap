@@ -120,13 +120,13 @@ const TONE = [
   { key: 'highlights', low: -0.6, high: 0.2, scale: 0.4 },
   { key: 'shadows', low: 0, high: 0.5, scale: 0.4 },
 ] as const;
-/** Auto's tone settings with their bounds and regularization scales, which a style's fit keeps. */
+/** Auto's tone settings and their regularization scales for the fitting solver. */
 export const AUTO_TONE = TONE;
 export type ToneSetting = (typeof TONE)[number]['key'];
 export type Tone = Record<ToneSetting, number>;
 export type Chroma = Pick<ColorSettings, 'saturation' | 'vibrance'>;
-export const NEUTRAL_CHROMA: Readonly<Chroma> = Object.freeze({ saturation: 1, vibrance: 0 });
-export const NEUTRAL_TONE: Readonly<Tone> = Object.freeze({
+const NEUTRAL_CHROMA: Readonly<Chroma> = Object.freeze({ saturation: 1, vibrance: 0 });
+const NEUTRAL_TONE: Readonly<Tone> = Object.freeze({
   exposure: 0,
   blacks: 0,
   whites: 0,
@@ -231,7 +231,7 @@ class Histogram {
 }
 
 /** Luma quantiles of `ToneStatistics.levels`, from the black point to the white point. */
-export const TONE_QUANTILES = [0.005, 0.05, 0.25, 0.5, 0.75, 0.95, 0.995] as const;
+const TONE_QUANTILES = [0.005, 0.05, 0.25, 0.5, 0.75, 0.95, 0.995] as const;
 
 /** What the tone fit needs, in white-balanced linear light: each statistic is the median over the frames. */
 export interface ToneStatistics {
@@ -489,7 +489,7 @@ function toneCost(statistics: ToneStatistics, balance: WhiteBalance): (tone: Rea
 
 const GOLDEN = (Math.sqrt(5) - 1) / 2;
 /** Golden-section search on [low, high] in `steps` steps; keeps `current` unless the search finds a lower cost. */
-export function lineSearch(
+function lineSearch(
   cost: (value: number) => number,
   low: number,
   high: number,
@@ -600,7 +600,7 @@ export function pixelSaturation(encoded: RGB): number {
 }
 
 /** One frame's samples in ascending saturation after the grade: sample offsets and their saturations. */
-export function bySaturation(
+function bySaturation(
   samples: Float64Array,
   render: (balanced: ArrayLike<number>) => RGB,
 ): { offsets: number[]; saturations: number[] } {
@@ -614,7 +614,7 @@ export function bySaturation(
   return { offsets, saturations: offsets.map((offset) => saturations[offset / 3]!) };
 }
 
-export const quantileIndex = (length: number, q: number): number => Math.min(length - 1, Math.floor(q * length));
+const quantileIndex = (length: number, q: number): number => Math.min(length - 1, Math.floor(q * length));
 
 /**
  * Color towards a fairly colorful result, from the median frame colorfulness after tone. A gain below 1

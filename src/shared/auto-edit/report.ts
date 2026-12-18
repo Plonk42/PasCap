@@ -83,11 +83,6 @@ export const autoEditReportSchema = z
       .object({
         choice: autoEditChoicesSchema.shape.grade,
         clips: described(z.number().int(), 'Clips whose grade was set.'),
-        hero: described(
-          z.object({ clipId: idSchema, recording: z.string() }).strict().nullable(),
-          'The clip every other one was matched to.',
-        ),
-        style: z.object({ id: idSchema, name: z.string() }).strict().nullable(),
         failed: described(z.string().nullable(), 'Why the grade stopped early, or null.'),
       })
       .strict(),

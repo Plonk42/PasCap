@@ -1,4 +1,4 @@
-import { frameLayout } from '../look-match.js';
+import { frameLayout } from '../scene-layout.js';
 import { measureDetail, type LumaFrame } from '../detail-estimate.js';
 import type { DamagedRange } from '../media.js';
 import type { SelectRange } from '../model.js';
@@ -32,7 +32,7 @@ export interface PictureFeatures {
   colorfulness: number;
   /** Detail estimate softness, 0 crisp to 1 very soft; null on uniform frames. */
   blur: number | null;
-  /** Coarse log-luma layouts of the frames, for scene likeness. */
+  /** Coarse log-luma layouts of the frames, to group alike takes. */
   layouts: (number[] | null)[];
 }
 
@@ -270,7 +270,7 @@ export function percentiles(values: readonly number[]): number[] {
 }
 
 /** Risks 0–1 that lower a candidate's quality: exposure (with high ISO), softness and flat or hazy light. */
-export function pictureRisks(candidate: Pick<Candidate, 'pictures' | 'iso'>): {
+function pictureRisks(candidate: Pick<Candidate, 'pictures' | 'iso'>): {
   exposure: number;
   blur: number;
   flat: number;
